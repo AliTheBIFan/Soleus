@@ -206,6 +206,7 @@ async function exportTrim() {
   importButton.disabled = true;
   changeVideoButton.disabled = true;
   progressCard.hidden = false;
+  progressCard.classList.remove("completed");
   progressFill.style.width = "0%";
   progressPercent.textContent = "0%";
   progressTitle.textContent = "Waiting for save location…";
@@ -234,11 +235,15 @@ async function exportTrim() {
     }
     progressFill.style.width = "100%";
     progressPercent.textContent = "100%";
-    progressTitle.textContent = "Export complete";
+    progressCard.classList.add("completed");
+    progressTitle.textContent = "✓ Export Complete";
+    progressPercent.hidden = true;
     status.textContent = "Export complete";
     setMessage(`Saved ${result.outputPath} · ${formatBytes(result.size)}. No re-encoding was performed.`, "success");
     cancelButton.hidden = true;
   } catch (error) {
+    progressCard.classList.remove("completed");
+    progressPercent.hidden = false;
     status.textContent = "Export failed";
     progressTitle.textContent = "Export failed";
     setMessage(error.message || "The trim operation failed.", "error");
@@ -250,7 +255,7 @@ async function exportTrim() {
     exportButton.disabled = false;
     importButton.disabled = false;
     changeVideoButton.disabled = false;
-    cancelButton.hidden = false;
+    cancelButton.hidden = true;
     cancelButton.disabled = false;
     updateRangeDisplay();
   }
