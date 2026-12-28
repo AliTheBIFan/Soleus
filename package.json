@@ -1,0 +1,16 @@
+{
+  "name": "soleus",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A desktop video toolbox focused on avoiding unnecessary re-encoding.",
+  "main": "src/main/index.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^35.0.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
