@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;"
+    />
+    <title>Soleus</title>
+    <link rel="stylesheet" href="./styles/main.css" />
+    <script src="./scripts/renderer.js" defer></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark">S</span>
+          <div>
+            <h1>Soleus</h1>
+            <p>Video Toolbox</p>
+          </div>
+        </div>
+        <span class="status" id="app-status">Ready</span>
+      </header>
+
+      <section class="welcome">
+        <p class="eyebrow">YOUR VIDEO WORKSPACE</p>
+        <h2>Make changes.<br /><span>Keep the original quality.</span></h2>
+        <p class="intro">
+          A focused workspace for everyday video operations, designed to avoid
+          re-encoding whenever the format and operation allow it.
+        </p>
+        <div class="dropzone" id="dropzone">
+          <div class="drop-icon">＋</div>
+          <strong>Your workspace is ready</strong>
+          <span>Video importing is coming in the next development step.</span>
+        </div>
+      </section>
+
+      <footer>
+        <span>Soleus · Early development build</span>
+        <span id="runtime-info">Loading runtime…</span>
+      </footer>
+    </main>
+  </body>
+</html>
