@@ -68,16 +68,29 @@
             <div class="section-title"><span>01</span><div><h3>Set trim range</h3><p>Choose the section you want to keep.</p></div></div>
             <div class="trim-card">
               <div class="time-fields">
-                <label>START TIME
-                  <input id="start-time" type="text" value="00:00:00.000" inputmode="decimal" spellcheck="false" />
-                </label>
+                <div class="time-group">
+                  <span class="time-group-title">START TIME</span>
+                  <div class="time-code" aria-label="Start time">
+                    <label><input id="start-hours" type="text" inputmode="numeric" maxlength="3" value="0" aria-label="Start hours" /><small>H</small></label><b>:</b>
+                    <label><input id="start-minutes" type="text" inputmode="numeric" maxlength="2" value="0" aria-label="Start minutes" /><small>MIN</small></label><b>:</b>
+                    <label><input id="start-seconds" type="text" inputmode="numeric" maxlength="2" value="0" aria-label="Start seconds" /><small>SEC</small></label><b>.</b>
+                    <label><input id="start-milliseconds" type="text" inputmode="numeric" maxlength="3" value="0" aria-label="Start milliseconds" /><small>MS</small></label>
+                  </div>
+                </div>
                 <div class="range-separator">→</div>
-                <label>END TIME
-                  <input id="end-time" type="text" value="00:00:00.000" inputmode="decimal" spellcheck="false" />
-                </label>
+                <div class="time-group">
+                  <span class="time-group-title">END TIME</span>
+                  <div class="time-code" aria-label="End time">
+                    <label><input id="end-hours" type="text" inputmode="numeric" maxlength="3" value="0" aria-label="End hours" /><small>H</small></label><b>:</b>
+                    <label><input id="end-minutes" type="text" inputmode="numeric" maxlength="2" value="0" aria-label="End minutes" /><small>MIN</small></label><b>:</b>
+                    <label><input id="end-seconds" type="text" inputmode="numeric" maxlength="2" value="0" aria-label="End seconds" /><small>SEC</small></label><b>.</b>
+                    <label><input id="end-milliseconds" type="text" inputmode="numeric" maxlength="3" value="0" aria-label="End milliseconds" /><small>MS</small></label>
+                  </div>
+                </div>
                 <div class="duration-box"><span>CLIP DURATION</span><strong id="clip-duration">00:00:00</strong></div>
               </div>
 
+              <p class="time-validation" id="time-validation" role="alert" aria-live="polite"></p>
               <div class="range-wrap">
                 <div class="range-labels"><span>VIDEO TIMELINE</span><span id="total-duration">00:00:00</span></div>
                 <div class="range-track">
@@ -90,7 +103,7 @@
 
               <div class="quick-actions">
                 <button class="chip-button" id="reset-range" type="button">Reset range</button>
-                <span>Times are entered as HH:MM:SS.mmm</span>
+                <span>Enter numbers only. H = hours · MIN = minutes · SEC = seconds · MS = milliseconds</span>
               </div>
             </div>
 
