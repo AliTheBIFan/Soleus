@@ -156,3 +156,33 @@ footer { color: #687386; font-size: 10px; border-top: 1px solid #252b35; padding
 .time-validation { display: none; margin: 12px 0 0; color: #e99a9a; font-size: 10px; line-height: 1.5; }
 .time-validation.visible { display: block; }
 @media (max-width: 1050px) { .time-group { flex-basis: 100%; } }
+
+/* Integrated video preview and precise In/Out marking controls. */
+.preview-card { overflow:hidden; margin:0 0 26px; border:1px solid #2d3542; border-radius:13px; background:#090b10; }
+.preview-heading { display:flex; justify-content:space-between; padding:12px 15px; color:#8794aa; font-size:9px; letter-spacing:1px; border-bottom:1px solid #252c37; }
+#playback-time { color:#b9c5d8; font-variant-numeric:tabular-nums; letter-spacing:0; }
+.preview-stage { position:relative; display:grid; place-items:center; min-height:260px; max-height:480px; aspect-ratio:16/9; background:#050609; }
+#video-preview { display:block; width:100%; height:100%; max-height:480px; object-fit:contain; background:#050609; }
+.preview-placeholder { position:absolute; inset:0; display:flex; flex-direction:column; gap:9px; align-items:center; justify-content:center; color:#9fb8f3; font-size:30px; background:#080b11; pointer-events:none; }
+.preview-placeholder[hidden] { display:none; }
+.preview-placeholder small { max-width:80%; color:#818da1; font-size:11px; text-align:center; }
+.player-controls { display:flex; align-items:center; gap:12px; padding:10px 13px; border-top:1px solid #252c37; }
+.player-buttons { display:flex; gap:6px; }
+.player-button { min-width:34px; height:32px; border:1px solid #343e4d; border-radius:7px; color:#d5deed; background:#1b222d; cursor:pointer; font-size:12px; }
+.player-button:hover { background:#2b3544; }
+.play-button { min-width:42px; color:#101722; background:#c9d8fa; border-color:#c9d8fa; font-weight:800; }
+.player-status { flex:1; color:#818da1; font-size:10px; }
+.mark-actions { display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin-top:17px; }
+.mark-button { display:flex; align-items:center; gap:8px; padding:9px 12px; border:1px solid #3c574b; border-radius:8px; color:#bce4ce; background:#172a23; font-size:11px; font-weight:700; cursor:pointer; }
+.mark-button:hover { background:#203d30; }
+.mark-button.mark-out { border-color:#5a4a35; color:#ead3a7; background:#2b2419; }
+.mark-button.mark-out:hover { background:#3a3020; }
+.mark-button > span { font-size:17px; }
+.mark-button kbd { padding:2px 5px; border:1px solid #52675b; border-radius:4px; color:#d9e7dc; font-size:9px; }
+.mark-help { color:#778396; font-size:9px; }
+#playhead-range { z-index:4; pointer-events:auto !important; opacity:.01; cursor:crosshair; }
+#playhead-range::-webkit-slider-thumb { width:3px !important; height:28px !important; border:0 !important; border-radius:0 !important; background:#fff !important; }
+#playhead-range::-moz-range-thumb { width:3px !important; height:28px !important; border:0 !important; border-radius:0 !important; background:#fff !important; }
+.range-selected { z-index:1; }
+.range-track input[type="range"]:not(#playhead-range) { z-index:3; }
+@media (max-width:700px) { .preview-stage { min-height:190px; } .player-controls { gap:7px; } .mark-help { flex-basis:100%; } }
