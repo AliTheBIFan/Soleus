@@ -98,14 +98,21 @@
               <p class="time-validation" id="time-validation" role="alert" aria-live="polite"></p>
               <div class="range-wrap">
                 <div class="range-labels"><span>VIDEO TIMELINE</span><span id="total-duration">00:00:00</span></div>
-                <div class="range-track">
+                <div class="range-track" id="timeline-track">
                   <div class="range-selected" id="range-selected"></div>
+                  <div class="playhead-indicator" id="playhead-indicator"></div>
+                  <input id="playhead-range" type="range" min="0" max="1000" value="0" aria-label="Playback position" />
                   <input id="start-range" type="range" min="0" max="1000" value="0" aria-label="Trim start" />
                   <input id="end-range" type="range" min="0" max="1000" value="1000" aria-label="Trim end" />
                 </div>
                 <div class="range-hints"><span id="start-hint">00:00:00</span><span id="end-hint">00:00:00</span></div>
               </div>
 
+              <div class="mark-actions">
+                <button class="mark-button mark-in" id="mark-in-button" type="button"><span>☝</span> Set start here <kbd>I</kbd></button>
+                <button class="mark-button mark-out" id="mark-out-button" type="button"><span>☝</span> Set end here <kbd>O</kbd></button>
+                <span class="mark-help">Move the playhead, then mark the exact frame.</span>
+              </div>
               <div class="quick-actions">
                 <button class="chip-button" id="reset-range" type="button">Reset range</button>
                 <span>Enter numbers only. H = hours · MIN = minutes · SEC = seconds · MS = milliseconds</span>
