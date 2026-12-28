@@ -26,6 +26,7 @@ const videoPreview = $("video-preview");
 const previewPlaceholder = $("preview-placeholder");
 const playbackTime = $("playback-time");
 const playheadRange = $("playhead-range");
+const playheadIndicator = $("playhead-indicator");
 const playPauseButton = $("play-pause-button");
 const stepBackButton = $("step-back-button");
 const stepForwardButton = $("step-forward-button");
@@ -162,6 +163,7 @@ function renderFile(file) {
   playerStatus.textContent = "Loading preview…";
   playbackTime.textContent = `00:00:00.000 / ${formatTime(durationSeconds)}`;
   playheadRange.value = "0";
+  playheadIndicator.style.left = "0%";
   playPauseButton.textContent = "▶";
   $("file-name").textContent = file.name;
   const video = file.streams.find(stream => stream.type === "video");
@@ -191,7 +193,7 @@ function seekTo(seconds) {
 function updatePlaybackDisplay() {
   const current = Number.isFinite(videoPreview.currentTime) ? videoPreview.currentTime : 0;
   playbackTime.textContent = `${formatTime(current)} / ${formatTime(durationSeconds)}`;
-  if (durationSeconds) playheadRange.value = String(Math.round(current / durationSeconds * 1000));
+  if (durationSeconds) { const position = Math.round(current / durationSeconds * 1000); playheadRange.value = String(position); playheadIndicator.style.left = `${position / 10}%`; }
 }
 function markPoint(which) {
   const position = Number.isFinite(videoPreview.currentTime) ? videoPreview.currentTime : 0;
