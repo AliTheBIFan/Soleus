@@ -251,6 +251,7 @@ async function exportTrim() {
     importButton.disabled = false;
     changeVideoButton.disabled = false;
     cancelButton.hidden = false;
+    cancelButton.disabled = false;
     updateRangeDisplay();
   }
 }
