@@ -4,6 +4,7 @@ const { probeVideo } = require("./media/probe");
 const { trimVideo, cancelTrim } = require("./media/trimmer");
 
 const videoExtensions = ["mp4", "mkv", "mov", "avi", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "3gp"];
+const selectedFilesByContents = new Map();
 
 function registerMediaHandlers() {
   ipcMain.handle("media:select-and-probe", async event => {
@@ -18,6 +19,7 @@ function registerMediaHandlers() {
 
     const filePath = selection.filePaths[0];
     const metadata = await probeVideo(filePath);
+    selectedFilesByContents.set(event.sender.id, filePath);
 
     return {
       canceled: false,
@@ -46,11 +48,17 @@ function registerMediaHandlers() {
       throw new Error("Invalid trim request.");
     }
 
-    const extension = path.extname(request.inputPath);
-    const baseName = path.basename(request.inputPath, extension);
+    const selectedPath = selectedFilesByContents.get(event.sender.id);
+    if (!selectedPath || path.resolve(request.inputPath) !== path.resolve(selectedPath)) {
+      throw new Error("Please import the source video again before trimming.");
+    }
+
+    const extension = path.extname(selectedPath);
+    if (!extension) throw new Error("The source video has no file extension.");
+    const baseName = path.basename(selectedPath, extension);
     const output = await dialog.showSaveDialog(ownerWindow, {
       title: "Save trimmed video",
-      defaultPath: path.join(path.dirname(request.inputPath), `${baseName}_trimmed${extension}`),
+      defaultPath: path.join(path.dirname(selectedPath), `${baseName}_trimmed${extension}`),
       filters: [{ name: "Source format", extensions: [extension.replace(/^\./, "")] }]
     });
 
@@ -58,7 +66,7 @@ function registerMediaHandlers() {
 
     const result = await trimVideo({
       jobId: request.jobId,
-      inputPath: request.inputPath,
+      inputPath: selectedPath,
       outputPath: output.filePath,
       start: request.start,
       end: request.end,
