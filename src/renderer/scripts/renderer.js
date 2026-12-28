@@ -22,6 +22,18 @@ const progressFill = $("progress-fill");
 const progressPercent = $("progress-percent");
 const progressTitle = $("progress-title");
 const cancelButton = $("cancel-button");
+const videoPreview = $("video-preview");
+const previewPlaceholder = $("preview-placeholder");
+const playbackTime = $("playback-time");
+const playheadRange = $("playhead-range");
+const playPauseButton = $("play-pause-button");
+const stepBackButton = $("step-back-button");
+const stepForwardButton = $("step-forward-button");
+const muteButton = $("mute-button");
+const playerStatus = $("player-status");
+const markInButton = $("mark-in-button");
+const markOutButton = $("mark-out-button");
+const FRAME_STEP = 1 / 30;
 
 let currentFile = null;
 let durationSeconds = 0;
@@ -143,6 +155,14 @@ function updateRangeDisplay() {
 function renderFile(file) {
   currentFile = file;
   durationSeconds = Number(file.duration);
+  videoPreview.pause();
+  videoPreview.src = file.fileUrl;
+  videoPreview.load();
+  previewPlaceholder.hidden = false;
+  playerStatus.textContent = "Loading preview…";
+  playbackTime.textContent = `00:00:00.000 / ${formatTime(durationSeconds)}`;
+  playheadRange.value = "0";
+  playPauseButton.textContent = "▶";
   $("file-name").textContent = file.name;
   const video = file.streams.find(stream => stream.type === "video");
   const resolution = video?.width && video?.height ? `${video.width} × ${video.height}` : "Unknown resolution";
@@ -161,6 +181,36 @@ function renderFile(file) {
   updateRangeDisplay();
 }
 
+function seekTo(seconds) {
+  if (!Number.isFinite(seconds) || !durationSeconds) return;
+  const target = Math.max(0, Math.min(durationSeconds, seconds));
+  videoPreview.currentTime = target;
+  playheadRange.value = String(Math.round(target / durationSeconds * 1000));
+  updatePlaybackDisplay();
+}
+function updatePlaybackDisplay() {
+  const current = Number.isFinite(videoPreview.currentTime) ? videoPreview.currentTime : 0;
+  playbackTime.textContent = `${formatTime(current)} / ${formatTime(durationSeconds)}`;
+  if (durationSeconds) playheadRange.value = String(Math.round(current / durationSeconds * 1000));
+}
+function markPoint(which) {
+  const position = Number.isFinite(videoPreview.currentTime) ? videoPreview.currentTime : 0;
+  const range = readRange();
+  if (which === "in") {
+    const end = range?.end ?? durationSeconds;
+    if (position >= end) { setMessage("Start point must be before the end point.", "error"); return; }
+    setRange(position, end); setMessage(`Start marked at ${formatTime(position)}.`, "success");
+  } else {
+    const start = range?.start ?? 0;
+    if (position <= start) { setMessage("End point must be after the start point.", "error"); return; }
+    setRange(start, position); setMessage(`End marked at ${formatTime(position)}.`, "success");
+  }
+}
+function togglePlayback() {
+  if (!videoPreview.src) return;
+  if (videoPreview.paused) { if (videoPreview.currentTime >= durationSeconds) seekTo(0); videoPreview.play().catch(error => { playerStatus.textContent = "Preview playback unavailable"; setMessage(error.message || "Could not play this video in the preview.", "error"); }); }
+  else videoPreview.pause();
+}
 async function chooseVideo() {
   if (isExporting) return;
   importButton.disabled = true;
@@ -301,6 +351,20 @@ function cancelExport() {
 importButton.addEventListener("click", chooseVideo);
 emptyImportButton.addEventListener("click", chooseVideo);
 changeVideoButton.addEventListener("click", chooseVideo);
+videoPreview.addEventListener("loadedmetadata", () => { previewPlaceholder.hidden = true; playerStatus.textContent = "Preview ready"; updatePlaybackDisplay(); });
+videoPreview.addEventListener("timeupdate", updatePlaybackDisplay);
+videoPreview.addEventListener("play", () => { playPauseButton.textContent = "Ⅱ"; playPauseButton.setAttribute("aria-label", "Pause"); playerStatus.textContent = "Playing"; });
+videoPreview.addEventListener("pause", () => { playPauseButton.textContent = "▶"; playPauseButton.setAttribute("aria-label", "Play"); playerStatus.textContent = "Paused"; });
+videoPreview.addEventListener("error", () => { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = "Preview unavailable<small>This format may not be supported by the built-in player. Trimming may still work.</small>"; playerStatus.textContent = "Preview unavailable"; });
+playPauseButton.addEventListener("click", togglePlayback);
+videoPreview.addEventListener("click", togglePlayback);
+stepBackButton.addEventListener("click", () => seekTo(videoPreview.currentTime - FRAME_STEP));
+stepForwardButton.addEventListener("click", () => seekTo(videoPreview.currentTime + FRAME_STEP));
+muteButton.addEventListener("click", () => { videoPreview.muted = !videoPreview.muted; muteButton.textContent = videoPreview.muted ? "🔇" : "🔊"; });
+playheadRange.addEventListener("input", () => seekTo(Number(playheadRange.value) / 1000 * durationSeconds));
+markInButton.addEventListener("click", () => markPoint("in"));
+markOutButton.addEventListener("click", () => markPoint("out"));
+document.addEventListener("keydown", event => { const tag = event.target?.tagName; if (event.ctrlKey || event.altKey || event.metaKey || ["INPUT","TEXTAREA","SELECT"].includes(tag) || editor.hidden) return; if (event.code === "Space") { event.preventDefault(); togglePlayback(); } else if (event.key.toLowerCase() === "i") markPoint("in"); else if (event.key.toLowerCase() === "o") markPoint("out"); else if (event.key === "ArrowLeft") { event.preventDefault(); seekTo(videoPreview.currentTime - FRAME_STEP); } else if (event.key === "ArrowRight") { event.preventDefault(); seekTo(videoPreview.currentTime + FRAME_STEP); } });
 startRange.addEventListener("input", handleStartRange);
 endRange.addEventListener("input", handleEndRange);
 for (const prefix of ["start", "end"]) {
