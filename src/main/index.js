@@ -1,6 +1,9 @@
 const { app, BrowserWindow, dialog, ipcMain } = require("electron");
 const path = require("node:path");
 const { probeVideo } = require("./media/probe");
+const { trimVideo, cancelTrim } = require("./media/trimmer");
+
+const videoExtensions = ["mp4", "mkv", "mov", "avi", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "3gp"];
 
 function registerMediaHandlers() {
   ipcMain.handle("media:select-and-probe", async event => {
@@ -8,15 +11,10 @@ function registerMediaHandlers() {
     const selection = await dialog.showOpenDialog(ownerWindow, {
       title: "Select a video",
       properties: ["openFile"],
-      filters: [{
-        name: "Video files",
-        extensions: ["mp4", "mkv", "mov", "avi", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "3gp"]
-      }]
+      filters: [{ name: "Video files", extensions: videoExtensions }]
     });
 
-    if (selection.canceled || selection.filePaths.length === 0) {
-      return { canceled: true };
-    }
+    if (selection.canceled || selection.filePaths.length === 0) return { canceled: true };
 
     const filePath = selection.filePaths[0];
     const metadata = await probeVideo(filePath);
@@ -41,14 +39,48 @@ function registerMediaHandlers() {
       }
     };
   });
+
+  ipcMain.handle("media:trim", async (event, request) => {
+    const ownerWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!request || typeof request.jobId !== "string" || typeof request.inputPath !== "string") {
+      throw new Error("Invalid trim request.");
+    }
+
+    const extension = path.extname(request.inputPath);
+    const baseName = path.basename(request.inputPath, extension);
+    const output = await dialog.showSaveDialog(ownerWindow, {
+      title: "Save trimmed video",
+      defaultPath: path.join(path.dirname(request.inputPath), `${baseName}_trimmed${extension}`),
+      filters: [{ name: "Source format", extensions: [extension.replace(/^\./, "")] }]
+    });
+
+    if (output.canceled || !output.filePath) return { canceled: true };
+
+    const result = await trimVideo({
+      jobId: request.jobId,
+      inputPath: request.inputPath,
+      outputPath: output.filePath,
+      start: request.start,
+      end: request.end,
+      onProgress: percent => {
+        if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent });
+      }
+    });
+
+    return { canceled: false, outputPath: result.outputPath, size: result.size };
+  });
+
+  ipcMain.on("media:cancel-trim", (_event, jobId) => {
+    if (typeof jobId === "string") cancelTrim(jobId);
+  });
 }
 
 function createWindow() {
   const window = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    minWidth: 900,
-    minHeight: 600,
+    width: 1240,
+    height: 900,
+    minWidth: 960,
+    minHeight: 700,
     show: false,
     backgroundColor: "#111318",
     webPreferences: {
