@@ -207,6 +207,7 @@ async function exportTrim() {
   changeVideoButton.disabled = true;
   progressCard.hidden = false;
   progressCard.classList.remove("completed");
+  progressPercent.hidden = false;
   progressFill.style.width = "0%";
   progressPercent.textContent = "0%";
   progressTitle.textContent = "Waiting for save location…";
