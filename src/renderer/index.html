@@ -28,14 +28,32 @@
         <p class="eyebrow">YOUR VIDEO WORKSPACE</p>
         <h2>Make changes.<br /><span>Keep the original quality.</span></h2>
         <p class="intro">
-          A focused workspace for everyday video operations, designed to avoid
-          re-encoding whenever the format and operation allow it.
+          Inspect a video's streams and technical details before choosing an operation.
+          Soleus aims to avoid re-encoding whenever the operation allows it.
         </p>
-        <div class="dropzone" id="dropzone">
-          <div class="drop-icon">＋</div>
-          <strong>Your workspace is ready</strong>
-          <span>Video importing is coming in the next development step.</span>
-        </div>
+
+        <button class="import-button" id="import-button" type="button">
+          <span aria-hidden="true">＋</span> Choose a video
+        </button>
+
+        <section class="file-panel" id="file-panel" hidden aria-live="polite">
+          <div class="file-heading">
+            <div>
+              <p class="eyebrow">SELECTED VIDEO</p>
+              <h3 id="file-name">—</h3>
+            </div>
+            <span class="file-badge">Inspected</span>
+          </div>
+          <dl class="metadata-grid" id="metadata-grid"></dl>
+          <div class="streams">
+            <h4>Streams</h4>
+            <div id="stream-list"></div>
+          </div>
+        </section>
+
+        <p class="message" id="message" role="status">
+          FFmpeg tools are ready to be installed with the project dependencies.
+        </p>
       </section>
 
       <footer>
