@@ -142,3 +142,17 @@ footer { color: #687386; font-size: 10px; border-top: 1px solid #252b35; padding
   .time-fields { flex-wrap: wrap; }
   .duration-box { min-width: 100%; padding: 5px 0 0; }
 }
+
+/* Numeric timecode inputs with fixed, visible unit labels. */
+.time-group { flex: 1 1 270px; min-width: 250px; }
+.time-group-title { display: block; margin-bottom: 8px; color: #8e9bb2; font-size: 9px; letter-spacing: 1px; }
+.time-code { display: flex; align-items: center; gap: 5px; }
+.time-code label { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; flex: 1; }
+.time-code input { width: 100%; min-width: 0; padding: 9px 3px; text-align: center; color: #f1f3f8; background: #171c25; border: 1px solid #343e4d; border-radius: 7px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.time-code label:first-child { flex: 1.15; }
+.time-code label:last-child { flex: 1.25; }
+.time-code small { color: #7f8ba0; font-size: 8px; letter-spacing: .5px; }
+.time-code b { color: #7e8ba0; font-size: 13px; padding-bottom: 17px; }
+.time-validation { display: none; margin: 12px 0 0; color: #e99a9a; font-size: 10px; line-height: 1.5; }
+.time-validation.visible { display: block; }
+@media (max-width: 1050px) { .time-group { flex-basis: 100%; } }
