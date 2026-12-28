@@ -7,8 +7,9 @@ const changeVideoButton = $("change-video-button");
 const emptyState = $("empty-state");
 const editor = $("editor");
 const message = $("message");
-const startTimeInput = $("start-time");
-const endTimeInput = $("end-time");
+const timeFields = ["hours", "minutes", "seconds", "milliseconds"];
+const timeValidation = $("time-validation");
+function timeInput(prefix, unit) { return $(`${prefix}-${unit}`); }
 const startRange = $("start-range");
 const endRange = $("end-range");
 const rangeSelected = $("range-selected");
@@ -46,14 +47,40 @@ function formatTime(seconds, milliseconds = true) {
   return milliseconds ? `${base}.${String(ms).padStart(3, "0")}` : base;
 }
 
-function parseTime(value) {
-  const match = /^(\d{1,3}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/.exec(value.trim());
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  const seconds = Number(match[3]);
-  if (minutes > 59 || seconds > 59) return null;
-  return hours * 3600 + minutes * 60 + seconds + Number(`0.${match[4] || "0"}`);
+function readTime(prefix) {
+  const values = {};
+  for (const unit of timeFields) {
+    const raw = timeInput(prefix, unit).value.trim();
+    if (raw !== "" && !/^\\d+$/.test(raw)) return { valid: false, error: `${prefix === "start" ? "Start" : "End"} time: enter digits only in the ${unit} field.` };
+    values[unit] = raw === "" ? 0 : Number(raw);
+  }
+  if (values.hours > 999) return { valid: false, error: "Hours must be between 0 and 999." };
+  if (values.minutes > 59) return { valid: false, error: "Minutes must be between 0 and 59." };
+  if (values.seconds > 59) return { valid: false, error: "Seconds must be between 0 and 59." };
+  if (values.milliseconds > 999) return { valid: false, error: "Milliseconds must be between 0 and 999." };
+  return { valid: true, seconds: values.hours * 3600 + values.minutes * 60 + values.seconds + values.milliseconds / 1000 };
+}
+
+function writeTime(prefix, seconds) {
+  const safe = Math.max(0, seconds);
+  const values = {
+    hours: Math.floor(safe / 3600),
+    minutes: Math.floor((safe % 3600) / 60),
+    seconds: Math.floor(safe % 60),
+    milliseconds: Math.floor((safe - Math.floor(safe)) * 1000)
+  };
+  for (const unit of timeFields) timeInput(prefix, unit).value = String(values[unit]);
+}
+
+function validateRange() {
+  const start = readTime("start");
+  const end = readTime("end");
+  if (!start.valid) return { valid: false, error: start.error };
+  if (!end.valid) return { valid: false, error: end.error };
+  if (start.seconds > durationSeconds + 0.001) return { valid: false, error: `Start time (${formatTime(start.seconds)}) exceeds the video duration (${formatTime(durationSeconds)}).` };
+  if (end.seconds > durationSeconds + 0.001) return { valid: false, error: `End time (${formatTime(end.seconds)}) exceeds the video duration (${formatTime(durationSeconds)}).` };
+  if (end.seconds <= start.seconds) return { valid: false, error: "End time must be later than start time. Increase the end time or reduce the start time." };
+  return { valid: true, range: { start: start.seconds, end: Math.min(end.seconds, durationSeconds) } };
 }
 
 function formatBytes(bytes) {
@@ -74,32 +101,33 @@ function setRange(start, end) {
   const safeStart = Math.max(0, Math.min(start, durationSeconds));
   const safeEnd = Math.max(0, Math.min(end, durationSeconds));
   if (safeEnd <= safeStart) return;
-  startTimeInput.value = formatTime(safeStart);
-  endTimeInput.value = formatTime(safeEnd);
+  writeTime("start", safeStart);
+  writeTime("end", safeEnd);
   startRange.value = String(Math.round((safeStart / durationSeconds) * 1000));
   endRange.value = String(Math.round((safeEnd / durationSeconds) * 1000));
   updateRangeDisplay();
 }
 
 function readRange() {
-  const start = parseTime(startTimeInput.value);
-  const end = parseTime(endTimeInput.value);
-  if (start === null || end === null || start < 0 || end <= start || end > durationSeconds + 0.001) {
-    return null;
-  }
-  return { start, end: Math.min(end, durationSeconds) };
+  const result = validateRange();
+  return result.valid ? result.range : null;
 }
 
 function updateRangeDisplay() {
   const range = readRange();
   if (!range) {
+    const validation = validateRange();
     clipDuration.textContent = "Invalid range";
-    outputEstimate.textContent = "Check trim times";
+    outputEstimate.textContent = "Fix time values";
+    timeValidation.textContent = validation.error || "Check the selected start and end times.";
+    timeValidation.classList.add("visible");
     exportButton.disabled = true;
     rangeSelected.style.left = "0%";
     rangeSelected.style.width = "0%";
     return;
   }
+  timeValidation.textContent = "";
+  timeValidation.classList.remove("visible");
   const length = range.end - range.start;
   clipDuration.textContent = formatTime(length, false);
   const left = (range.start / durationSeconds) * 100;
@@ -126,8 +154,8 @@ function renderFile(file) {
   endRange.max = "1000";
   startRange.value = "0";
   endRange.value = "1000";
-  startTimeInput.value = "00:00:00.000";
-  endTimeInput.value = formatTime(durationSeconds);
+  writeTime("start", 0);
+  writeTime("end", durationSeconds);
   emptyState.hidden = true;
   editor.hidden = false;
   updateRangeDisplay();
@@ -165,25 +193,23 @@ async function chooseVideo() {
 
 function handleStartRange() {
   const start = Number(startRange.value) / 1000 * durationSeconds;
-  const currentEnd = parseTime(endTimeInput.value);
-  if (start >= currentEnd) {
-    startRange.value = String(Math.max(0, Math.round(((currentEnd - 0.05) / durationSeconds) * 1000)));
-  }
-  startTimeInput.value = formatTime(Number(startRange.value) / 1000 * durationSeconds);
+  const currentEnd = readTime("end");
+  if (currentEnd.valid && start >= currentEnd.seconds) startRange.value = String(Math.max(0, Math.round(((currentEnd.seconds - 0.05) / durationSeconds) * 1000)));
+  writeTime("start", Number(startRange.value) / 1000 * durationSeconds);
   updateRangeDisplay();
 }
 
 function handleEndRange() {
   const end = Number(endRange.value) / 1000 * durationSeconds;
-  const currentStart = parseTime(startTimeInput.value);
-  if (end <= currentStart) {
-    endRange.value = String(Math.min(1000, Math.round(((currentStart + 0.05) / durationSeconds) * 1000)));
-  }
-  endTimeInput.value = formatTime(Number(endRange.value) / 1000 * durationSeconds);
+  const currentStart = readTime("start");
+  if (currentStart.valid && end <= currentStart.seconds) endRange.value = String(Math.min(1000, Math.round(((currentStart.seconds + 0.05) / durationSeconds) * 1000)));
+  writeTime("end", Number(endRange.value) / 1000 * durationSeconds);
   updateRangeDisplay();
 }
 
-function handleTimeInput() {
+function handleTimeInput(event) {
+  const input = event.target;
+  input.value = input.value.replace(/\\D/g, "").slice(0, Number(input.maxLength) || 3);
   const range = readRange();
   if (range) {
     startRange.value = String(Math.round(range.start / durationSeconds * 1000));
@@ -196,7 +222,9 @@ async function exportTrim() {
   if (!currentFile || isExporting) return;
   const range = readRange();
   if (!range) {
-    setMessage("Enter a valid start and end time within the source video's duration.", "error");
+    const validation = validateRange();
+    setMessage(validation.error || "Check the start and end times.", "error");
+    updateRangeDisplay();
     return;
   }
 
@@ -275,8 +303,16 @@ emptyImportButton.addEventListener("click", chooseVideo);
 changeVideoButton.addEventListener("click", chooseVideo);
 startRange.addEventListener("input", handleStartRange);
 endRange.addEventListener("input", handleEndRange);
-startTimeInput.addEventListener("change", handleTimeInput);
-endTimeInput.addEventListener("change", handleTimeInput);
+for (const prefix of ["start", "end"]) {
+  for (const unit of timeFields) {
+    const input = timeInput(prefix, unit);
+    input.addEventListener("input", handleTimeInput);
+    input.addEventListener("blur", () => {
+      if (input.value.trim() === "") input.value = "0";
+      updateRangeDisplay();
+    });
+  }
+}
 $("reset-range").addEventListener("click", () => setRange(0, durationSeconds));
 exportButton.addEventListener("click", exportTrim);
 cancelButton.addEventListener("click", cancelExport);
