@@ -26,6 +26,7 @@ function registerMediaHandlers() {
       file: {
         name: path.basename(filePath),
         path: filePath,
+        fileUrl: require("node:url").pathToFileURL(filePath).href,
         size: metadata.format?.size ? Number(metadata.format.size) : null,
         duration: metadata.format?.duration ? Number(metadata.format.duration) : null,
         format: metadata.format?.format_long_name || metadata.format?.format_name || "Unknown",
