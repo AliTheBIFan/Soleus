@@ -8,6 +8,13 @@ contextBridge.exposeInMainWorld("soleus", {
     node: process.versions.node
   },
   media: {
-    selectAndProbeVideo: () => ipcRenderer.invoke("media:select-and-probe")
+    selectAndProbeVideo: () => ipcRenderer.invoke("media:select-and-probe"),
+    trimVideo: request => ipcRenderer.invoke("media:trim", request),
+    cancelTrim: jobId => ipcRenderer.send("media:cancel-trim", jobId),
+    onTrimProgress: callback => {
+      const listener = (_event, payload) => callback(payload);
+      ipcRenderer.on("media:trim-progress", listener);
+      return () => ipcRenderer.removeListener("media:trim-progress", listener);
+    }
   }
 });
