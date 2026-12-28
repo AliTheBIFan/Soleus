@@ -127,6 +127,8 @@ h2 { margin: 0; font-size: 32px; letter-spacing: -1px; }
 .progress-card { margin-top: 16px; padding: 15px; }
 .progress-heading { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 11px; }
 .progress-heading span { color: #a9c2ff; font-variant-numeric: tabular-nums; }
+.progress-card.completed .progress-heading strong { color: #8ed1b1; }
+.progress-card.completed .progress-heading span, .progress-card.completed .progress-track { display: none; }
 .progress-track { height: 6px; background: #303846; border-radius: 9px; overflow: hidden; }
 #progress-fill { width: 0; height: 100%; background: #9fb8f3; transition: width .2s ease; }
 .cancel-button { display: block; margin: 10px 0 0 auto; }
