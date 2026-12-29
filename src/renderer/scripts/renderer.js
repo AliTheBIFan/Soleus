@@ -33,7 +33,7 @@ const timelineTrack = $("timeline-track");
 const streamOptionsButton = $("stream-options-button");
 const streamOptionsPanel = $("stream-options-panel");
 const splitVideoButton = $("split-video-button");
-const splitMinutesInput = $("split-minutes");
+
 const playheadIndicator = $("playhead-indicator");
 const playPauseButton = $("play-pause-button");
 const stepBackButton = $("step-back-button");
@@ -447,9 +447,9 @@ async function exportTrim() {
 
 async function splitCurrentVideo() {
   if (!currentFile || isExporting) return;
-  const minutes = Number(splitMinutesInput.value);
-  if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 999) {
-    setMessage("Enter a segment length greater than 0 and no more than 999 minutes.", "error");
+  const segmentTime = readTime("split");
+  if (!segmentTime.valid || segmentTime.seconds <= 0) {
+    setMessage(segmentTime.valid ? "Segment duration must be greater than zero." : segmentTime.error, "error");
     return;
   }
   if (!window.soleus?.media?.splitVideo) {
@@ -482,7 +482,7 @@ async function splitCurrentVideo() {
       jobId: activeJobId,
       inputPath: currentFile.path,
       duration: durationSeconds,
-      segmentSeconds: minutes * 60
+      segmentSeconds: segmentTime.seconds
     });
     if (result.canceled) {
       status.textContent = "Ready";
