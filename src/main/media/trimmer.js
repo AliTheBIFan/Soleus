@@ -133,6 +133,41 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
   });
 }
 
+
+function splitVideo({ jobId, inputPath, outputDirectory, segmentSeconds, duration, onProgress }) {
+  return new Promise(async (resolve, reject) => {
+    let outputFiles = [];
+    const cleanup = () => {
+      for (const file of outputFiles) { try { fs.unlinkSync(file); } catch {} }
+      try { if (outputDirectory && fs.existsSync(outputDirectory)) fs.rmdirSync(outputDirectory); } catch {}
+    };
+    try {
+      if (!Number.isFinite(segmentSeconds) || segmentSeconds <= 0) throw new Error("Segment duration must be greater than zero.");
+      if (!Number.isFinite(duration) || duration <= 0) throw new Error("The source video duration is invalid.");
+      if (!fs.existsSync(inputPath) || !fs.statSync(inputPath).isFile()) throw new Error("The source video could not be found.");
+      if (!outputDirectory || fs.existsSync(outputDirectory)) throw new Error("The output folder already exists or is invalid.");
+      fs.mkdirSync(outputDirectory, { recursive: false });
+      const extension = path.extname(inputPath);
+      const pattern = path.join(outputDirectory, "segment-%03d" + extension);
+      activeJobs.set(jobId, { child: null, outputPath: outputDirectory, cancelRequested: false });
+      await runFfmpeg(
+        ["-hide_banner","-loglevel","error","-i",inputPath,"-map","0","-c","copy","-f","segment","-segment_time",String(segmentSeconds),"-reset_timestamps","1","-progress","pipe:1","-nostats","-n",pattern],
+        jobId, onProgress, 0, duration, duration
+      );
+      outputFiles = fs.readdirSync(outputDirectory).filter(name => name.startsWith("segment-") && name.endsWith(extension)).sort().map(name => path.join(outputDirectory, name));
+      if (!outputFiles.length || outputFiles.some(file => !fs.statSync(file).size)) throw new Error("FFmpeg did not create valid segment files.");
+      const files = outputFiles.map(file => ({ path: file, name: path.basename(file), size: fs.statSync(file).size }));
+      activeJobs.delete(jobId);
+      onProgress(100);
+      resolve({ outputDirectory, files });
+    } catch (error) {
+      activeJobs.delete(jobId);
+      cleanup();
+      reject(error);
+    }
+  });
+}
+
 function cancelTrim(jobId) {
   const job = activeJobs.get(jobId);
   if (!job) return false;
@@ -141,4 +176,4 @@ function cancelTrim(jobId) {
   return true;
 }
 
-module.exports = { trimVideo, cancelTrim };
+module.exports = { trimVideo, splitVideo, cancelTrim };
