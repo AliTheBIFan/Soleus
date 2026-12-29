@@ -694,6 +694,7 @@ $("reset-range").addEventListener("click", () => setRange(0, durationSeconds));
 editModeInputs.forEach(input => input.addEventListener("change", () => {
   const selected = editModeInputs.find(item => item.checked);
   editMode = selected ? selected.value : "keep";
+  timelineTrack.classList.toggle("remove-mode", editMode === "remove");
   updateRangeDisplay();
 }));
 exportButton.addEventListener("click", exportTrim);
