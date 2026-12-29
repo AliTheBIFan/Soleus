@@ -96,7 +96,24 @@
 
               <p class="time-validation" id="time-validation" role="alert" aria-live="polite"></p>
               <div class="range-wrap">
-                <div class="range-labels"><span>VIDEO TIMELINE</span><div class="range-tools"><span id="total-duration">00:00:00</span><button class="range-menu-button" id="stream-options-button" type="button" aria-expanded="false" aria-controls="stream-options-panel" title="More stream tools">⋯</button></div></div><div class="stream-options-panel" id="stream-options-panel" hidden><div class="stream-options-heading"><strong>Stream tools</strong><span>MORE ACTIONS</span></div><div class="split-tool-row"><span class="split-duration-label">Split into segments of</span><div class="time-fields split-time-fields"><div class="time-group"><div class="time-code" aria-label="Segment duration"><label><input id="split-hours" type="text" inputmode="numeric" maxlength="3" value="0" aria-label="Segment hours" /><small>H</small></label><b>:</b><label><input id="split-minutes" type="text" inputmode="numeric" maxlength="2" value="1" aria-label="Segment minutes" /><small>MIN</small></label><b>:</b><label><input id="split-seconds" type="text" inputmode="numeric" maxlength="2" value="0" aria-label="Segment seconds" /><small>SEC</small></label><b>.</b><label><input id="split-milliseconds" type="text" inputmode="numeric" maxlength="3" value="0" aria-label="Segment milliseconds" /><small>MS</small></label></div></div></div><button class="secondary-button split-button" id="split-video-button" type="button">Split video</button></div><p class="split-help">Creates consecutive video files in a new folder. The final segment may be shorter.</p></div>
+                <div class="range-labels"><span>VIDEO TIMELINE</span><div class="range-tools"><span id="total-duration">00:00:00</span><button class="range-menu-button" id="stream-options-button" type="button" aria-expanded="false" aria-controls="stream-options-panel" title="More stream tools">⋯</button></div></div><div class="stream-options-panel" id="stream-options-panel" hidden>
+                  <div class="stream-options-heading"><strong>More stream tools</strong><span>TOOLS</span></div>
+                  <button class="stream-tool-option" id="open-split-tool" type="button"><span class="stream-tool-icon">✂</span><span><strong>Split Video</strong><small>Divide the video into equal-duration segments</small></span><span class="stream-tool-arrow">›</span></button>
+                  <section class="split-config-panel" id="split-config-panel" hidden>
+                    <div class="split-config-heading"><button class="split-back-button" id="split-back-button" type="button">← All tools</button><strong>Split Video</strong></div>
+                    <label class="split-duration-label" for="split-hours">Segment duration</label>
+                    <div class="time-fields split-time-fields">
+                      <div class="time-group"><div class="time-code" aria-label="Segment duration">
+                        <label><input id="split-hours" type="text" inputmode="numeric" maxlength="3" value="0" aria-label="Segment hours" /><small>H</small></label><b>:</b>
+                        <label><input id="split-minutes" type="text" inputmode="numeric" maxlength="2" value="1" aria-label="Segment minutes" /><small>MIN</small></label><b>:</b>
+                        <label><input id="split-seconds" type="text" inputmode="numeric" maxlength="2" value="0" aria-label="Segment seconds" /><small>SEC</small></label><b>.</b>
+                        <label><input id="split-milliseconds" type="text" inputmode="numeric" maxlength="3" value="0" aria-label="Segment milliseconds" /><small>MS</small></label>
+                      </div></div>
+                    </div>
+                    <p class="split-help">Creates consecutive video files in a new folder. The final segment may be shorter.</p>
+                    <button class="secondary-button split-button" id="split-video-button" type="button">Split video</button>
+                  </section>
+                </div></div><button class="secondary-button split-button" id="split-video-button" type="button">Split video</button></div><p class="split-help">Creates consecutive video files in a new folder. The final segment may be shorter.</p></div>
                 <div class="range-track" id="timeline-track">
                   <div class="range-selected" id="range-selected"></div>
                   <div class="playhead-indicator" id="playhead-indicator"></div>
