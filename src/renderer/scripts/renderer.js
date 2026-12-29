@@ -33,6 +33,9 @@ const timelineTrack = $("timeline-track");
 const streamOptionsButton = $("stream-options-button");
 const streamOptionsPanel = $("stream-options-panel");
 const splitVideoButton = $("split-video-button");
+const openSplitToolButton = $("open-split-tool");
+const splitConfigPanel = $("split-config-panel");
+const splitBackButton = $("split-back-button");
 
 const playheadIndicator = $("playhead-indicator");
 const playPauseButton = $("play-pause-button");
@@ -535,7 +538,21 @@ function cancelExport() {
   setMessage("Stopping FFmpeg and cleaning up the incomplete output…");
 }
 
-streamOptionsButton.addEventListener("click", () => { const open = streamOptionsPanel.hidden; streamOptionsPanel.hidden = !open; streamOptionsButton.setAttribute("aria-expanded", String(open)); });
+streamOptionsButton.addEventListener("click", () => {
+  const open = streamOptionsPanel.hidden;
+  streamOptionsPanel.hidden = !open;
+  splitConfigPanel.hidden = true;
+  openSplitToolButton.hidden = false;
+  streamOptionsButton.setAttribute("aria-expanded", String(open));
+});
+openSplitToolButton.addEventListener("click", () => {
+  openSplitToolButton.hidden = true;
+  splitConfigPanel.hidden = false;
+});
+splitBackButton.addEventListener("click", () => {
+  splitConfigPanel.hidden = true;
+  openSplitToolButton.hidden = false;
+});
 splitVideoButton.addEventListener("click", splitCurrentVideo);
 importButton.addEventListener("click", chooseVideo);
 emptyImportButton.addEventListener("click", chooseVideo);
