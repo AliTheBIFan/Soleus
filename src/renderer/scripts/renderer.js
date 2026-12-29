@@ -270,7 +270,7 @@ function renderInspectorDetails(file) {
   const rate = value => {
     if (!value) return "—";
     const [n, d] = String(value).split("/").map(Number);
-    return Number.isFinite(n / (d || 1)) && n > 0 ? (n / (d || 1)).toFixed(2).replace(/\\.00$/, "") + " fps" : "—";
+    return Number.isFinite(n / (d || 1)) && n > 0 ? String(Math.round((n / (d || 1)) * 100) / 100) + " fps" : "—";
   };
   const bitrate = value => value ? (value / 1000).toLocaleString(undefined, { maximumFractionDigits: 0 }) + " kbps" : "—";
   const rows = [
