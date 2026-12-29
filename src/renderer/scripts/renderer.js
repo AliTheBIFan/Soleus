@@ -30,6 +30,10 @@ const previewPlaceholder = $("preview-placeholder");
 const playbackTime = $("playback-time");
 const playheadRange = $("playhead-range");
 const timelineTrack = $("timeline-track");
+const streamOptionsButton = $("stream-options-button");
+const streamOptionsPanel = $("stream-options-panel");
+const splitVideoButton = $("split-video-button");
+const splitMinutesInput = $("split-minutes");
 const playheadIndicator = $("playhead-indicator");
 const playPauseButton = $("play-pause-button");
 const stepBackButton = $("step-back-button");
@@ -438,6 +442,81 @@ async function exportTrim() {
   }
 }
 
+
+async function splitCurrentVideo() {
+  if (!currentFile || isExporting) return;
+  const minutes = Number(splitMinutesInput.value);
+  if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 999) {
+    setMessage("Enter a segment length greater than 0 and no more than 999 minutes.", "error");
+    return;
+  }
+  if (!window.soleus?.media?.splitVideo) {
+    setMessage("Split Video is unavailable in this app build.", "error");
+    return;
+  }
+  isExporting = true;
+  activeJobId = crypto.randomUUID();
+  splitVideoButton.disabled = true;
+  exportButton.disabled = true;
+  importButton.disabled = true;
+  changeVideoButton.disabled = true;
+  progressCard.hidden = false;
+  progressCard.classList.remove("completed");
+  progressPercent.hidden = false;
+  progressFill.style.width = "0%";
+  progressPercent.textContent = "0%";
+  progressTitle.textContent = "Choose an output folder…";
+  status.textContent = "Splitting…";
+  cancelButton.hidden = false;
+  setMessage("Splitting with stream copy. No re-encoding is requested.");
+  removeProgressListener = window.soleus.media.onTrimProgress(payload => {
+    if (payload.jobId !== activeJobId) return;
+    progressFill.style.width = `${payload.percent}%`;
+    progressPercent.textContent = `${payload.percent}%`;
+    progressTitle.textContent = "Creating video segments…";
+  });
+  try {
+    const result = await window.soleus.media.splitVideo({
+      jobId: activeJobId,
+      inputPath: currentFile.path,
+      duration: durationSeconds,
+      segmentSeconds: minutes * 60
+    });
+    if (result.canceled) {
+      status.textContent = "Ready";
+      setMessage("Split cancelled before it started.");
+      progressCard.hidden = true;
+      return;
+    }
+    progressFill.style.width = "100%";
+    progressPercent.textContent = "100%";
+    progressCard.classList.add("completed");
+    progressTitle.textContent = "✓ Split Complete";
+    progressPercent.hidden = true;
+    status.textContent = "Split complete";
+    setMessage(`Created ${result.files.length} segments in ${result.outputDirectory}. Original streams were copied without re-encoding.`, "success");
+    cancelButton.hidden = true;
+  } catch (error) {
+    progressCard.classList.remove("completed");
+    progressPercent.hidden = false;
+    status.textContent = "Split failed";
+    progressTitle.textContent = "Split failed";
+    setMessage(error.message || "The split operation failed.", "error");
+  } finally {
+    isExporting = false;
+    activeJobId = null;
+    if (removeProgressListener) removeProgressListener();
+    removeProgressListener = null;
+    splitVideoButton.disabled = false;
+    exportButton.disabled = false;
+    importButton.disabled = false;
+    changeVideoButton.disabled = false;
+    cancelButton.hidden = true;
+    cancelButton.disabled = false;
+    updateRangeDisplay();
+  }
+}
+
 function cancelExport() {
   if (!activeJobId) return;
   window.soleus.media.cancelTrim(activeJobId);
@@ -446,6 +525,8 @@ function cancelExport() {
   setMessage("Stopping FFmpeg and cleaning up the incomplete output…");
 }
 
+streamOptionsButton.addEventListener("click", () => { const open = streamOptionsPanel.hidden; streamOptionsPanel.hidden = !open; streamOptionsButton.setAttribute("aria-expanded", String(open)); });
+splitVideoButton.addEventListener("click", splitCurrentVideo);
 importButton.addEventListener("click", chooseVideo);
 emptyImportButton.addEventListener("click", chooseVideo);
 changeVideoButton.addEventListener("click", chooseVideo);
