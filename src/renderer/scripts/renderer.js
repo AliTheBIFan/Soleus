@@ -67,7 +67,13 @@ function buildEditorLayout() {
   center.innerHTML = '<div class="panel-heading"><span><i class="panel-icon">▶</i> PLAYER</span><span>PREVIEW</span></div>';
   const right = document.createElement("aside");
   right.className = "editor-panel editor-inspector-panel";
-  right.innerHTML = '<div class="panel-heading"><span><i class="panel-icon">☷</i> INSPECTOR</span><span>SETTINGS</span></div>';
+  right.innerHTML = '<div class="panel-heading"><span><i class="panel-icon">☷</i> INSPECTOR</span><button type="button" class="inspector-details-button" id="inspector-details-button" aria-expanded="false" aria-controls="inspector-details">Details</button></div><section id="inspector-details" class="inspector-details" aria-label="Video details" hidden></section>';
+  const detailsButton = right.querySelector("#inspector-details-button");
+  const detailsPanel = right.querySelector("#inspector-details");
+  detailsButton.addEventListener("click", () => {
+    detailsPanel.hidden = !detailsPanel.hidden;
+    detailsButton.setAttribute("aria-expanded", String(!detailsPanel.hidden));
+  });
   const timeline = document.createElement("section");
   timeline.className = "editor-panel editor-timeline-panel";
   timeline.innerHTML = '<div class="panel-heading"><span><i class="panel-icon">▤</i> TIMELINE</span><span>EDIT</span></div>';
@@ -256,8 +262,45 @@ function renderMediaBin() {
   });
 }
 
+function renderInspectorDetails(file) {
+  const panel = $("inspector-details");
+  if (!panel) return;
+  const video = file.streams?.find(stream => stream.type === "video");
+  const audio = file.streams?.find(stream => stream.type === "audio");
+  const rate = value => {
+    if (!value) return "—";
+    const [n, d] = String(value).split("/").map(Number);
+    return Number.isFinite(n / (d || 1)) && n > 0 ? (n / (d || 1)).toFixed(2).replace(/\\.00$/, "") + " fps" : "—";
+  };
+  const bitrate = value => value ? (value / 1000).toLocaleString(undefined, { maximumFractionDigits: 0 }) + " kbps" : "—";
+  const rows = [
+    ["Resolution", video?.width && video?.height ? video.width + " × " + video.height : "—"],
+    ["Duration", Number.isFinite(Number(file.duration)) ? formatTime(Number(file.duration)) : "—"],
+    ["Frame rate", rate(video?.frameRate)],
+    ["Video codec", video?.codec || "—"],
+    ["Audio codec", audio?.codec || "No audio"],
+    ["Bitrate", bitrate(file.bitrate || video?.bitrate)],
+    ["Format", file.format || "—"],
+    ["File size", formatBytes(file.size)],
+    ["File path", file.path || "—"]
+  ];
+  panel.replaceChildren();
+  rows.forEach(([label, value]) => {
+    const row = document.createElement("div");
+    row.className = "inspector-detail-row";
+    const key = document.createElement("span");
+    key.textContent = label;
+    const data = document.createElement("span");
+    data.textContent = value;
+    data.title = value;
+    row.append(key, data);
+    panel.append(row);
+  });
+}
+
 function renderFile(file) {
   currentFile = file;
+  renderInspectorDetails(file);
   durationSeconds = Number(file.duration);
   stopRangePreview();
   videoPreview.pause();
