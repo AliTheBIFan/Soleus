@@ -4,6 +4,9 @@ const status = $("app-status");
 const importButton = $("import-button");
 const emptyImportButton = $("empty-import-button");
 const changeVideoButton = $("change-video-button");
+const mediaBin = $("media-bin");
+const mediaBinList = $("media-bin-list");
+const mediaCount = $("media-count");
 const emptyState = $("empty-state");
 const editor = $("editor");
 const message = $("message");
@@ -45,6 +48,7 @@ let previewStopTimer = null;
 const FRAME_STEP = 1 / 30;
 
 let currentFile = null;
+let importedFiles = [];
 let durationSeconds = 0;
 let activeJobId = null;
 let isExporting = false;
@@ -167,6 +171,33 @@ function updateRangeDisplay() {
   exportButton.disabled = isExporting || outputDuration <= 0;
 }
 
+function renderMediaBin() {
+  mediaBinList.replaceChildren();
+  mediaCount.textContent = importedFiles.length + (importedFiles.length === 1 ? " file" : " files");
+  mediaBin.hidden = importedFiles.length === 0;
+  importedFiles.forEach((file, index) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "media-bin-item" + (currentFile && currentFile.path === file.path ? " active" : "");
+    item.title = file.path;
+    const name = document.createElement("strong");
+    name.textContent = file.name;
+    const details = document.createElement("small");
+    details.textContent = formatTime(Number(file.duration), false) + " · " + formatBytes(file.size);
+    const number = document.createElement("span");
+    number.className = "media-bin-index";
+    number.textContent = String(index + 1).padStart(2, "0");
+    item.append(number, name, details);
+    item.addEventListener("click", () => {
+      if (isExporting) return;
+      renderFile(file);
+      renderMediaBin();
+      setMessage("Previewing " + file.name + ".", "success");
+    });
+    mediaBinList.append(item);
+  });
+}
+
 function renderFile(file) {
   currentFile = file;
   durationSeconds = Number(file.duration);
@@ -196,6 +227,7 @@ function renderFile(file) {
   emptyState.hidden = true;
   editor.hidden = false;
   updateRangeDisplay();
+  renderMediaBin();
 }
 
 function seekTo(seconds) {
@@ -245,9 +277,13 @@ async function chooseVideo() {
     if (!Number.isFinite(Number(result.file.duration)) || Number(result.file.duration) <= 0) {
       throw new Error("This file does not report a usable duration, so it cannot be trimmed yet.");
     }
-    renderFile(result.file);
+    const existingIndex = importedFiles.findIndex(file => file.path === result.file.path);
+    if (existingIndex === -1) importedFiles.push(result.file);
+    else importedFiles[existingIndex] = result.file;
+    if (!currentFile) renderFile(result.file);
+    else renderMediaBin();
     status.textContent = "Video loaded";
-    setMessage("Video inspected. Choose a range and export using stream copy.", "success");
+    setMessage(existingIndex === -1 ? (currentFile.path === result.file.path ? "Video imported and ready in Preview." : "Video added to Media Bin. Select it there to preview.") : "This video is already in the Media Bin; its details were refreshed.", "success");
   } catch (error) {
     status.textContent = "Error";
     setMessage(error.message || "Could not inspect this video.", "error");
