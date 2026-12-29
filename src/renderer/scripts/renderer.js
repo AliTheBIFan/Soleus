@@ -462,7 +462,7 @@ async function splitCurrentVideo() {
     return;
   }
   if (!window.soleus?.media?.splitVideo) {
-    setMessage("Split Video is unavailable in this app build.", "error");
+    setMessage("Equal Split Video is unavailable in this app build.", "error");
     return;
   }
   isExporting = true;
