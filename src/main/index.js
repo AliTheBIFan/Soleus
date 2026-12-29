@@ -1,7 +1,7 @@
 const { app, BrowserWindow, dialog, ipcMain } = require("electron");
 const path = require("node:path");
 const { probeVideo } = require("./media/probe");
-const { trimVideo, cancelTrim } = require("./media/trimmer");
+const { trimVideo, splitVideo, cancelTrim } = require("./media/trimmer");
 
 const videoExtensions = ["mp4", "mkv", "mov", "avi", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "3gp"];
 const selectedFilesByContents = new Map();
@@ -86,6 +86,34 @@ function registerMediaHandlers() {
     });
 
     return { canceled: false, outputPath: result.outputPath, size: result.size };
+  });
+
+
+  ipcMain.handle("media:split", async (event, request) => {
+    const ownerWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!request || typeof request.jobId !== "string" || typeof request.inputPath !== "string") throw new Error("Invalid split request.");
+    const importedPaths = selectedFilesByContents.get(event.sender.id);
+    const inputPath = path.resolve(request.inputPath);
+    if (!importedPaths || !importedPaths.has(inputPath)) throw new Error("Please import the source video again before splitting.");
+    const selection = await dialog.showOpenDialog(ownerWindow, {
+      title: "Choose a folder for video segments",
+      properties: ["openDirectory", "createDirectory"]
+    });
+    if (selection.canceled || !selection.filePaths.length) return { canceled: true };
+    const baseName = path.basename(inputPath, path.extname(inputPath));
+    const parent = selection.filePaths[0];
+    let outputDirectory = path.join(parent, baseName + "_split");
+    let suffix = 2;
+    while (require("node:fs").existsSync(outputDirectory)) outputDirectory = path.join(parent, baseName + "_split_" + suffix++);
+    const result = await splitVideo({
+      jobId: request.jobId,
+      inputPath,
+      outputDirectory,
+      segmentSeconds: request.segmentSeconds,
+      duration: request.duration,
+      onProgress: percent => { if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent }); }
+    });
+    return { canceled: false, outputDirectory: result.outputDirectory, files: result.files };
   });
 
   ipcMain.on("media:cancel-trim", (_event, jobId) => {
