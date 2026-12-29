@@ -1,5 +1,6 @@
 const { spawn } = require("node:child_process");
-const ffprobePath = require("ffprobe-static").path;
+const { getMediaBinary } = require("./binaries");
+const ffprobePath = getMediaBinary("ffprobe");
 
 function probeVideo(filePath) {
   return new Promise((resolve, reject) => {
