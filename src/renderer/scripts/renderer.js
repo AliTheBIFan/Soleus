@@ -384,8 +384,8 @@ previewRangeButton.addEventListener("click", async () => {
     setMessage("Load a video and set a valid start/end range first.", "error");
     return;
   }
-  isRangePreviewing = true;
   videoPreview.pause();
+  isRangePreviewing = true;
   seekTo(range.start);
   previewRangeButton.textContent = "▶ Playing selection…";
   try {
