@@ -151,7 +151,7 @@ function splitVideo({ jobId, inputPath, outputDirectory, segmentSeconds, duratio
       const pattern = path.join(outputDirectory, "segment-%03d" + extension);
       activeJobs.set(jobId, { child: null, outputPath: outputDirectory, cancelRequested: false });
       await runFfmpeg(
-        ["-hide_banner","-loglevel","error","-i",inputPath,"-map","0","-c","copy","-f","segment","-segment_time",String(segmentSeconds),"-reset_timestamps","1","-progress","pipe:1","-nostats","-n",pattern],
+        ["-hide_banner","-loglevel","error","-i",inputPath,"-map","0","-c","copy","-f","segment","-segment_time",String(segmentSeconds),"-reset_timestamps","1","-segment_start_number","1","-progress","pipe:1","-nostats","-n",pattern],
         jobId, onProgress, 0, duration, duration
       );
       outputFiles = fs.readdirSync(outputDirectory).filter(name => name.startsWith("segment-") && name.endsWith(extension)).sort().map(name => path.join(outputDirectory, name));
