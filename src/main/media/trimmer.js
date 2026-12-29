@@ -7,10 +7,11 @@ const ffmpegPath = getMediaBinary("ffmpeg");
 const activeJobs = new Map();
 
 function parseClock(value) {
-  const match = /^(\\d+):(\\d{2}):(\\d{2}(?:\\.\\d+)?)$/.exec(value || "");
+  const match = /^(\d+):(\d{2}):(\d{2}(?:\.\d+)?)$/.exec(value || "");
   if (!match) return null;
   return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
 }
+
 function runFfmpeg(args, jobId, onProgress, progressStart, progressWeight, totalDuration) {
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegPath, args, { windowsHide: true });
@@ -20,34 +21,37 @@ function runFfmpeg(args, jobId, onProgress, progressStart, progressWeight, total
     let stdoutBuffer = "";
     let stderr = "";
     let settled = false;
-    const finish = (error) => {
+    const finish = error => {
       if (settled) return;
       settled = true;
-      if (error) reject(error); else resolve();
+      if (error) reject(error);
+      else resolve();
     };
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", chunk => {
       stdoutBuffer += chunk;
-      const lines = stdoutBuffer.split(/\\r?\\n/);
+      const lines = stdoutBuffer.split(/\r?\n/);
       stdoutBuffer = lines.pop() || "";
       for (const line of lines) {
         const separator = line.indexOf("=");
-        if (separator < 0) continue;
-        if (line.slice(0, separator) === "out_time") {
-          const elapsed = parseClock(line.slice(separator + 1));
-          if (elapsed !== null && totalDuration > 0) {
-            const percent = ((progressStart + Math.min(progressWeight, elapsed)) / totalDuration) * 100;
-            onProgress(Math.min(99, Math.max(0, Math.round(percent))));
-          }
+        if (separator < 0 || line.slice(0, separator) !== "out_time") continue;
+        const elapsed = parseClock(line.slice(separator + 1));
+        if (elapsed !== null && totalDuration > 0) {
+          const percent = ((progressStart + Math.min(progressWeight, elapsed)) / totalDuration) * 100;
+          onProgress(Math.min(99, Math.max(0, Math.round(percent))));
         }
       }
     });
     child.stderr.on("data", chunk => { stderr += chunk; });
     child.on("error", error => finish(new Error("Could not start FFmpeg: " + error.message)));
-    child.on("close", code => code === 0 ? finish() : finish(new Error(stderr.trim() || "FFmpeg failed with exit code " + code + ".")));
+    child.on("close", code => {
+      if (code === 0) finish();
+      else finish(new Error(stderr.trim() || "FFmpeg failed with exit code " + code + "."));
+    });
   });
 }
+
 function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = "keep", onProgress }) {
   return new Promise(async (resolve, reject) => {
     let tempDirectory = null;
@@ -63,6 +67,7 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
       cleanup();
       reject(error);
     };
+
     try {
       if (!ffmpegPath) throw new Error("FFmpeg binary is unavailable for this platform.");
       if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) throw new Error("The selected range is invalid.");
@@ -70,31 +75,52 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
       if (!["keep", "remove"].includes(mode)) throw new Error("Unknown edit mode.");
       if (!fs.existsSync(inputPath) || !fs.statSync(inputPath).isFile()) throw new Error("The source video could not be found.");
       if (fs.existsSync(outputPath)) throw new Error("The output file already exists. Choose a different name.");
+
       activeJobs.set(jobId, { child: null, outputPath, cancelRequested: false });
+
       if (mode === "keep") {
         const segmentDuration = end - start;
-        await runFfmpeg(["-hide_banner","-loglevel","error","-ss",String(start),"-i",inputPath,"-t",String(segmentDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",outputPath], jobId, onProgress, 0, segmentDuration, segmentDuration);
+        await runFfmpeg(
+          ["-hide_banner","-loglevel","error","-ss",String(start),"-i",inputPath,"-t",String(segmentDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",outputPath],
+          jobId, onProgress, 0, segmentDuration, segmentDuration
+        );
       } else {
-        const parts = [];
         const firstDuration = start;
         const secondDuration = duration - end;
-        if (firstDuration <= 0.02 && secondDuration <= 0.02) throw new Error("Removing this selection would leave no video to export.");
+        const remainingDuration = firstDuration + secondDuration;
+        if (remainingDuration <= 0.02) throw new Error("Removing this selection would leave no video to export.");
+
         tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "soleus-cut-"));
+        const parts = [];
+
         if (firstDuration > 0.02) {
           const first = path.join(tempDirectory, "part-1" + path.extname(outputPath));
-          await runFfmpeg(["-hide_banner","-loglevel","error","-i",inputPath,"-t",String(firstDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",first], jobId, onProgress, 0, firstDuration, firstDuration + secondDuration);
+          await runFfmpeg(
+            ["-hide_banner","-loglevel","error","-i",inputPath,"-t",String(firstDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",first],
+            jobId, onProgress, 0, firstDuration, remainingDuration
+          );
           parts.push(first);
         }
+
         if (secondDuration > 0.02) {
           const second = path.join(tempDirectory, "part-2" + path.extname(outputPath));
-          await runFfmpeg(["-hide_banner","-loglevel","error","-ss",String(end),"-i",inputPath,"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",second], jobId, onProgress, firstDuration, secondDuration, firstDuration + secondDuration);
+          await runFfmpeg(
+            ["-hide_banner","-loglevel","error","-ss",String(end),"-i",inputPath,"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",second],
+            jobId, onProgress, firstDuration, secondDuration, remainingDuration
+          );
           parts.push(second);
         }
+
         const concatList = path.join(tempDirectory, "concat.txt");
-        const quote = value => value.replace(/\\\\/g, "/").replace(/'/g, "'\\''");
-        fs.writeFileSync(concatList, parts.map(file => "file '" + quote(file) + "'").join("\\n"), "utf8");
-        await runFfmpeg(["-hide_banner","-loglevel","error","-f","concat","-safe","0","-i",concatList,"-map","0","-c","copy","-progress","pipe:1","-nostats","-n",outputPath], jobId, onProgress, 0, firstDuration + secondDuration, firstDuration + secondDuration);
+        const quote = value => value.replace(/\\/g, "/").replace(/'/g, "'\\''");
+        fs.writeFileSync(concatList, parts.map(file => "file '" + quote(file) + "'").join("\n"), "utf8");
+
+        await runFfmpeg(
+          ["-hide_banner","-loglevel","error","-f","concat","-safe","0","-i",concatList,"-map","0","-c","copy","-progress","pipe:1","-nostats","-n",outputPath],
+          jobId, onProgress, 0, remainingDuration, remainingDuration
+        );
       }
+
       if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size <= 0) throw new Error("FFmpeg did not create a valid output file.");
       const stats = fs.statSync(outputPath);
       activeJobs.delete(jobId);
@@ -106,6 +132,7 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
     }
   });
 }
+
 function cancelTrim(jobId) {
   const job = activeJobs.get(jobId);
   if (!job) return false;
@@ -113,4 +140,5 @@ function cancelTrim(jobId) {
   if (job.child) job.child.kill();
   return true;
 }
+
 module.exports = { trimVideo, cancelTrim };
