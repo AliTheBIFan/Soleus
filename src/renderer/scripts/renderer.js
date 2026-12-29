@@ -556,20 +556,22 @@ function enforcePreviewEnd() {
     if (Number.isFinite(end)) seekTo(end);
   }
 }
-function waitForSeek() {
+function seekAndWait(seconds) {
   return new Promise((resolve, reject) => {
-    if (videoPreview.seeking) {
-      const onSeeked = () => { cleanup(); resolve(); };
-      const onError = () => { cleanup(); reject(new Error("Could not seek to the selected start time.")); };
-      const cleanup = () => {
-        videoPreview.removeEventListener("seeked", onSeeked);
-        videoPreview.removeEventListener("error", onError);
-      };
-      videoPreview.addEventListener("seeked", onSeeked, { once:true });
-      videoPreview.addEventListener("error", onError, { once:true });
+    const target = Math.max(0, Math.min(durationSeconds, seconds));
+    if (Math.abs(videoPreview.currentTime - target) < 0.001 && !videoPreview.seeking) {
+      resolve();
       return;
     }
-    resolve();
+    const onSeeked = () => { cleanup(); resolve(); };
+    const onError = () => { cleanup(); reject(new Error("Could not seek to the selected start time.")); };
+    const cleanup = () => {
+      videoPreview.removeEventListener("seeked", onSeeked);
+      videoPreview.removeEventListener("error", onError);
+    };
+    videoPreview.addEventListener("seeked", onSeeked, { once:true });
+    videoPreview.addEventListener("error", onError, { once:true });
+    videoPreview.currentTime = target;
   });
 }
 previewRangeButton.addEventListener("click", async () => {
@@ -583,8 +585,7 @@ previewRangeButton.addEventListener("click", async () => {
   isRangePreviewing = true;
   previewRangeButton.textContent = "Ⅱ Playing selection…";
   try {
-    videoPreview.currentTime = range.start;
-    await waitForSeek();
+    await seekAndWait(range.start);
     if (!isRangePreviewing) return;
     await videoPreview.play();
     enforcePreviewEnd();
