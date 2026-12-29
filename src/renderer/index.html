@@ -122,7 +122,13 @@
               </div>
             </div>
 
-            <div class="section-title"><span>02</span><div><h3>Export settings</h3><p>Preserve the source codecs and streams.</p></div></div>
+            <div class="section-title"><span>02</span><div><h3>What should happen to the selection?</h3><p>Choose whether to keep the selected section or remove it.</p></div></div>
+            <div class="edit-mode-card" role="group" aria-label="Selection edit mode">
+              <label class="edit-mode-option"><input type="radio" name="edit-mode" value="keep" checked /><span><strong>Keep selected range</strong><small>Keep only the part between Start and End. Remove everything before and after.</small></span></label>
+              <label class="edit-mode-option"><input type="radio" name="edit-mode" value="remove" /><span><strong>Remove selected range</strong><small>Delete the part between Start and End, then join the parts before and after.</small></span></label>
+            </div>
+
+            <div class="section-title"><span>03</span><div><h3>Export settings</h3><p>Preserve the source codecs and streams.</p></div></div>
             <div class="export-card">
               <div class="copy-mark">↗</div>
               <div class="export-copy"><strong>Copy streams (no re-encode)</strong><p>Video, audio and supported subtitle streams are copied as-is.</p></div>
@@ -136,7 +142,7 @@
 
             <div class="action-row">
               <div class="estimate"><span>OUTPUT</span><strong id="output-estimate">—</strong><small>Estimated size; actual size can vary.</small></div>
-              <button class="primary-button export-button" id="export-button" type="button">Export trimmed video <span>→</span></button>
+              <button class="primary-button export-button" id="export-button" type="button">Export video <span>→</span></button>
             </div>
 
             <section class="progress-card" id="progress-card" hidden>
