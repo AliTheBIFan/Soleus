@@ -146,6 +146,20 @@
         </section>
       </section>
 
+      <section class="selection-preview-overlay" id="selection-preview-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="selection-preview-title">
+        <div class="selection-preview-window">
+          <header class="selection-preview-header">
+            <div><span class="eyebrow">RANGE ONLY</span><h2 id="selection-preview-title">Selection Preview</h2><p id="selection-preview-range-label">Selected segment</p></div>
+            <button class="secondary-button" id="close-selection-preview" type="button" aria-label="Close selection preview">✕</button>
+          </header>
+          <video id="selection-preview-video" preload="auto"></video>
+          <div class="selection-preview-controls">
+            <button class="secondary-button" id="selection-preview-play" type="button">▶ Play</button>
+            <span id="selection-preview-time">00:00:00.000 / 00:00:00.000</span>
+            <input id="selection-preview-seek" type="range" min="0" max="1000" value="0" aria-label="Seek within selected range" />
+          </div>
+        </div>
+      </section>
       <footer><span>Soleus · Early development build</span><span id="runtime-info">Loading runtime…</span></footer>
     </main>
   </body>
