@@ -549,12 +549,28 @@ function stopRangePreview() {
 function enforcePreviewEnd() {
   if (!isRangePreviewing) return;
   const range = readRange();
-  if (!range || videoPreview.currentTime >= range.end - 0.015) {
+  if (!range || videoPreview.currentTime >= range.end - 0.03) {
     const end = range?.end;
     stopRangePreview();
     videoPreview.pause();
     if (Number.isFinite(end)) seekTo(end);
   }
+}
+function waitForSeek() {
+  return new Promise((resolve, reject) => {
+    if (videoPreview.seeking) {
+      const onSeeked = () => { cleanup(); resolve(); };
+      const onError = () => { cleanup(); reject(new Error("Could not seek to the selected start time.")); };
+      const cleanup = () => {
+        videoPreview.removeEventListener("seeked", onSeeked);
+        videoPreview.removeEventListener("error", onError);
+      };
+      videoPreview.addEventListener("seeked", onSeeked, { once:true });
+      videoPreview.addEventListener("error", onError, { once:true });
+      return;
+    }
+    resolve();
+  });
 }
 previewRangeButton.addEventListener("click", async () => {
   const range = readRange();
@@ -565,21 +581,20 @@ previewRangeButton.addEventListener("click", async () => {
   stopRangePreview();
   videoPreview.pause();
   isRangePreviewing = true;
-  previewRangeButton.textContent = "▶ Playing selection…";
-  seekTo(range.start);
+  previewRangeButton.textContent = "Ⅱ Playing selection…";
   try {
+    videoPreview.currentTime = range.start;
+    await waitForSeek();
+    if (!isRangePreviewing) return;
     await videoPreview.play();
     enforcePreviewEnd();
-    previewStopTimer = setInterval(enforcePreviewEnd, 25);
   } catch (error) {
     stopRangePreview();
     setMessage(error.message || "Could not preview the selected range.", "error");
   }
 });
-videoPreview.addEventListener("pause", () => {
-  if (isRangePreviewing) stopRangePreview();
-});
-playPauseButton.addEventListener("click", togglePlayback);
+
+playPauseButton.addEventListener("click", () => { if (isRangePreviewing) stopRangePreview(); togglePlayback(); });
 videoPreview.addEventListener("click", togglePlayback);
 stepBackButton.addEventListener("click", () => seekTo(videoPreview.currentTime - FRAME_STEP));
 stepForwardButton.addEventListener("click", () => seekTo(videoPreview.currentTime + FRAME_STEP));
