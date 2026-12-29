@@ -139,7 +139,7 @@ function splitVideo({ jobId, inputPath, outputDirectory, segmentSeconds, duratio
     let outputFiles = [];
     const cleanup = () => {
       for (const file of outputFiles) { try { fs.unlinkSync(file); } catch {} }
-      try { if (outputDirectory && fs.existsSync(outputDirectory)) fs.rmdirSync(outputDirectory); } catch {}
+      try { if (outputDirectory && fs.existsSync(outputDirectory)) fs.rmSync(outputDirectory, { recursive: true, force: true }); } catch {}
     };
     try {
       if (!Number.isFinite(segmentSeconds) || segmentSeconds <= 0) throw new Error("Segment duration must be greater than zero.");
