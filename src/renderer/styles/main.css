@@ -404,3 +404,54 @@ footer { color: #687386; font-size: 10px; border-top: 1px solid #252b35; padding
   .selection-preview-controls { grid-template-columns:auto 1fr; gap:10px; }
   #selection-preview-seek { grid-column:1 / -1; }
 }
+
+
+/* Compact anchored More Stream Tools menu and Split Video settings. */
+.editor-timeline-panel .range-wrap { position:relative; }
+.editor-timeline-panel .stream-options-panel {
+  position:absolute;
+  z-index:30;
+  top:34px;
+  right:0;
+  width:min(440px, calc(100vw - 48px));
+  margin:0;
+  padding:14px;
+  border:1px solid #354153;
+  border-radius:11px;
+  background:#151c27;
+  box-shadow:0 16px 42px rgba(0,0,0,.42);
+}
+.stream-tool-option {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  width:100%;
+  padding:12px;
+  text-align:left;
+  border:1px solid #303c4d;
+  border-radius:9px;
+  background:#1b2431;
+  color:#edf3fc;
+  cursor:pointer;
+}
+.stream-tool-option:hover { border-color:#6e91c5; background:#202c3c; }
+.stream-tool-icon { display:grid; place-items:center; width:34px; height:34px; flex:none; border-radius:8px; background:#29384d; color:#b9d1f6; font-size:17px; }
+.stream-tool-option strong,.stream-tool-option small { display:block; }
+.stream-tool-option strong { font-size:12px; }
+.stream-tool-option small { margin-top:4px; color:#91a0b7; font-size:10px; }
+.stream-tool-arrow { margin-left:auto; color:#9eacc0; font-size:22px; }
+.split-config-panel[hidden], .stream-tool-option[hidden] { display:none; }
+.split-config-heading { display:flex; align-items:center; gap:12px; margin-bottom:14px; color:#edf3fc; font-size:13px; }
+.split-back-button { padding:5px 8px; border:1px solid #354153; border-radius:6px; background:#202a38; color:#b9c9df; font-size:10px; cursor:pointer; }
+.split-duration-label { display:block; margin-bottom:8px; color:#aebbd0; font-size:11px; }
+.split-time-fields { display:block; width:max-content; max-width:100%; min-width:0; flex:none; }
+.split-time-fields .time-code { gap:5px; }
+.split-time-fields .time-code label { width:58px; }
+.split-time-fields .time-code input { width:100%; min-width:0; padding:9px 4px; font-size:15px; }
+.split-time-fields .time-code small { font-size:8px; }
+.split-config-panel .split-help { margin:12px 0; font-size:10px; }
+.split-config-panel .split-button { min-width:112px; }
+@media(max-width:600px) {
+  .editor-timeline-panel .stream-options-panel { width:min(420px, calc(100vw - 32px)); }
+  .split-time-fields .time-code label { width:48px; }
+}
