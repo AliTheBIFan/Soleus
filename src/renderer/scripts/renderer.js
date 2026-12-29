@@ -65,7 +65,7 @@ function readTime(prefix) {
   const values = {};
   for (const unit of timeFields) {
     const raw = timeInput(prefix, unit).value.trim();
-    if (raw !== "" && !/^\\d+$/.test(raw)) return { valid: false, error: `${prefix === "start" ? "Start" : "End"} time: enter digits only in the ${unit} field.` };
+    if (raw !== "" && !/^\d+$/.test(raw)) return { valid: false, error: `${prefix === "start" ? "Start" : "End"} time: enter digits only in the ${unit} field.` };
     values[unit] = raw === "" ? 0 : Number(raw);
   }
   if (values.hours > 999) return { valid: false, error: "Hours must be between 0 and 999." };
