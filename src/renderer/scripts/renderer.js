@@ -37,6 +37,8 @@ const previewCard = $("preview-card");
 const fullscreenButton = $("fullscreen-button");
 const markInButton = $("mark-in-button");
 const markOutButton = $("mark-out-button");
+const previewRangeButton = $("preview-range-button");
+let isRangePreviewing = false;
 const FRAME_STEP = 1 / 30;
 
 let currentFile = null;
@@ -361,10 +363,45 @@ importButton.addEventListener("click", chooseVideo);
 emptyImportButton.addEventListener("click", chooseVideo);
 changeVideoButton.addEventListener("click", chooseVideo);
 videoPreview.addEventListener("loadedmetadata", () => { previewPlaceholder.hidden = true; playerStatus.textContent = "Preview ready"; updatePlaybackDisplay(); });
-videoPreview.addEventListener("timeupdate", updatePlaybackDisplay);
+videoPreview.addEventListener("timeupdate", () => {
+  updatePlaybackDisplay();
+  if (isRangePreviewing) {
+    const range = readRange();
+    if (!range || videoPreview.currentTime >= range.end) {
+      isRangePreviewing = false;
+      videoPreview.pause();
+      if (range) seekTo(range.end);
+      previewRangeButton.textContent = "▶ Preview Selection";
+    }
+  }
+});
 videoPreview.addEventListener("play", () => { playPauseButton.textContent = "Ⅱ"; playPauseButton.setAttribute("aria-label", "Pause"); playerStatus.textContent = "Playing"; });
 videoPreview.addEventListener("pause", () => { playPauseButton.textContent = "▶"; playPauseButton.setAttribute("aria-label", "Play"); playerStatus.textContent = "Paused"; });
 videoPreview.addEventListener("error", () => { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = "Preview unavailable<small>This format may not be supported by the built-in player. Trimming may still work.</small>"; playerStatus.textContent = "Preview unavailable"; });
+previewRangeButton.addEventListener("click", async () => {
+  const range = readRange();
+  if (!videoPreview.src || !range) {
+    setMessage("Load a video and set a valid start/end range first.", "error");
+    return;
+  }
+  isRangePreviewing = true;
+  videoPreview.pause();
+  seekTo(range.start);
+  previewRangeButton.textContent = "▶ Playing selection…";
+  try {
+    await videoPreview.play();
+  } catch (error) {
+    isRangePreviewing = false;
+    previewRangeButton.textContent = "▶ Preview Selection";
+    setMessage(error.message || "Could not preview the selected range.", "error");
+  }
+});
+videoPreview.addEventListener("pause", () => {
+  if (isRangePreviewing && videoPreview.currentTime < (readRange()?.end ?? 0)) {
+    isRangePreviewing = false;
+    previewRangeButton.textContent = "▶ Preview Selection";
+  }
+});
 playPauseButton.addEventListener("click", togglePlayback);
 videoPreview.addEventListener("click", togglePlayback);
 stepBackButton.addEventListener("click", () => seekTo(videoPreview.currentTime - FRAME_STEP));
