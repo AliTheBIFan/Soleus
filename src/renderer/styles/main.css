@@ -544,3 +544,10 @@ button:focus-visible,input:focus-visible { outline-color:#b69aff; }
 .inspector-detail-row:last-child { border-bottom:0; }
 .inspector-detail-row span:first-child { color:#9b90a9; }
 .inspector-detail-row span:last-child { color:#e8ddff; overflow-wrap:anywhere; text-align:right; }
+
+/* Consistent vector icon system and refined brand mark */
+.brand-mark svg { transform:none; width:38px; height:38px; }
+.soleus-icon { display:inline-block; width:16px; height:16px; flex:none; vertical-align:middle; }
+.nav-icon .soleus-icon { width:18px; height:18px; }
+.panel-heading .soleus-icon { width:15px; height:15px; color:#b99aff; margin-right:6px; }
+.inspector-details-button .soleus-icon { width:12px; height:12px; margin-right:4px; }
