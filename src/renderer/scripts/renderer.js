@@ -89,9 +89,7 @@ function buildEditorLayout() {
   const rangeWrap = editor.querySelector(".range-wrap");
   const markActions = editor.querySelector(".mark-actions");
   const quickActions = editor.querySelector(".quick-actions");
-  const streamPanel = editor.querySelector("#stream-options-panel");
   if (rangeWrap) timeline.append(rangeWrap);
-  if (streamPanel) timeline.append(streamPanel);
   if (markActions) timeline.append(markActions);
   if (quickActions) timeline.append(quickActions);
   const rangeHeading = [...right.querySelectorAll(".section-title")].find(node => node.textContent.includes("Set trim range"));
