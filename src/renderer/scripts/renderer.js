@@ -33,6 +33,8 @@ const stepBackButton = $("step-back-button");
 const stepForwardButton = $("step-forward-button");
 const muteButton = $("mute-button");
 const playerStatus = $("player-status");
+const previewCard = $("preview-card");
+const fullscreenButton = $("fullscreen-button");
 const markInButton = $("mark-in-button");
 const markOutButton = $("mark-out-button");
 const FRAME_STEP = 1 / 30;
@@ -367,6 +369,24 @@ playPauseButton.addEventListener("click", togglePlayback);
 videoPreview.addEventListener("click", togglePlayback);
 stepBackButton.addEventListener("click", () => seekTo(videoPreview.currentTime - FRAME_STEP));
 stepForwardButton.addEventListener("click", () => seekTo(videoPreview.currentTime + FRAME_STEP));
+fullscreenButton.addEventListener("click", async () => {
+  try {
+    if (document.fullscreenElement === previewCard) {
+      await document.exitFullscreen();
+    } else if (!document.fullscreenElement) {
+      await previewCard.requestFullscreen();
+    }
+  } catch (error) {
+    setMessage(`Fullscreen unavailable: ${error.message}`, "error");
+  }
+});
+document.addEventListener("fullscreenchange", () => {
+  const active = document.fullscreenElement === previewCard;
+  fullscreenButton.textContent = active ? "⤢" : "⛶";
+  fullscreenButton.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
+  fullscreenButton.title = active ? "Exit fullscreen (Esc)" : "Enter fullscreen";
+});
+
 muteButton.addEventListener("click", () => { videoPreview.muted = !videoPreview.muted; muteButton.textContent = videoPreview.muted ? "🔇" : "🔊"; });
 let timelineScrubbing = false;
 function seekFromTimeline(event) { const rect = timelineTrack.getBoundingClientRect(); const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)); seekTo(ratio * durationSeconds); }
