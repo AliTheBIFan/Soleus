@@ -523,3 +523,24 @@ button:focus-visible,input:focus-visible { outline-color:#b69aff; }
   .primary-button,.nav-item,.stream-tool-option,.range-menu-button { transition:background .16s ease,border-color .16s ease,color .16s ease,transform .16s ease; }
   .nav-item:not(.disabled):hover { transform:translateX(2px); }
 }
+
+/* Inspector source metadata */
+.editor-panel > .panel-heading .inspector-details-button {
+  border:1px solid #5a467d;
+  border-radius:5px;
+  padding:4px 9px;
+  background:#241a36;
+  color:#d9c8ff;
+  font:600 10px inherit;
+  font-family:inherit;
+  font-size:10px;
+  cursor:pointer;
+}
+.inspector-details-button:hover,.inspector-details-button[aria-expanded="true"] { border-color:#9b72ff; color:#fff; }
+.inspector-details-button:focus-visible { outline:2px solid #b99aff; outline-offset:2px; }
+.inspector-details { margin:10px 12px; padding:8px 10px; border:1px solid #332a43; border-radius:8px; background:#15111e; }
+.inspector-details[hidden] { display:none; }
+.inspector-detail-row { display:grid; grid-template-columns: minmax(70px, 0.8fr) minmax(0, 1.2fr); gap:8px; padding:6px 0; border-bottom:1px solid #332a43; font-size:10px; }
+.inspector-detail-row:last-child { border-bottom:0; }
+.inspector-detail-row span:first-child { color:#9b90a9; }
+.inspector-detail-row span:last-child { color:#e8ddff; overflow-wrap:anywhere; text-align:right; }
