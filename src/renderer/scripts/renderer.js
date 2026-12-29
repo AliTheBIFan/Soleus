@@ -38,7 +38,10 @@ const fullscreenButton = $("fullscreen-button");
 const markInButton = $("mark-in-button");
 const markOutButton = $("mark-out-button");
 const previewRangeButton = $("preview-range-button");
+const editModeInputs = [...document.querySelectorAll('input[name="edit-mode"]')];
+let editMode = "keep";
 let isRangePreviewing = false;
+let previewStopTimer = null;
 const FRAME_STEP = 1 / 30;
 
 let currentFile = null;
@@ -156,15 +159,18 @@ function updateRangeDisplay() {
   const length = range.end - range.start;
   clipDuration.textContent = formatTime(length, false);
   syncRangeControls(range.start, range.end);
-  outputEstimate.textContent = currentFile?.size
-    ? `~${formatBytes(currentFile.size * length / durationSeconds)}`
-    : "Size unavailable";
-  exportButton.disabled = isExporting;
+  const outputDuration = editMode === "keep" ? length : Math.max(0, durationSeconds - length);
+  outputEstimate.textContent = currentFile?.size && outputDuration > 0
+    ? `~${formatBytes(currentFile.size * outputDuration / durationSeconds)}`
+    : "No output remains";
+  exportButton.textContent = editMode === "keep" ? "Export kept section →" : "Export with selection removed →";
+  exportButton.disabled = isExporting || outputDuration <= 0;
 }
 
 function renderFile(file) {
   currentFile = file;
   durationSeconds = Number(file.duration);
+  stopRangePreview();
   videoPreview.pause();
   videoPreview.src = file.fileUrl;
   videoPreview.load();
@@ -315,7 +321,9 @@ async function exportTrim() {
       jobId: activeJobId,
       inputPath: currentFile.path,
       start: range.start,
-      end: range.end
+      end: range.end,
+      duration: durationSeconds,
+      mode: editMode
     });
     if (result.canceled) {
       status.textContent = "Ready";
@@ -329,7 +337,7 @@ async function exportTrim() {
     progressTitle.textContent = "✓ Export Complete";
     progressPercent.hidden = true;
     status.textContent = "Export complete";
-    setMessage(`Saved ${result.outputPath} · ${formatBytes(result.size)}. No re-encoding was performed.`, "success");
+    setMessage(`Saved ${result.outputPath} · ${formatBytes(result.size)}. Original streams were copied without re-encoding.`, "success");
     cancelButton.hidden = true;
   } catch (error) {
     progressCard.classList.remove("completed");
@@ -365,42 +373,49 @@ changeVideoButton.addEventListener("click", chooseVideo);
 videoPreview.addEventListener("loadedmetadata", () => { previewPlaceholder.hidden = true; playerStatus.textContent = "Preview ready"; updatePlaybackDisplay(); });
 videoPreview.addEventListener("timeupdate", () => {
   updatePlaybackDisplay();
-  if (isRangePreviewing) {
-    const range = readRange();
-    if (!range || videoPreview.currentTime >= range.end) {
-      isRangePreviewing = false;
-      videoPreview.pause();
-      if (range) seekTo(range.end);
-      previewRangeButton.textContent = "▶ Preview Selection";
-    }
-  }
+  enforcePreviewEnd();
 });
 videoPreview.addEventListener("play", () => { playPauseButton.textContent = "Ⅱ"; playPauseButton.setAttribute("aria-label", "Pause"); playerStatus.textContent = "Playing"; });
 videoPreview.addEventListener("pause", () => { playPauseButton.textContent = "▶"; playPauseButton.setAttribute("aria-label", "Play"); playerStatus.textContent = "Paused"; });
 videoPreview.addEventListener("error", () => { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = "Preview unavailable<small>This format may not be supported by the built-in player. Trimming may still work.</small>"; playerStatus.textContent = "Preview unavailable"; });
+function stopRangePreview() {
+  isRangePreviewing = false;
+  if (previewStopTimer) clearInterval(previewStopTimer);
+  previewStopTimer = null;
+  if (previewRangeButton) previewRangeButton.textContent = "▶ Preview Selection";
+}
+function enforcePreviewEnd() {
+  if (!isRangePreviewing) return;
+  const range = readRange();
+  if (!range || videoPreview.currentTime >= range.end - 0.015) {
+    const end = range?.end;
+    stopRangePreview();
+    videoPreview.pause();
+    if (Number.isFinite(end)) seekTo(end);
+  }
+}
 previewRangeButton.addEventListener("click", async () => {
   const range = readRange();
   if (!videoPreview.src || !range) {
     setMessage("Load a video and set a valid start/end range first.", "error");
     return;
   }
+  stopRangePreview();
   videoPreview.pause();
   isRangePreviewing = true;
-  seekTo(range.start);
   previewRangeButton.textContent = "▶ Playing selection…";
+  seekTo(range.start);
   try {
     await videoPreview.play();
+    enforcePreviewEnd();
+    previewStopTimer = setInterval(enforcePreviewEnd, 25);
   } catch (error) {
-    isRangePreviewing = false;
-    previewRangeButton.textContent = "▶ Preview Selection";
+    stopRangePreview();
     setMessage(error.message || "Could not preview the selected range.", "error");
   }
 });
 videoPreview.addEventListener("pause", () => {
-  if (isRangePreviewing && videoPreview.currentTime < (readRange()?.end ?? 0)) {
-    isRangePreviewing = false;
-    previewRangeButton.textContent = "▶ Preview Selection";
-  }
+  if (isRangePreviewing) stopRangePreview();
 });
 playPauseButton.addEventListener("click", togglePlayback);
 videoPreview.addEventListener("click", togglePlayback);
@@ -447,6 +462,11 @@ for (const prefix of ["start", "end"]) {
   }
 }
 $("reset-range").addEventListener("click", () => setRange(0, durationSeconds));
+editModeInputs.forEach(input => input.addEventListener("change", () => {
+  const selected = editModeInputs.find(item => item.checked);
+  editMode = selected ? selected.value : "keep";
+  updateRangeDisplay();
+}));
 exportButton.addEventListener("click", exportTrim);
 cancelButton.addEventListener("click", cancelExport);
 cancelButton.hidden = true;
