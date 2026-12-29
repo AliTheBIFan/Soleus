@@ -19,7 +19,9 @@ function registerMediaHandlers() {
 
     const filePath = selection.filePaths[0];
     const metadata = await probeVideo(filePath);
-    selectedFilesByContents.set(event.sender.id, filePath);
+    const importedPaths = selectedFilesByContents.get(event.sender.id) || new Set();
+    importedPaths.add(path.resolve(filePath));
+    selectedFilesByContents.set(event.sender.id, importedPaths);
 
     return {
       canceled: false,
@@ -49,11 +51,13 @@ function registerMediaHandlers() {
       throw new Error("Invalid trim request.");
     }
 
-    const selectedPath = selectedFilesByContents.get(event.sender.id);
-    if (!selectedPath || path.resolve(request.inputPath) !== path.resolve(selectedPath)) {
+    const importedPaths = selectedFilesByContents.get(event.sender.id);
+    const requestedPath = path.resolve(request.inputPath);
+    if (!importedPaths || !importedPaths.has(requestedPath)) {
       throw new Error("Please import the source video again before trimming.");
     }
 
+    const selectedPath = requestedPath;
     const extension = path.extname(selectedPath);
     if (!extension) throw new Error("The source video has no file extension.");
     const baseName = path.basename(selectedPath, extension);
