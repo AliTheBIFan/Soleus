@@ -111,17 +111,25 @@ function setMessage(text, kind = "") {
   message.className = `message ${kind}`.trim();
 }
 
+function syncRangeControls(start, end) {
+  if (!durationSeconds || !Number.isFinite(durationSeconds)) return;
+  const safeStart = Math.max(0, Math.min(start, durationSeconds));
+  const safeEnd = Math.max(0, Math.min(end, durationSeconds));
+  startRange.value = String(Math.round((safeStart / durationSeconds) * 1000));
+  endRange.value = String(Math.round((safeEnd / durationSeconds) * 1000));
+  rangeSelected.style.left = `${(safeStart / durationSeconds) * 100}%`;
+  rangeSelected.style.width = `${Math.max(0, (safeEnd - safeStart) / durationSeconds) * 100}%`;
+}
+
 function setRange(start, end) {
   const safeStart = Math.max(0, Math.min(start, durationSeconds));
   const safeEnd = Math.max(0, Math.min(end, durationSeconds));
   if (safeEnd <= safeStart) return;
   writeTime("start", safeStart);
   writeTime("end", safeEnd);
-  startRange.value = String(Math.round((safeStart / durationSeconds) * 1000));
-  endRange.value = String(Math.round((safeEnd / durationSeconds) * 1000));
+  syncRangeControls(safeStart, safeEnd);
   updateRangeDisplay();
 }
-
 function readRange() {
   const result = validateRange();
   return result.valid ? result.range : null;
@@ -136,18 +144,14 @@ function updateRangeDisplay() {
     timeValidation.textContent = validation.error || "Check the selected start and end times.";
     timeValidation.classList.add("visible");
     exportButton.disabled = true;
-    rangeSelected.style.left = "0%";
-    rangeSelected.style.width = "0%";
+    syncRangeControls(Number(startRange.value) / 1000 * durationSeconds, Number(endRange.value) / 1000 * durationSeconds);
     return;
   }
   timeValidation.textContent = "";
   timeValidation.classList.remove("visible");
   const length = range.end - range.start;
   clipDuration.textContent = formatTime(length, false);
-  const left = (range.start / durationSeconds) * 100;
-  const width = (length / durationSeconds) * 100;
-  rangeSelected.style.left = `${left}%`;
-  rangeSelected.style.width = `${width}%`;
+  syncRangeControls(range.start, range.end);
   outputEstimate.textContent = currentFile?.size
     ? `~${formatBytes(currentFile.size * length / durationSeconds)}`
     : "Size unavailable";
