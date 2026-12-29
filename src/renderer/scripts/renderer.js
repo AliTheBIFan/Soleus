@@ -42,6 +42,49 @@ const markInButton = $("mark-in-button");
 const markOutButton = $("mark-out-button");
 const previewRangeButton = $("preview-range-button");
 const editModeInputs = [...document.querySelectorAll('input[name="edit-mode"]')];
+
+/* Build the CapCut-style three-panel editing workspace with a dedicated bottom timeline. */
+function buildEditorLayout() {
+  if (editor.dataset.layoutBuilt === "true") return;
+  const left = document.createElement("aside");
+  left.className = "editor-panel editor-media-panel";
+  left.innerHTML = '<div class="panel-heading">MEDIA <span>PROJECT</span></div>';
+  const center = document.createElement("section");
+  center.className = "editor-panel editor-preview-panel";
+  center.innerHTML = '<div class="panel-heading">PLAYER <span>PREVIEW</span></div>';
+  const right = document.createElement("aside");
+  right.className = "editor-panel editor-inspector-panel";
+  right.innerHTML = '<div class="panel-heading">INSPECTOR <span>SETTINGS</span></div>';
+  const timeline = document.createElement("section");
+  timeline.className = "editor-panel editor-timeline-panel";
+  timeline.innerHTML = '<div class="panel-heading">TIMELINE <span>EDIT</span></div>';
+  const top = document.createElement("div");
+  top.className = "editor-top-grid";
+  top.append(left, center, right);
+  editor.insertBefore(top, editor.firstChild);
+  editor.append(timeline);
+
+  const sourceCard = editor.querySelector(".source-card");
+  if (sourceCard) left.append(sourceCard);
+  if (mediaBin) left.append(mediaBin);
+  if (previewCard) center.append(previewCard);
+
+  const children = [...editor.children];
+  for (const child of children) {
+    if (child !== top && child !== timeline) right.append(child);
+  }
+  const rangeWrap = editor.querySelector(".range-wrap");
+  const markActions = editor.querySelector(".mark-actions");
+  const quickActions = editor.querySelector(".quick-actions");
+  if (rangeWrap) timeline.append(rangeWrap);
+  if (markActions) timeline.append(markActions);
+  if (quickActions) timeline.append(quickActions);
+  const rangeHeading = [...right.querySelectorAll(".section-title")].find(node => node.textContent.includes("Set trim range"));
+  if (rangeHeading) timeline.insertBefore(rangeHeading, timeline.children[1] || null);
+  editor.dataset.layoutBuilt = "true";
+}
+buildEditorLayout();
+
 let editMode = "keep";
 let isRangePreviewing = false;
 let previewStopTimer = null;
