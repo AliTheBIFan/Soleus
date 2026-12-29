@@ -1,3 +1,5 @@
+const soleusIcons = {"scissors":"<circle cx=\"6\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><path d=\"m8.2 8.2 12.8 12.8M8.2 15.8 21 3\"/>","crop":"<path d=\"M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14\"/>","merge":"<path d=\"M4 5h4l4 5 4-5h4m-3-3 3 3-3 3M4 19h4l8-10h4m-3 7 3 3-3 3\"/>","media":"<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"3\"/><path d=\"m3 15 5-5 5 5 2-2 6 6\"/><circle cx=\"15\" cy=\"8\" r=\"2\"/>","player":"<rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"3\"/><path d=\"m10 8 6 4-6 4z\"/>","inspector":"<path d=\"M4 7h16M4 12h16M4 17h16\"/><circle cx=\"8\" cy=\"7\" r=\"2\" fill=\"#171222\"/><circle cx=\"15\" cy=\"12\" r=\"2\" fill=\"#171222\"/><circle cx=\"9\" cy=\"17\" r=\"2\" fill=\"#171222\"/>","timeline":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M8 4v16m5-12h5m-5 4h3m-5 4h7\"/>","details":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v5m0-8v.01\"/>"};
+function soleusIcon(name) { return '<svg class="soleus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + soleusIcons[name] + '</svg>'; }
 const $ = id => document.getElementById(id);
 const runtimeInfo = $("runtime-info");
 const status = $("app-status");
@@ -61,13 +63,13 @@ function buildEditorLayout() {
   if (editor.dataset.layoutBuilt === "true") return;
   const left = document.createElement("aside");
   left.className = "editor-panel editor-media-panel";
-  left.innerHTML = '<div class="panel-heading"><span><i class="panel-icon">▣</i> MEDIA</span><span>PROJECT</span></div>';
+  left.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("media")+' MEDIA</span><span>PROJECT</span></div>';
   const center = document.createElement("section");
   center.className = "editor-panel editor-preview-panel";
-  center.innerHTML = '<div class="panel-heading"><span><i class="panel-icon">▶</i> PLAYER</span><span>PREVIEW</span></div>';
+  center.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("player")+' PLAYER</span><span>PREVIEW</span></div>';
   const right = document.createElement("aside");
   right.className = "editor-panel editor-inspector-panel";
-  right.innerHTML = '<div class="panel-heading"><span><i class="panel-icon">☷</i> INSPECTOR</span><button type="button" class="inspector-details-button" id="inspector-details-button" aria-expanded="false" aria-controls="inspector-details">Details</button></div><section id="inspector-details" class="inspector-details" aria-label="Video details" hidden></section>';
+  right.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("inspector")+' INSPECTOR</span><button type="button" class="inspector-details-button" id="inspector-details-button" aria-expanded="false" aria-controls="inspector-details">'+soleusIcon("details")+'Details</button></div><section id="inspector-details" class="inspector-details" aria-label="Video details" hidden></section>';
   const detailsButton = right.querySelector("#inspector-details-button");
   const detailsPanel = right.querySelector("#inspector-details");
   detailsButton.addEventListener("click", () => {
@@ -76,7 +78,7 @@ function buildEditorLayout() {
   });
   const timeline = document.createElement("section");
   timeline.className = "editor-panel editor-timeline-panel";
-  timeline.innerHTML = '<div class="panel-heading"><span><i class="panel-icon">▤</i> TIMELINE</span><span>EDIT</span></div>';
+  timeline.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("timeline")+' TIMELINE</span><span>EDIT</span></div>';
   const top = document.createElement("div");
   top.className = "editor-top-grid";
   top.append(left, center, right);
@@ -103,6 +105,7 @@ function buildEditorLayout() {
   editor.dataset.layoutBuilt = "true";
 }
 buildEditorLayout();
+document.querySelectorAll(".nav-icon").forEach((node, i) => { node.innerHTML = soleusIcon(["scissors", "crop", "merge"][i]); });
 
 let editMode = "keep";
 let isRangePreviewing = false;
