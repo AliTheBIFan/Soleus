@@ -201,3 +201,8 @@ footer { color: #687386; font-size: 10px; border-top: 1px solid #252b35; padding
 .range-selected { background:#48b879; }
 .range-track input[type="range"]:not(#playhead-range)::-webkit-slider-thumb { background:#48b879; border-color:#c5f0d6; }
 .range-track input[type="range"]:not(#playhead-range)::-moz-range-thumb { background:#48b879; border-color:#c5f0d6; }
+
+/* Preview only the selected trim range. */
+.preview-range-button { padding:8px 12px; border:1px solid #287a50; border-radius:7px; color:#e4ffed; background:#17683d; font-size:10px; font-weight:700; cursor:pointer; }
+.preview-range-button:hover { background:#21834e; }
+.preview-range-button:disabled { opacity:.55; cursor:not-allowed; }
