@@ -32,9 +32,12 @@ function registerMediaHandlers() {
         size: metadata.format?.size ? Number(metadata.format.size) : null,
         duration: metadata.format?.duration ? Number(metadata.format.duration) : null,
         format: metadata.format?.format_long_name || metadata.format?.format_name || "Unknown",
+        bitrate: metadata.format?.bit_rate ? Number(metadata.format.bit_rate) : null,
         streams: (metadata.streams || []).map(stream => ({
           type: stream.codec_type,
           codec: stream.codec_name,
+          frameRate: stream.avg_frame_rate || stream.r_frame_rate || null,
+          bitrate: stream.bit_rate ? Number(stream.bit_rate) : null,
           width: stream.width || null,
           height: stream.height || null,
           sampleRate: stream.sample_rate || null,
