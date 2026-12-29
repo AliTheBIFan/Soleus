@@ -65,12 +65,17 @@ function registerMediaHandlers() {
 
     if (output.canceled || !output.filePath) return { canceled: true };
 
+    const mode = request.mode === "remove" ? "remove" : request.mode === "keep" ? "keep" : null;
+    if (!mode) throw new Error("Choose whether to keep or remove the selected range.");
+
     const result = await trimVideo({
       jobId: request.jobId,
       inputPath: selectedPath,
       outputPath: output.filePath,
       start: request.start,
       end: request.end,
+      duration: request.duration,
+      mode,
       onProgress: percent => {
         if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent });
       }
