@@ -282,3 +282,8 @@ footer { color: #687386; font-size: 10px; border-top: 1px solid #252b35; padding
   .editor-preview-panel { min-height:300px; }
   .editor-timeline-panel .quick-actions > span { margin-left:0; flex-basis:100%; }
 }
+
+
+/* Compact export status badge replaces the verbose explanatory panels. */
+.export-status-card { display:flex; align-items:center; justify-content:flex-start; min-height:48px; padding:9px 13px; }
+.export-status-card .mode-pill { display:inline-flex; align-items:center; width:max-content; padding:6px 9px; border:1px solid #315f49; border-radius:6px; background:#173326; color:#9be0b8; font-size:9px; font-weight:800; letter-spacing:.55px; }
