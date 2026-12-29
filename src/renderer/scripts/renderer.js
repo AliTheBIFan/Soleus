@@ -45,6 +45,12 @@ const fullscreenButton = $("fullscreen-button");
 const markInButton = $("mark-in-button");
 const markOutButton = $("mark-out-button");
 const previewRangeButton = $("preview-range-button");
+const selectionPreviewOverlay = $("selection-preview-overlay");
+const selectionPreviewVideo = $("selection-preview-video");
+const selectionPreviewPlay = $("selection-preview-play");
+const selectionPreviewSeek = $("selection-preview-seek");
+const selectionPreviewTime = $("selection-preview-time");
+const selectionPreviewRangeLabel = $("selection-preview-range-label");
 const editModeInputs = [...document.querySelectorAll('input[name="edit-mode"]')];
 
 /* Build the CapCut-style three-panel editing workspace with a dedicated bottom timeline. */
@@ -94,6 +100,8 @@ buildEditorLayout();
 let editMode = "keep";
 let isRangePreviewing = false;
 let previewStopTimer = null;
+let selectionPreviewStart = 0;
+let selectionPreviewEnd = 0;
 const FRAME_STEP = 1 / 30;
 
 let currentFile = null;
@@ -544,56 +552,82 @@ function stopRangePreview() {
   isRangePreviewing = false;
   if (previewStopTimer) clearInterval(previewStopTimer);
   previewStopTimer = null;
+  if (selectionPreviewVideo) selectionPreviewVideo.pause();
+  if (selectionPreviewOverlay) selectionPreviewOverlay.hidden = true;
   if (previewRangeButton) previewRangeButton.textContent = "▶ Preview Selection";
 }
-function enforcePreviewEnd() {
-  if (!isRangePreviewing) return;
-  const range = readRange();
-  if (!range || videoPreview.currentTime >= range.end - 0.03) {
-    const end = range?.end;
-    stopRangePreview();
-    videoPreview.pause();
-    if (Number.isFinite(end)) seekTo(end);
-  }
+function updateSelectionPreviewDisplay() {
+  const elapsed = Math.max(0, Math.min(selectionPreviewEnd - selectionPreviewStart, selectionPreviewVideo.currentTime - selectionPreviewStart));
+  const span = Math.max(0, selectionPreviewEnd - selectionPreviewStart);
+  selectionPreviewTime.textContent = `${formatTime(elapsed)} / ${formatTime(span)}`;
+  selectionPreviewSeek.value = String(span ? Math.round(elapsed / span * 1000) : 0);
 }
-function seekAndWait(seconds) {
-  return new Promise((resolve, reject) => {
-    const target = Math.max(0, Math.min(durationSeconds, seconds));
-    if (Math.abs(videoPreview.currentTime - target) < 0.001 && !videoPreview.seeking) {
-      resolve();
-      return;
-    }
-    const onSeeked = () => { cleanup(); resolve(); };
-    const onError = () => { cleanup(); reject(new Error("Could not seek to the selected start time.")); };
-    const cleanup = () => {
-      videoPreview.removeEventListener("seeked", onSeeked);
-      videoPreview.removeEventListener("error", onError);
-    };
-    videoPreview.addEventListener("seeked", onSeeked, { once:true });
-    videoPreview.addEventListener("error", onError, { once:true });
-    videoPreview.currentTime = target;
-  });
-}
-previewRangeButton.addEventListener("click", async () => {
+function openSelectionPreview() {
   const range = readRange();
-  if (!videoPreview.src || !range) {
+  if (!currentFile || !range || !videoPreview.src) {
     setMessage("Load a video and set a valid start/end range first.", "error");
     return;
   }
   stopRangePreview();
-  videoPreview.pause();
-  isRangePreviewing = true;
-  previewRangeButton.textContent = "Ⅱ Playing selection…";
-  try {
-    await seekAndWait(range.start);
-    if (!isRangePreviewing) return;
-    await videoPreview.play();
-    enforcePreviewEnd();
-  } catch (error) {
-    stopRangePreview();
-    setMessage(error.message || "Could not preview the selected range.", "error");
-  }
+  selectionPreviewStart = range.start;
+  selectionPreviewEnd = range.end;
+  selectionPreviewVideo.pause();
+  selectionPreviewVideo.src = currentFile.fileUrl;
+  selectionPreviewVideo.load();
+  selectionPreviewOverlay.hidden = false;
+  selectionPreviewRangeLabel.textContent = `${formatTime(range.start)} – ${formatTime(range.end)}`;
+  selectionPreviewPlay.textContent = "▶ Play";
+  selectionPreviewSeek.value = "0";
+  selectionPreviewVideo.onloadedmetadata = async () => {
+    try {
+      selectionPreviewVideo.currentTime = selectionPreviewStart;
+      if (Math.abs(selectionPreviewVideo.currentTime - selectionPreviewStart) > 0.001) {
+        await new Promise((resolve, reject) => {
+          const done = () => { cleanup(); resolve(); };
+          const fail = () => { cleanup(); reject(new Error("Could not seek to the selected range.")); };
+          const cleanup = () => {
+            selectionPreviewVideo.removeEventListener("seeked", done);
+            selectionPreviewVideo.removeEventListener("error", fail);
+          };
+          selectionPreviewVideo.addEventListener("seeked", done, { once:true });
+          selectionPreviewVideo.addEventListener("error", fail, { once:true });
+        });
+      }
+      updateSelectionPreviewDisplay();
+    } catch (error) {
+      setMessage(error.message || "Selection preview could not be opened.", "error");
+    }
+  };
+}
+previewRangeButton.addEventListener("click", openSelectionPreview);
+$("close-selection-preview").addEventListener("click", stopRangePreview);
+selectionPreviewOverlay.addEventListener("click", event => {
+  if (event.target === selectionPreviewOverlay) stopRangePreview();
 });
+selectionPreviewPlay.addEventListener("click", async () => {
+  if (selectionPreviewVideo.paused) {
+    if (selectionPreviewVideo.currentTime < selectionPreviewStart || selectionPreviewVideo.currentTime >= selectionPreviewEnd - 0.03) {
+      selectionPreviewVideo.currentTime = selectionPreviewStart;
+      await new Promise(resolve => selectionPreviewVideo.addEventListener("seeked", resolve, { once:true }));
+    }
+    try { await selectionPreviewVideo.play(); }
+    catch (error) { setMessage(error.message || "Could not play the selected range.", "error"); }
+  } else selectionPreviewVideo.pause();
+});
+selectionPreviewVideo.addEventListener("timeupdate", () => {
+  if (selectionPreviewVideo.currentTime >= selectionPreviewEnd - 0.03) {
+    selectionPreviewVideo.pause();
+    selectionPreviewVideo.currentTime = selectionPreviewEnd;
+  }
+  updateSelectionPreviewDisplay();
+});
+selectionPreviewVideo.addEventListener("play", () => { selectionPreviewPlay.textContent = "Ⅱ Pause"; });
+selectionPreviewVideo.addEventListener("pause", () => { selectionPreviewPlay.textContent = "▶ Play"; });
+selectionPreviewSeek.addEventListener("input", () => {
+  const span = selectionPreviewEnd - selectionPreviewStart;
+  selectionPreviewVideo.currentTime = selectionPreviewStart + span * Number(selectionPreviewSeek.value) / 1000;
+});
+
 
 playPauseButton.addEventListener("click", () => { if (isRangePreviewing) stopRangePreview(); togglePlayback(); });
 videoPreview.addEventListener("click", togglePlayback);
