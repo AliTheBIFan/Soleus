@@ -96,7 +96,7 @@
 
               <p class="time-validation" id="time-validation" role="alert" aria-live="polite"></p>
               <div class="range-wrap">
-                <div class="range-labels"><span>VIDEO TIMELINE</span><span id="total-duration">00:00:00</span></div>
+                <div class="range-labels"><span>VIDEO TIMELINE</span><div class="range-tools"><span id="total-duration">00:00:00</span><button class="range-menu-button" id="stream-options-button" type="button" aria-expanded="false" aria-controls="stream-options-panel" title="More stream tools">⋯</button></div></div><div class="stream-options-panel" id="stream-options-panel" hidden><div class="stream-options-heading"><strong>Stream tools</strong><span>MORE ACTIONS</span></div><div class="split-tool-row"><label for="split-minutes">Split into segments of</label><div class="split-duration-control"><input id="split-minutes" type="number" min="0.01" max="999" step="0.25" value="1" /><span>minutes</span></div><button class="secondary-button split-button" id="split-video-button" type="button">Split video</button></div><p class="split-help">Creates consecutive video files in a new folder. The final segment may be shorter.</p></div>
                 <div class="range-track" id="timeline-track">
                   <div class="range-selected" id="range-selected"></div>
                   <div class="playhead-indicator" id="playhead-indicator"></div>
