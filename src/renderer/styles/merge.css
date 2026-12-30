@@ -133,3 +133,37 @@
 .merge-media-info:focus-visible { outline-offset:2px; }
 
 .merge-issue-raw { display:block; overflow-wrap:anywhere; font-size:10px; color:#c5b5d9; line-height:1.45; }
+
+/* Track repair lives in the Inspector's scrolling content. It expands under
+   the selected issue instead of floating over the player/export controls. */
+.merge-repair-host { display:grid; gap:8px; }
+.merge-repair-host:not(:has(> :not([hidden]))) { display:none; }
+.merge-repair-summary,.merge-repair-editor { display:grid; gap:8px; min-width:0; padding:9px; border:1px solid #66508c; border-radius:7px; background:#231a32; color:#eee3ff; font-size:11px; overflow-wrap:anywhere; }
+.merge-issue > .merge-repair-editor { margin-top:8px; padding:8px; background:#21192e; }
+.merge-repair-summary-heading { display:flex; align-items:center; justify-content:space-between; gap:5px; min-width:0; }
+.merge-repair-summary-heading strong { font-size:12px; color:#e6d4ff; }
+.merge-repair-summary-heading span { font-size:9px; background:#3a2857; color:#d4baff; padding:3px 5px; border-radius:4px; white-space:nowrap; }
+.merge-repair-summary small,.merge-repair-editor small { color:#c5b7d7; font-size:10px; line-height:1.5; }
+.merge-repair-link,.merge-issue-repair,.merge-repair-secondary { border:1px solid #6e5292; background:#2c2043; color:#e8d6ff; border-radius:5px; font-size:11px; font-weight:650; line-height:1.3; padding:7px 8px; cursor:pointer; }
+.merge-repair-link:hover,.merge-issue-repair:hover { background:#453066; border-color:#a884ed; }
+.merge-issue-repair { width:100%; margin-top:8px; text-align:left; }
+.merge-repair-secondary { background:transparent; border-color:#50405f; color:#c7b7db; }
+.merge-repair-secondary:hover { background:#30243f; }
+.merge-repair-close { color:#dac7f7; background:transparent; border:0; font-size:18px; line-height:1; padding:4px; cursor:pointer; }
+.merge-repair-options { display:grid; gap:6px; }
+.merge-repair-option { width:100%; display:grid; justify-items:start; gap:4px; text-align:left; padding:8px; border:1px solid #534165; background:#1c1627; color:#e6d9f7; border-radius:6px; cursor:pointer; font-size:11px; }
+.merge-repair-option:hover:not(:disabled) { border-color:#aa85ed; background:#302242; }
+.merge-repair-option[aria-pressed="true"] { background:#35234d; border-color:#bd9aff; box-shadow:inset 0 0 0 1px #bd9aff55; }
+.merge-repair-badge { display:inline-block; color:#e0c7ff; background:#493067; font-size:9px; font-weight:700; padding:2px 5px; border-radius:4px; }
+.merge-repair-badge.audio-encode { color:#f4d4a3; background:#513b2c; }
+.merge-repair-fields { display:grid; gap:6px; }
+.merge-repair-fields label { display:grid; gap:3px; min-width:0; font-size:10px; color:#ccbce1; }
+.merge-repair-fields select { width:100%; min-width:0; padding:7px 6px; border-radius:5px; border:1px solid #635080; background:#181321; color:#eee6fc; font:inherit; color-scheme:dark; }
+.merge-repair-effect { padding:7px; border-left:2px solid #b394e9; background:#2d2140; border-radius:0 4px 4px 0; color:#e4d5fa !important; }
+.merge-repair-footnote { color:#a99bbd !important; }
+.merge-repair-actions { display:flex; gap:6px; flex-wrap:wrap; align-items:stretch; }
+.merge-repair-actions button { flex:1 1 72px; padding:7px 6px; font-size:11px; min-width:0; }
+.merge-repair-clip-note { color:#d2b7ff !important; background:#2b2040; border-radius:4px; padding:5px 7px; }
+.merge-repair-unavailable { display:block; margin-top:7px; line-height:1.4; color:#d8bfa2; font-size:10px; }
+.merge-repair-editor[hidden],.merge-repair-summary[hidden],.merge-repair-fields[hidden],.merge-repair-link[hidden],.merge-repair-option[hidden] { display:none!important; }
+.merge-repair-option:focus-visible,.merge-repair-link:focus-visible,.merge-issue-repair:focus-visible,.merge-repair-fields select:focus-visible { outline:2px solid #c6a4ff; outline-offset:2px; }

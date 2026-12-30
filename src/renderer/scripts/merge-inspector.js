@@ -77,7 +77,7 @@
       target.append(node(doc,"strong","","No clip selected"),node(doc,"small","","Select an imported video or timeline clip."));
       return;
     }
-    const {source,index,media = false,state,formatTime,formatBytes} = options;
+    const {source,index,media = false,state,formatTime,formatBytes,audioAction} = options;
     const meta = source || fallbackSource(clip);
     const streams = meta.streams || [];
     const title = node(doc,"strong","merge-inspector-file",clip.file.name);
@@ -92,6 +92,7 @@
       [clip.crop && !source ? "Source size" : clip.crop ? "Crop preview size" : "File size",known(bytes) && Number.isFinite(Number(bytes)) ? formatBytes(Number(bytes)) : "Not reported"],
       ["Container",format + (meta.formatId && !meta.formatId.split(",").includes(format.toLowerCase()) ? " · " + meta.formatId : "")]
     ]);
+    if (audioAction) target.append(node(doc,"small","merge-repair-clip-note","Export audio: "+audioAction+" · source tracks below"));
     const trackHeading = node(doc,"div","merge-inspector-tracks-title",statusTracks(streams));
     target.append(trackHeading);
     for (const stream of streams) {
@@ -134,14 +135,14 @@
         clip.crop ? "Verifying the actual cropped file…" : "Checking stream parameters…"));
   }
 
-  function renderIssues(panel,countLabel,list,jump,issues,clips) {
+  function renderIssues(panel,countLabel,list,jump,issues,clips,repair = null) {
     const doc = list.ownerDocument;
     list.replaceChildren();
     const count = issues.length;
     panel.hidden = jump.hidden = count === 0;
     countLabel.textContent = count + (count === 1 ? " issue" : " issues");
-    jump.textContent = "Re-encode · " + countLabel.textContent;
-    jump.title = "Show re-encode compatibility report";
+    jump.textContent = "Issues · " + countLabel.textContent;
+    jump.title = "Show compatibility report";
     for (const issue of issues) {
       const card = node(doc,"article","merge-issue");
       card.append(node(doc,"strong","merge-issue-title",issue.title),node(doc,"p","merge-issue-explanation",issue.explanation));
@@ -157,6 +158,16 @@
         }
         for (const label of groupClipNames(group.clipIndexes,clips)) comparison.append(node(doc,"small","merge-issue-sources",label));
         card.append(comparison);
+      }
+      if (repair && (issue.code==="track-layout" || issue.code.startsWith("audio:"))) {
+        if (repair.available) {
+          const fix=node(doc,"button","merge-issue-repair","♫  Edit tracks");
+          fix.type="button"; fix.disabled=!!repair.disabled;
+          fix.setAttribute("aria-controls","merge-repair-editor");
+          fix.setAttribute("aria-expanded","false");
+          fix.addEventListener("click",()=>repair.open(card,fix));
+          card.append(fix);
+        } else if (repair.reason) card.append(node(doc,"small","merge-repair-unavailable",repair.reason));
       }
       list.append(card);
     }

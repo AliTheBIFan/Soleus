@@ -192,15 +192,39 @@
                     <div id="merge-clip-details" class="merge-clip-details"><strong>No clip selected</strong><small>Select an imported video or timeline clip.</small></div>
                     <div class="merge-inspector-divider"></div>
                     <div class="merge-summary"><span>Total duration</span><strong id="merge-duration">00:00:00</strong><span>Clips</span><strong id="merge-count">0</strong></div>
-                    <div class="merge-mode-card" id="merge-mode-card" aria-live="polite"><strong id="merge-mode-title">Add at least 2 clips</strong><small id="merge-mode-note">Stream copy is preferred.</small></div>
+                    <div class="merge-mode-card" id="merge-mode-card" aria-live="polite"><strong id="merge-mode-title">Add at least 2 clips</strong><small id="merge-mode-note">Stream copy is preferred.</small><button id="merge-edit-tracks" type="button" class="merge-repair-link" aria-controls="merge-repair-editor" aria-expanded="false" hidden>♫ Edit tracks</button></div>
+                    <div id="merge-repair-host" class="merge-repair-host">
+                      <section id="merge-repair-summary" class="merge-repair-summary" hidden aria-live="polite">
+                        <div class="merge-repair-summary-heading"><strong>Audio repair</strong><span>On export</span></div>
+                        <strong id="merge-repair-summary-title"></strong><small id="merge-repair-summary-note"></small>
+                        <div class="merge-repair-actions"><button type="button" id="merge-repair-edit" class="merge-repair-link" aria-controls="merge-repair-editor" aria-expanded="false">Edit tracks</button><button type="button" id="merge-repair-reset" class="merge-repair-secondary">Undo repair</button></div>
+                      </section>
+                      <section id="merge-repair-editor" class="merge-repair-editor" hidden aria-labelledby="merge-repair-title">
+                        <div class="merge-repair-summary-heading"><strong id="merge-repair-title" tabindex="-1">Edit audio tracks</strong><button type="button" id="merge-repair-close" class="merge-repair-close" aria-label="Close audio repair">×</button></div>
+                        <small id="merge-repair-scope"></small>
+                        <div class="merge-repair-options" role="group" aria-label="Audio repair method">
+                          <button type="button" id="merge-repair-silence" class="merge-repair-option" aria-pressed="false"><strong>Add silent audio</strong><span class="merge-repair-badge">No source re-encode</span><small id="merge-repair-silence-note"></small></button>
+                          <button type="button" id="merge-repair-remove" class="merge-repair-option" aria-pressed="false"><strong>Remove all audio</strong><span class="merge-repair-badge">No re-encode</span><small>Keep the video tracks; remove all sound from the merged file.</small></button>
+                          <button type="button" id="merge-repair-convert" class="merge-repair-option" aria-pressed="false"><strong>Convert audio only</strong><span class="merge-repair-badge audio-encode">Audio re-encode</span><small>One common audio format. Add silence where audio is missing; keep video unchanged.</small></button>
+                        </div>
+                        <div id="merge-repair-fields" class="merge-repair-fields" hidden>
+                          <label>Audio codec<select id="merge-repair-codec"></select></label>
+                          <label>Sample rate<select id="merge-repair-rate"></select></label>
+                          <label>Channels<select id="merge-repair-channels"><option value="1">Mono (1)</option><option value="2">Stereo (2)</option></select></label>
+                        </div>
+                        <small id="merge-repair-effect" class="merge-repair-effect" role="status"></small>
+                        <small class="merge-repair-footnote">Applies to the entire merge timeline on export. Original files and preview audio are unchanged.</small>
+                        <div class="merge-repair-actions"><button type="button" id="merge-repair-cancel" class="merge-repair-secondary">Cancel</button><button type="button" id="merge-repair-apply" class="primary-button">Apply repair</button></div>
+                      </section>
+                    </div>
                     <section class="merge-issues" id="merge-issues" aria-labelledby="merge-issues-title" hidden>
                       <div class="merge-issues-heading"><h3 id="merge-issues-title" tabindex="-1">Compatibility report</h3><span id="merge-issues-count"></span></div>
-                      <p class="merge-issues-description">Only stream-copy blockers are listed here. Other stream parameters remain visible in the clip details.</p>
+                      <p class="merge-issues-description">Only stream-copy blockers are listed here. Fix audio differences without changing video quality when possible.</p>
                       <div id="merge-issues-list" class="merge-issues-list"></div>
                     </section>
                   </div>
                   <div class="merge-inspector-actions">
-                    <label id="merge-normalize-row" class="merge-normalize-row" hidden><input id="merge-normalize" type="checkbox"/><span><strong>Allow re-encode</strong><small>H.264 / MP4 · fit to first clip; first audio track only, AAC stereo. Other tracks are not included.</small></span></label>
+                    <label id="merge-normalize-row" class="merge-normalize-row" hidden><input id="merge-normalize" type="checkbox"/><span><strong id="merge-normalize-title">Allow re-encode</strong><small id="merge-normalize-note">H.264 / MP4 · fit to first clip; first audio track only, AAC stereo. Other tracks are not included.</small></span></label>
                     <button id="merge-export" class="primary-button" type="button" disabled>Export merged video →</button>
                     <div id="merge-export-progress" class="merge-export-progress" hidden><div class="merge-progress-label"><span id="merge-progress-text">Preparing…</span><span id="merge-percent">0%</span></div><progress id="merge-progress" max="100" value="0"></progress><button id="merge-cancel" class="text-button" type="button">Cancel export</button></div>
                   </div>

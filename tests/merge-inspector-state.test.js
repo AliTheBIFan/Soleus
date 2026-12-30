@@ -6,9 +6,9 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const sequence = require("../src/renderer/scripts/merge-sequence");
 const inspector = require("../src/renderer/scripts/merge-inspector");
-const {describe} = require("../src/main/media/merge-compatibility");
+const {describeMerge} = require("../src/main/media/merge-audio");
 
-function fixture(benignDifferences=false) {
+function fixture(benignDifferences=false,trackFix=false) {
   // Run the real renderer with just the DOM operations and Electron bridge it
   // needs. Deferred probe replies let the test reproduce out-of-order IPC.
   let doc;
@@ -26,8 +26,8 @@ function fixture(benignDifferences=false) {
     }
     set textContent(text){this._text=String(text);this.children=[];}
     get textContent(){return this._text+this.children.map(c=>c.textContent).join(" ");}
-    append(...children){for(const child of children){child.parent=this;this.children.push(child);}}
-    replaceChildren(...children){this.children=[];this._text="";this.append(...children);}
+    append(...children){for(const child of children){if(child.parent)child.parent.children=child.parent.children.filter(c=>c!==child);child.parent=this;this.children.push(child);}}
+    replaceChildren(...children){for(const child of this.children)child.parent=null;this.children=[];this._text="";this.append(...children);}
     addEventListener(type,fn){(this.handlers[type] ||= []).push(fn);}
     fire(type,props={}){for(const fn of this.handlers[type]||[]) fn({target:this,currentTarget:this,preventDefault(){},stopImmediatePropagation(){},...props});}
     setAttribute(k,v){this.attributes[k]=v;}
@@ -58,13 +58,18 @@ function fixture(benignDifferences=false) {
   const el=id=>doc.getElementById("merge-"+id);
   // Initial HTML attributes used by the Merge view.
   el("workspace").hidden=true;el("issues").hidden=true;el("report-jump").hidden=true;
-  const importedFiles=["a","b"].map((name,index)=>({name:name+".mp4",path:"/media/"+name+".mp4",fileUrl:"file:///media/"+name+".mp4",duration:10,size:1000,streams:[{type:"video",codec:"h264",width:index===0||benignDifferences?1920:1280,height:index===0||benignDifferences?1080:720}]}));
+  const importedFiles=(trackFix?["a","b","c"]:["a","b"]).map((name,index)=>({name:name+".mp4",path:"/media/"+name+".mp4",fileUrl:"file:///media/"+name+".mp4",duration:10,size:1000,streams:[{type:"video",codec:"h264",width:index===0||benignDifferences||trackFix?1920:1280,height:index===0||benignDifferences||trackFix?1080:720}]}));
   const mediaSources=importedFiles.map((file,index)=>({file:file.path,duration:10,format:{format_name:"mov,mp4",size:"2048"},streams:[
     {codec_type:"video",codec_name:"h264",width:file.streams[0].width,height:file.streams[0].height,r_frame_rate:benignDifferences&&index===1?"30/1":"25/1",extradata_hash:benignDifferences&&index===1?"other":"same",color_space:benignDifferences&&index===1?"smpte170m":"bt709",time_base:benignDifferences&&index===1?"1/90000":"1/12800",duration:"10"}
   ]}));
-  const requests=[],timers=new Map();let timerId=0;
+  if(trackFix) for(const [index,codec,sampleRate,channels] of [[0,"aac",48000,2],[2,"mp3",44100,1]]) {
+    importedFiles[index].streams.push({type:"audio",codec,sampleRate,channels});
+    mediaSources[index].streams.push({codec_type:"audio",codec_name:codec,profile:codec==="aac"?"LC":null,channels,
+      channel_layout:channels===1?"mono":"stereo",sample_rate:String(sampleRate),time_base:"1/"+sampleRate,extradata_hash:codec==="aac"?"asc":null,duration:"10"});
+  }
+  const requests=[],exports=[],timers=new Map();let timerId=0;
   const window={soleusMergeSequence:sequence,soleusMergeInspector:inspector,addEventListener(){},
-    soleus:{media:{inspectMerge:clips=>new Promise((resolve,reject)=>requests.push({clips,resolve,reject}))}}};
+    soleus:{media:{inspectMerge:(clips,repair)=>new Promise((resolve,reject)=>requests.push({clips,repair,resolve,reject})),onMergeProgress:()=>()=>{},mergeVideos:async request=>{exports.push(request);return {canceled:true};}}}};
   const context={
     window,document:doc,$:id=>doc.getElementById(id),importedFiles,crypto,
     editor:new Element(),emptyState:new Element(),status:new Element(),videoPreview:new Element("video"),
@@ -74,11 +79,11 @@ function fixture(benignDifferences=false) {
     clearTimeout:id=>timers.delete(id)
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,"../src/renderer/scripts/merge.js"),"utf8"),context);
-  return {el,doc,requests,flush(){
+  return {el,doc,requests,exports,flush(){
     for(const [id,timer] of timers) if(timer.delay===180){timers.delete(id);timer.callback();}
   },finish(index){
     const request=requests[index];
-    request.resolve(describe(request.clips.map(clip=>mediaSources.find(s=>s.file===clip.path))));
+    request.resolve(describeMerge(request.clips.map(clip=>mediaSources.find(s=>s.file===clip.path)),request.repair));
   }};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -163,4 +168,62 @@ test("nonblocking differences keep the issue panel hidden and stream-copy export
   assert.equal(el("mode-title").textContent,"Stream copy available");
   assert.equal(el("export").disabled,false);
   assert.equal(el("normalize").checked,false);
+});
+
+test("track repair UI opens in the issue, applies only on export, preserves across reorder and supports undo",async()=>{
+  const {el,doc,requests,exports,flush,finish}=fixture(false,true);
+  doc.getElementById("nav-merge").fire("click");
+  const [a,b,c]=el("media-list").children;
+  a.querySelector(".merge-add").fire("click");b.querySelector(".merge-add").fire("click");
+  flush();finish(0);await tick();
+  assert.equal(el("mode-title").textContent,"Track repair available");
+  const issue=el("issues-list").children[0], fix=issue.querySelector(".merge-issue-repair");
+  fix.fire("click");
+  assert.equal(el("repair-editor").parent,issue);
+  assert.equal(el("repair-silence").getAttribute("aria-pressed"),"true");
+  el("repair-remove").fire("click");
+  assert.match(el("repair-effect").textContent,/No video or audio re-encode/);
+  el("repair-cancel").fire("click");assert.equal(el("repair-editor").hidden,true);
+  assert.equal(el("export").disabled,true);
+  fix.fire("click");el("repair-apply").fire("click");
+  assert.equal(el("export").disabled,true);flush();
+  assert.equal(requests[1].repair.kind,"silence");
+  assert.equal(requests[1].repair.codec,"aac");
+  finish(1);await tick();
+  assert.equal(el("issues").hidden,true);
+  assert.equal(el("export").disabled,false);
+  assert.equal(el("repair-summary").hidden,false);
+  assert.match(el("clip-details").textContent,/Silent audio added/);
+  assert.match(el("clip-details").textContent,/no audio/);
+  el("left").fire("click");flush();
+  assert.equal(requests[2].repair.codec,"aac");
+  finish(2);await tick();
+  assert.equal(el("export").disabled,false);
+  // A new mismatching audio clip must not silently change the pinned policy.
+  el("media-list").children[2].querySelector(".merge-add").fire("click");
+  flush();finish(3);await tick();
+  assert.equal(el("mode-title").textContent,"Audio repair needs attention");
+  assert.equal(el("export").disabled,true);
+  assert.equal(el("normalize-row").hidden,true);
+  el("repair-edit").fire("click");
+  assert.equal(el("repair-silence").disabled,true);
+  el("repair-convert").fire("click");
+  el("repair-codec").value="mp3";el("repair-codec").fire("change");
+  el("repair-rate").value="44100";el("repair-rate").fire("change");
+  el("repair-channels").value="1";el("repair-channels").fire("change");
+  el("repair-apply").fire("click");flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[4].repair)),{kind:"convert",codec:"mp3",sampleRate:44100,channels:1});
+  finish(4);await tick();
+  assert.equal(el("mode-title").textContent,"Audio re-encode only");
+  assert.equal(el("export").disabled,false);
+  assert.equal(el("normalize").checked,false);
+  el("export").fire("click");await tick();
+  assert.equal(exports[0].mode,"copy");
+  assert.equal(exports[0].audioRepair.kind,"convert");
+  el("repair-reset").fire("click");flush();
+  assert.equal(requests[5].repair,null);
+  finish(5);await tick();
+  assert.equal(el("repair-summary").hidden,true);
+  assert.equal(el("issues").hidden,false);
+  assert.equal(el("export").disabled,true);
 });

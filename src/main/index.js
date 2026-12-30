@@ -83,13 +83,14 @@ function registerMediaHandlers() {
       return artifact.outputPath;
     });
   }
-  ipcMain.handle("media:inspect-merge", (event, clips) => inspectMerge(mergePaths(event, clips, 1)));
+  ipcMain.handle("media:inspect-merge", (event, clips, audioRepair) => inspectMerge(mergePaths(event, clips, 1),audioRepair));
   ipcMain.handle("media:merge", async (event, request) => {
     if (!request || typeof request.jobId !== "string" || !["copy", "normalize"].includes(request.mode)) throw new Error("Invalid merge request.");
     const files = mergePaths(event, request.clips);
-    const plan = await inspectMerge(files);
+    const plan = await inspectMerge(files,request.audioRepair);
+    if (plan.repairError) throw new Error(plan.repairError);
     if (request.mode === "copy" && !plan.canCopy) throw new Error(plan.reason);
-    const extension = request.mode === "copy" ? plan.extension : ".mp4";
+    const extension = request.mode === "copy" ? plan.extension : plan.normalizeExtension;
     const original = request.clips[0].path;
     const output = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
       title: "Save merged video",
@@ -104,7 +105,7 @@ function registerMediaHandlers() {
       const onProgress = percent => {
         if (!event.sender.isDestroyed()) event.sender.send("media:merge-progress", { jobId: request.jobId, percent });
       };
-      const task = mergeVideo({ jobId: id, files, outputPath: output.filePath, mode: request.mode, onProgress });
+      const task = mergeVideo({ jobId: id, files, outputPath: output.filePath, mode: request.mode, audioRepair:request.audioRepair, onProgress });
       onProgress(0);
       return { canceled: false, ...await task };
     } finally { if (!event.sender.isDestroyed()) event.sender.removeListener("destroyed", abort); }

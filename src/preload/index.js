@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld("soleus", {
   media: {
     selectAndProbeVideo: () => ipcRenderer.invoke("media:select-and-probe"),
     importMergeVideos: () => ipcRenderer.invoke("media:merge-import"),
-    inspectMerge: clips => ipcRenderer.invoke("media:inspect-merge", clips),
+    inspectMerge: (clips, audioRepair=null) => ipcRenderer.invoke("media:inspect-merge", clips,audioRepair),
     mergeVideos: request => ipcRenderer.invoke("media:merge", request),
     cancelMerge: jobId => ipcRenderer.send("media:cancel-merge", jobId),
     onMergeProgress: callback => {

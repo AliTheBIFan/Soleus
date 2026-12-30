@@ -12,6 +12,7 @@
   const sequence = window.soleusMergeSequence;
   const inspector = window.soleusMergeInspector;
   let probeState = "", mediaInspection = null, lastInspectorView = null;
+  let audioRepair = null, repairDraft = null, repairOpener = null;
   const duration = () => clips.reduce((total, clip) => total + Number(clip.file.duration), 0);
   const indexOf = id => clips.findIndex(clip => clip.id === id);
   const offset = index => clips.slice(0, Math.max(0, index)).reduce((total, clip) => total + Number(clip.file.duration), 0);
@@ -240,6 +241,7 @@
     el("next").disabled ||= indexOf(playingId) >= clips.length - 1;
   }
   function changed() {
+    if (!clips.length) audioRepair=null;
     closeMenu(); clearMediaInspection(); checkCompatibility(); renderTrack();
     if (selected) loadClip(selected, 0, false); else resetPlayer();
     message(clips.length ? "Timeline updated. Drag clips to change their order." : "Drag from Media or click + to add a clip.");
@@ -351,7 +353,7 @@
   window.addEventListener("resize", closeMenu);
   el("clear").addEventListener("click", () => { if (!busy && clips.length && window.confirm("Remove all clips from the merge timeline? Imported files will remain.")) { clips = []; selected = null; changed(); } });
   document.addEventListener("keydown", event => {
-    if (!active || busy || ["INPUT","TEXTAREA","SELECT"].includes(event.target.tagName)) return;
+    if (!active || busy || ["INPUT","TEXTAREA","SELECT"].includes(event.target.tagName) || event.target.closest?.("#merge-repair-editor")) return;
     if (event.key === "Escape") closeMenu();
     if (event.key === "Delete") { event.preventDefault(); remove(); }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") { event.preventDefault(); duplicate(); }
@@ -364,14 +366,15 @@
     const clip = media ? mediaInspection.clip : clips[index];
     const source = media ? mediaInspection.source : plan?.sources?.[index];
     const state = media ? mediaInspection.state : probeState;
+    const audioAction = !media && !plan?.repairError ? plan?.audioRepair?.actions?.[index] : null;
     const identity = media ? "media:" + clip.url : clip?.id || null;
     const previous = lastInspectorView;
     // Playback and selection updates may happen repeatedly; don't reset expanded
     // technical details or scroll position unless the displayed data changes.
     if (previous && previous.identity === identity && previous.index === index &&
-        previous.source === source && previous.state === state) return;
-    lastInspectorView = {identity,index,source,state};
-    inspector.renderClip(el("clip-details"),clip,{source,index,media,state,formatTime,formatBytes});
+        previous.source === source && previous.state === state && previous.audioAction === audioAction) return;
+    lastInspectorView = {identity,index,source,state,audioAction};
+    inspector.renderClip(el("clip-details"),clip,{source,index,media,state,formatTime,formatBytes,audioAction});
     if (!previous || previous.identity !== identity) el("inspector-scroll").scrollTop = 0;
   }
   function clearMediaInspection() {
@@ -403,9 +406,136 @@
     }
     renderInspector();
   }
+  const audioIssue = issue => issue.code==="track-layout" || issue.code.startsWith("audio:");
+  const repairAvailable = options => !!(options?.eligible && (options.canRemove || options.match || options.formats.length));
+  const repairLabel = target => target.kind==="remove"?"Remove all audio":
+    (target.kind==="silence"?"Add silent audio":"Convert audio only")+" · "+target.codec.toUpperCase()+" · "+(target.sampleRate/1000)+" kHz · "+(target.channels===1?"Mono":"Stereo");
+  const countClips = n => n+" clip"+(n===1?"":"s");
+  function closeRepairEditor(refocus=false) {
+    const editor=el("repair-editor");
+    editor.hidden=true;
+    el("repair-host").append(editor);
+    repairDraft=null;
+    repairOpener?.setAttribute("aria-expanded","false");
+    if (refocus && repairOpener?.isConnected!==false) repairOpener?.focus({preventScroll:true});
+    repairOpener=null;
+  }
+  function replaceOptions(select,items,selectedValue) {
+    select.replaceChildren();
+    for(const [value,label] of items) {
+      const option=node("option","",label); option.value=String(value); select.append(option);
+    }
+    const selected=items.some(([value])=>String(value)===String(selectedValue))?String(selectedValue):String(items[0]?.[0]??"");
+    select.value=selected;
+  }
+  function renderRepairDraft(preferred=null) {
+    if (!repairDraft || !plan) return;
+    const options=plan.repairOptions, kind=repairDraft.kind;
+    for (const type of ["silence","remove","convert"]) el("repair-"+type).setAttribute("aria-pressed",String(kind===type));
+    el("repair-fields").hidden=kind!=="convert";
+    if (kind==="convert") {
+      const codecSelect=el("repair-codec"), rateSelect=el("repair-rate"), channelsSelect=el("repair-channels");
+      const config=preferred || repairDraft;
+      replaceOptions(codecSelect,options.formats.map(f=>[f.codec,f.label]),config.codec);
+      const format=options.formats.find(f=>f.codec===codecSelect.value);
+      if (format) replaceOptions(rateSelect,format.rates.map(rate=>[rate,(rate/1000)+" kHz"]),
+        format.rates.includes(Number(config.sampleRate))?config.sampleRate:(format.rates.includes(48000)?48000:format.rates[0]));
+      channelsSelect.value=String(config.channels===1?1:2);
+      repairDraft={kind,codec:codecSelect.value,sampleRate:Number(rateSelect.value),channels:Number(channelsSelect.value)};
+    }
+    let note="";
+    if (kind==="silence") {
+      repairDraft={kind,codec:options.match.codec,sampleRate:options.match.sampleRate,channels:options.match.channels};
+      note=countClips(options.missing)+" receive a newly encoded silent track ("+options.match.label+"). Existing video and audio are copied. Matching headers are verified before saving.";
+    } else if (kind==="remove") {
+      repairDraft={kind};
+      note="Remove sound from "+countClips(options.hasAudio)+". No video or audio re-encode. Video frames are preserved.";
+    } else if (kind==="convert") {
+      const format=options.formats.find(f=>f.codec===repairDraft.codec);
+      note=countClips(options.hasAudio)+" with existing audio will be audio-encoded; "+countClips(options.missing)+" receive silence. Video stays stream copied unless video re-encode is separately enabled. ";
+      note+=format?.mp4?"Output MP4/MOV for compatible video; otherwise MKV.":"Output MKV.";
+      if (options.extra) note+=" Only the first audio track of each clip is retained; "+options.extra+" additional audio track"+(options.extra===1?" is":"s are")+" removed.";
+    }
+    text("repair-effect",note);
+    el("repair-apply").disabled=busy || !kind;
+  }
+  function openRepairEditor(parent=el("repair-host"),opener=null) {
+    if (busy || importing || !repairAvailable(plan?.repairOptions)) return;
+    if (repairDraft && repairOpener===opener) {closeRepairEditor(true);return;}
+    closeRepairEditor();
+    const options=plan.repairOptions, editor=el("repair-editor");
+    repairOpener=opener; repairOpener?.setAttribute("aria-expanded","true");
+    el("repair-silence").hidden=!options.missing && audioRepair?.kind!=="silence";
+    el("repair-silence").disabled=!options.match;
+    el("repair-remove").hidden=!options.canRemove && audioRepair?.kind!=="remove";
+    el("repair-convert").hidden=!options.formats.length;
+    text("repair-scope",countClips(clips.length)+" · "+options.hasAudio+" with audio · "+options.missing+" without audio");
+    text("repair-silence-note",options.match?"Match "+options.match.label+". Generate silence only for missing audio.":"Existing audio does not share one supported configuration. Convert audio only or remove it.");
+    const candidate=audioRepair?.kind;
+    const validCandidate=candidate && !el("repair-"+candidate).hidden && !el("repair-"+candidate).disabled;
+    const kind=validCandidate?candidate:!el("repair-silence").hidden&&!el("repair-silence").disabled?"silence":!el("repair-convert").hidden?"convert":"remove";
+    repairDraft={kind,...(kind==="convert"?(validCandidate?audioRepair:options.preferred):{})};
+    parent.append(editor); editor.hidden=false;
+    renderRepairDraft(); el("repair-title").focus({preventScroll:true});
+    // Keep the editor within the Inspector's own scroll area.
+    const container=el("inspector-scroll");
+    container.scrollTop+=Math.max(0,editor.getBoundingClientRect().top-container.getBoundingClientRect().top-6);
+  }
+  for (const kind of ["silence","remove","convert"]) el("repair-"+kind).addEventListener("click",()=>{
+    if (!repairDraft || busy || el("repair-"+kind).hidden || el("repair-"+kind).disabled) return;
+    repairDraft={kind,...(kind==="convert"?(audioRepair?.kind==="convert"?audioRepair:plan.repairOptions.preferred):{})};
+    renderRepairDraft();
+  });
+  el("repair-codec").addEventListener("change",()=>{
+    if (!repairDraft || repairDraft.kind!=="convert") return;
+    renderRepairDraft({...repairDraft,codec:el("repair-codec").value});
+  });
+  for (const id of ["rate","channels"]) el("repair-"+id).addEventListener("change",()=>{
+    if (!repairDraft || repairDraft.kind!=="convert") return;
+    renderRepairDraft({...repairDraft,sampleRate:Number(el("repair-rate").value),channels:Number(el("repair-channels").value)});
+  });
+  el("repair-close").addEventListener("click",()=>closeRepairEditor(true));
+  el("repair-cancel").addEventListener("click",()=>closeRepairEditor(true));
+  el("repair-editor").addEventListener("keydown",event=>{
+    if(event.key==="Escape"){event.preventDefault();event.stopPropagation?.();closeRepairEditor(true);}
+  });
+  el("repair-apply").addEventListener("click",()=>{
+    if (!repairDraft || busy || !plan || importing) return;
+    audioRepair={...repairDraft};
+    closeRepairEditor(); checkCompatibility();
+    message("Audio repair scheduled for export. Source files are unchanged.");
+  });
+  el("edit-tracks").addEventListener("click",()=>openRepairEditor(el("repair-host"),el("edit-tracks")));
+  el("repair-edit").addEventListener("click",()=>openRepairEditor(el("repair-host"),el("repair-edit")));
+  el("repair-reset").addEventListener("click",()=>{
+    if (busy || importing || !audioRepair) return;
+    audioRepair=null; closeRepairEditor(); checkCompatibility();
+    message("Audio repair removed. Original track settings restored.");
+  });
+  function renderRepairSummary() {
+    const activeRepair=!!audioRepair, options=plan?.repairOptions;
+    const issues=plan?.issues||[];
+    el("repair-summary").hidden=!activeRepair;
+    el("edit-tracks").hidden=activeRepair || clips.length<2 || !repairAvailable(options) ||
+      !options.hasAudio || issues.some(audioIssue);
+    el("repair-edit").disabled=busy||importing||!repairAvailable(options);
+    el("repair-reset").disabled=busy||importing;
+    el("edit-tracks").disabled=busy||importing;
+    if (!activeRepair) return;
+    text("repair-summary-title",repairLabel(audioRepair));
+    const current=plan?.audioRepair;
+    text("repair-summary-note",plan?.repairError || (!plan?"Checking the current timeline…":
+      current?.kind==="remove"?"Video only · no re-encode. Original files unchanged.":
+      current?.kind==="silence"?countClips(current.missing)+" receive silence · existing audio and video copied.":
+      "Existing audio converted once; video copied unless separately enabled. "+(current?.extra?"Only first audio track retained. ":"")+"Output "+plan.extension.toUpperCase().slice(1)+" in copy mode."));
+  }
   function renderReport() {
+    closeRepairEditor();
     const issues = clips.length >= 2 && plan && !plan.canCopy ? plan.issues : [];
-    inspector.renderIssues(el("issues"),el("issues-count"),el("issues-list"),el("report-jump"),issues || [],clips);
+    const options=plan?.repairOptions;
+    inspector.renderIssues(el("issues"),el("issues-count"),el("issues-list"),el("report-jump"),issues || [],clips,
+      options?{available:repairAvailable(options),disabled:busy||importing,reason:options.unavailable,open:openRepairEditor}:null);
+    renderRepairSummary();
   }
   function showCompatibilityReport(focus = false) {
     if (el("issues").hidden) return;
@@ -417,13 +547,17 @@
   el("report-jump").addEventListener("click", () => showCompatibilityReport(true));
   function setPlan(state, title, note) {
     el("mode-card").dataset.state = state; text("mode-title", title); text("mode-note", note);
-    el("normalize-row").hidden = clips.length < 2 || !plan || plan.canCopy;
+    el("normalize-row").hidden = clips.length < 2 || !plan || plan.canCopy || !!plan.repairError;
+    text("normalize-title",audioRepair?"Allow video re-encode":"Allow re-encode");
+    text("normalize-note",audioRepair?"H.264 · fit to first clip. Applied audio repair and selected audio format are kept.":"H.264 / MP4 · fit to first clip; first audio track only, AAC stereo. Other tracks are not included.");
     el("normalize").checked = false;
     renderReport(); renderInspector(); refreshExport();
   }
   function refreshExport() {
-    el("export").disabled = busy || importing || clips.length < 2 || !plan || (!plan.canCopy && !el("normalize").checked);
+    el("export").disabled = busy || importing || clips.length < 2 || !plan || !!plan.repairError || (!plan.canCopy && !el("normalize").checked);
     el("normalize").disabled = busy;
+    renderRepairSummary();
+    el("issues-list").querySelectorAll(".merge-issue-repair").forEach(button=>{button.disabled=busy||importing;});
   }
   el("normalize").addEventListener("change", refreshExport);
   function checkCompatibility() {
@@ -434,16 +568,28 @@
     if (count < 2) setPlan("", "Add at least 2 clips", "Stream copy is preferred.");
     else setPlan("", "Checking stream compatibility…", "Inspecting actual codec and track parameters.");
     if (!count) return;
-    const requests = requestClips();
+    const requests = requestClips(), repair=audioRepair;
     const selectionAtCheck = selected;
     inspectTimer = setTimeout(async () => {
       try {
-        const result = await window.soleus.media.inspectMerge(requests);
+        const result = await window.soleus.media.inspectMerge(requests,repair);
         if (!active || token !== checkToken) return;
         plan = result; probeState = "ready";
         if (count < 2) setPlan("", "Add at least 2 clips", "Stream copy is preferred.");
-        else if (result.canCopy) {
+        else if (result.repairError) {
+          setPlan("warning","Audio repair needs attention",result.repairError);
+        } else if (result.canCopy) {
           const copy = result.copy || {};
+          if (result.audioRepair) {
+            const r=result.audioRepair;
+            const format=result.extension.toUpperCase().slice(1);
+            const title=r.kind==="convert"?"Audio re-encode only":r.kind==="silence"?"Ready · no existing stream re-encode":"No re-encode needed";
+            const note=r.kind==="convert"?"Video stream copy · "+r.label+" · "+format:
+              r.kind==="silence"?"Generate new silent audio; copy original video and audio · "+format:
+              "Video stream copy; remove all audio · "+format;
+            setPlan("copy",title,note+(copy.metadataMayDiffer?" Some display metadata may follow the first clip.":"")+(copy.timingMayGap?" Different track end times may leave gaps.":""));
+            return;
+          }
           const notes = [copy.prepare ? "Remux and verify before saving (no re-encode)." :
             copy.verify ? "Verify the copied streams before saving (no re-encode)." :
             "Compatible streams · original quality and " + result.extension.toUpperCase().slice(1) + " format."];
@@ -453,7 +599,9 @@
         } else if (result.issues.length) {
           const count = result.issues.length;
           const limits = result.limitations?.length ? " " + result.limitations.join(" ") : "";
-          setPlan("warning", "Re-encode required", count + (count === 1 ? " compatibility issue." : " compatibility issues.") + " See the comparison below." + limits);
+          const fixable=repairAvailable(result.repairOptions) && result.issues.every(audioIssue);
+          setPlan("warning",fixable?"Track repair available":result.audioRepair?"Video re-encode required":"Re-encode required",
+            count+(count===1?" compatibility issue.":" compatibility issues.")+(fixable?" Edit tracks to resolve without re-encoding video.":" See the comparison below.")+limits);
           // Reveal the report after a timeline edit, unless the user is already
           // inspecting another media item/clip while the probe is running.
           if (!mediaInspection && selected === selectionAtCheck) showCompatibilityReport();
@@ -493,9 +641,9 @@
     renderMedia(); renderTrack(); refreshExport();
   }
   el("export").addEventListener("click", async () => {
-    if (busy || clips.length < 2 || !plan || !plan.canCopy && !el("normalize").checked) return;
+    if (busy || importing || clips.length < 2 || !plan || plan.repairError || !plan.canCopy && !el("normalize").checked) return;
     const mode = el("normalize").checked ? "normalize" : "copy";
-    shouldPlay = false; player.pause(); closeMenu();
+    shouldPlay = false; player.pause(); closeMenu(); closeRepairEditor();
     lock(true); cancelRequested = false; jobId = crypto.randomUUID();
     el("export-progress").hidden = false; el("progress").value = 0;
     text("percent", "0%"); text("progress-text", "Choose save location…"); el("cancel").disabled = true; el("cancel").hidden = false;
@@ -504,14 +652,14 @@
       if (payload.jobId !== jobId) return;
       el("cancel").disabled = cancelRequested || payload.percent >= 100;
       el("progress").value = payload.percent; text("percent", payload.percent + "%");
-      text("progress-text", mode === "copy" ? (plan.copy?.verify ? "Copying and verifying streams…" : "Copying streams…") : "Encoding and merging…");
+      text("progress-text", mode === "copy" ? (audioRepair?.kind==="convert"?"Copying video, converting audio…":audioRepair?"Repairing tracks and verifying…":plan.copy?.verify?"Copying and verifying streams…":"Copying streams…") : "Encoding video and merging…");
     });
     try {
-      const result = await window.soleus.media.mergeVideos({ jobId, clips: requestClips(), mode });
+      const result = await window.soleus.media.mergeVideos({ jobId, clips: requestClips(), mode, audioRepair });
       if (result.canceled) { el("export-progress").hidden = true; message("Export canceled."); status.textContent = "Ready"; }
       else {
         el("progress").value = 100; text("percent","100%"); text("progress-text","✓ Export complete");
-        message("Saved " + result.outputPath + " · " + formatBytes(result.size) + (result.mode === "copy" ? " · No re-encode." : " · Re-encoded."));
+        message("Saved " + result.outputPath + " · " + formatBytes(result.size) + (result.mode==="copy"?(result.audioReencoded?" · Audio re-encoded; video copied.":result.audioRepair==="silence"?" · Silent audio added; original streams copied.":" · No re-encode."):" · Video re-encoded."));
         status.textContent = "Export complete";
       }
     } catch (error) {
@@ -522,7 +670,7 @@
         el("normalize-row").hidden = false;
         el("mode-card").dataset.state = "warning";
         text("mode-title", "Stream copy failed");
-        text("mode-note", (error.message || "Export failed.") + " Re-encoding may not fix file or muxer errors; retry or enable it explicitly.");
+        text("mode-note", (error.message || "Export failed.") + " Try Edit tracks for audio errors, or explicitly allow video re-encode.");
       }
     } finally { unsubscribe(); jobId = null; el("cancel").hidden = true; lock(false); }
   });
@@ -549,7 +697,7 @@
   function leave(event) {
     if (!active) return;
     if (busy || importing) { event.stopImmediatePropagation(); return; }
-    active = false; ++checkToken; clearTimeout(inspectTimer); clearMediaInspection();
+    active = false; ++checkToken; clearTimeout(inspectTimer); clearMediaInspection(); closeRepairEditor();
     shouldPlay = false; player.pause(); player.removeAttribute("src"); player.load(); closeMenu(); clearDrag();
     workspace.hidden = true; $("message").hidden = false;
     nav.classList.remove("active"); nav.removeAttribute("aria-current");
