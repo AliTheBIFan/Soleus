@@ -84,6 +84,8 @@
   const controls = $("crop-controls");
   const cropExport = $("crop-export");
   const cropDone = $("crop-done");
+  let cropSaved = false;
+  function markCropChanged() { cropSaved = false; cropDone.textContent = "Done"; cropDone.classList.remove("crop-done-saved"); }
   window.soleusEditDraft = null;
   const compatibility = $("crop-compatibility");
   const hint = $("crop-hint");
@@ -189,10 +191,11 @@
       isFull(rect) ? "Drag a corner inward, or choose an aspect preset." : fillMode === "crop" ? "Drag the area or resize from its corners. Values snap to 2 px." : "Everything outside the selected area will be filled with " + fillMode + ". The original frame size is preserved.";
     updateOverlay();
   }
-  fillButtons.forEach(button => button.addEventListener("click", () => { if (!isExporting) { fillMode = button.dataset.fill; sync(); } }));
-  fillPositionButtons.forEach(button => button.addEventListener("click", () => { if (!isExporting && fillMode !== "crop") { fillPosition = button.dataset.fillPosition; sync(); } }));
+  fillButtons.forEach(button => button.addEventListener("click", () => { if (!isExporting) { fillMode = button.dataset.fill; markCropChanged(); sync(); } }));
+  fillPositionButtons.forEach(button => button.addEventListener("click", () => { if (!isExporting && fillMode !== "crop") { fillPosition = button.dataset.fillPosition; markCropChanged(); sync(); } }));
   function setRect(next) {
     if (!valid(next)) return;
+    markCropChanged();
     rect = next;
     for (const [k, f] of Object.entries(fields)) f.value = String(rect[k]);
     sync();
@@ -302,7 +305,7 @@
     setRect({ x, y, width, height });
   });
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, () => { drag = null; });
-  cropDone.addEventListener("click", () => { if (!currentFile || !valid(rect) || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.crop = editSpec(); setMessage("Crop selection saved."); });
+  cropDone.addEventListener("click", () => { if (!currentFile || !valid(rect) || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.crop = editSpec(); cropSaved = true; cropDone.textContent = "Done ✓"; cropDone.classList.add("crop-done-saved"); setMessage("Crop selection saved. Use Export cropped video to create the output.", "success"); });
   navCrop.addEventListener("click", () => setMode("crop"));
   navTrim.addEventListener("click", () => setMode("trim"));
   document.addEventListener("soleus:source-changed", () => {
