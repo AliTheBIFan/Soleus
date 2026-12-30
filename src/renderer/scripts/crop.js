@@ -37,7 +37,7 @@
           <circle cx="60" cy="19" r="5" fill="#cbb4ff"/>
           <path d="m31 44 12-14 8 8 6-7 8 13z" fill="#9670d8"/>
         </svg>
-        <span class="crop-fill-name">Remove</span><small>No re-encode</small>
+        <span class="crop-fill-name">Remove</span>
       </button>
       <button type="button" data-fill="black" class="crop-fill-option" aria-pressed="false">
         <svg class="crop-fill-preview crop-fill-preview-black" viewBox="0 0 96 58" role="img" aria-label="Black fills the area outside the selected frame">
