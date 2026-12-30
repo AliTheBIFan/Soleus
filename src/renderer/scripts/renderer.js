@@ -220,6 +220,8 @@ function readRange() {
 
 function updateRangeDisplay() {
   const range = readRange();
+  trimDoneButton.disabled = isExporting || !range;
+  const hasCrop = window.soleusEditDraft?.path === currentFile?.path && !!window.soleusEditDraft?.crop;
   if (!range) {
     const validation = validateRange();
     clipDuration.textContent = "Invalid range";
@@ -239,7 +241,7 @@ function updateRangeDisplay() {
   outputEstimate.textContent = currentFile?.size && outputDuration > 0
     ? `~${formatBytes(currentFile.size * outputDuration / durationSeconds)}`
     : "No output remains";
-  exportButton.textContent = editMode === "keep" ? "Export kept section →" : "Export with selection removed →";
+  exportButton.textContent = hasCrop ? "Export Trim + Crop →" : editMode === "keep" ? "Export kept section →" : "Export with selection removed →";
   exportButton.disabled = isExporting || outputDuration <= 0;
 }
 
@@ -307,6 +309,7 @@ function renderInspectorDetails(file) {
 }
 
 function renderFile(file) {
+  if (currentFile?.path !== file.path) window.soleusEditDraft = null;
   currentFile = file;
   renderInspectorDetails(file);
   durationSeconds = Number(file.duration);
