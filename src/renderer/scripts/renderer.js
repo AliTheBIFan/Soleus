@@ -322,7 +322,7 @@ function renderFile(file) {
   playbackTime.textContent = `00:00:00.000 / ${formatTime(durationSeconds)}`;
   playheadRange.value = "0";
   playheadIndicator.style.left = "0%";
-  playPauseButton.textContent = "▶";
+  playPauseButton.innerHTML = soleusIcon("play");
   $("file-name").textContent = file.name;
   const video = file.streams.find(stream => stream.type === "video");
   const resolution = video?.width && video?.height ? `${video.width} × ${video.height}` : "Unknown resolution";
@@ -616,7 +616,7 @@ videoPreview.addEventListener("loadedmetadata", () => { previewPlaceholder.hidde
 videoPreview.addEventListener("timeupdate", () => {
   updatePlaybackDisplay();
 });
-videoPreview.addEventListener("play", () => { playPauseButton.textContent = "Ⅱ"; playPauseButton.setAttribute("aria-label", "Pause"); playerStatus.textContent = "Playing"; });
+videoPreview.addEventListener("play", () => { playPauseButton.innerHTML = soleusIcon("pause"); playPauseButton.setAttribute("aria-label", "Pause"); playerStatus.textContent = "Playing"; });
 videoPreview.addEventListener("pause", () => { playPauseButton.textContent = "▶"; playPauseButton.setAttribute("aria-label", "Play"); playerStatus.textContent = "Paused"; });
 videoPreview.addEventListener("error", () => { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = "Preview unavailable<small>This format may not be supported by the built-in player. Trimming may still work.</small>"; playerStatus.textContent = "Preview unavailable"; });
 function stopRangePreview() {
@@ -647,7 +647,7 @@ function openSelectionPreview() {
   selectionPreviewVideo.load();
   selectionPreviewOverlay.hidden = false;
   selectionPreviewRangeLabel.textContent = `${formatTime(range.start)} – ${formatTime(range.end)}`;
-  selectionPreviewPlay.textContent = "▶ Play";
+  selectionPreviewPlay.innerHTML = soleusIcon("play") + " Play";
   selectionPreviewSeek.value = "0";
   selectionPreviewVideo.onloadedmetadata = async () => {
     try {
@@ -692,7 +692,7 @@ selectionPreviewVideo.addEventListener("timeupdate", () => {
   }
   updateSelectionPreviewDisplay();
 });
-selectionPreviewVideo.addEventListener("play", () => { selectionPreviewPlay.textContent = "Ⅱ Pause"; });
+selectionPreviewVideo.addEventListener("play", () => { selectionPreviewPlay.innerHTML = soleusIcon("pause") + " Pause"; });
 selectionPreviewVideo.addEventListener("pause", () => { selectionPreviewPlay.textContent = "▶ Play"; });
 selectionPreviewSeek.addEventListener("input", () => {
   const span = selectionPreviewEnd - selectionPreviewStart;
