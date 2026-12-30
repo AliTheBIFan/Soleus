@@ -1,0 +1,155 @@
+const {test} = require("node:test");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const sequence = require("../src/renderer/scripts/merge-sequence");
+const inspector = require("../src/renderer/scripts/merge-inspector");
+const {describe} = require("../src/main/media/merge-compatibility");
+
+function fixture() {
+  // Run the real renderer with just the DOM operations and Electron bridge it
+  // needs. Deferred probe replies let the test reproduce out-of-order IPC.
+  let doc;
+  class Element {
+    constructor(tag="div") {
+      this.tagName=tag.toUpperCase(); this.ownerDocument=doc; this.children=[]; this.dataset={}; this.style={}; this.handlers={};
+      this.className=""; this.hidden=false; this.disabled=false; this.checked=false; this._text=""; this.attributes={};
+      this.currentTime=0; this.readyState=1; this.paused=true; this.clientWidth=500;this.scrollTop=0;this.scrollLeft=0;this.offsetLeft=0;this.offsetWidth=120;
+      this.classList={
+        contains: c=>this.className.split(/\s+/).includes(c),
+        add:(...classes)=>{this.className=[...new Set([...this.className.split(/\s+/).filter(Boolean),...classes])].join(" ");},
+        remove:(...classes)=>{this.className=this.className.split(/\s+/).filter(c=>!classes.includes(c)).join(" ");},
+        toggle:(c,state)=>{const on=state===undefined?!this.classList.contains(c):state;on?this.classList.add(c):this.classList.remove(c);return on;}
+      };
+    }
+    set textContent(text){this._text=String(text);this.children=[];}
+    get textContent(){return this._text+this.children.map(c=>c.textContent).join(" ");}
+    append(...children){for(const child of children){child.parent=this;this.children.push(child);}}
+    replaceChildren(...children){this.children=[];this._text="";this.append(...children);}
+    addEventListener(type,fn){(this.handlers[type] ||= []).push(fn);}
+    fire(type,props={}){for(const fn of this.handlers[type]||[]) fn({target:this,currentTarget:this,preventDefault(){},stopImmediatePropagation(){},...props});}
+    setAttribute(k,v){this.attributes[k]=v;}
+    getAttribute(k){return k==="src"?this.src:this.attributes[k];}
+    removeAttribute(k){delete this.attributes[k];if(k==="src")delete this.src;}
+    matches(sel){return sel[0]==="."?sel.slice(1).split(".").every(c=>this.classList.contains(c)):this.tagName===sel.toUpperCase();}
+    closest(sel){let e=this;while(e){if(e.matches(sel))return e;e=e.parent;}return null;}
+    querySelectorAll(selectors){
+      const out=[];const walk=e=>{for(const child of e.children){if(selectors.split(",").some(s=>child.matches(s.trim())))out.push(child);walk(child);}};
+      walk(this);return out;
+    }
+    querySelector(s){return this.querySelectorAll(s)[0] || new Element();}
+    insertAdjacentHTML(){}
+    pause(){this.paused=true;}
+    load(){}
+    focus(){}
+    getBoundingClientRect(){return {top:0,left:0,width:100,right:100};}
+  }
+  const elements=new Map(), staticQueries=new Map();
+  const html=fs.readFileSync(path.join(__dirname,"../src/renderer/index.html"),"utf8");
+  doc={
+    createElement:tag=>new Element(tag),
+    getElementById:id=>elements.get(id)||null,
+    querySelector:s=>{if(!staticQueries.has(s))staticQueries.set(s,new Element());return staticQueries.get(s);},
+    querySelectorAll:()=>[],addEventListener(){}
+  };
+  for(const id of html.matchAll(/\bid="([^"]+)"/g)) elements.set(id[1],new Element());
+  const el=id=>doc.getElementById("merge-"+id);
+  // Initial HTML attributes used by the Merge view.
+  el("workspace").hidden=true;el("issues").hidden=true;el("report-jump").hidden=true;
+  const importedFiles=["a","b"].map((name,index)=>({name:name+".mp4",path:"/media/"+name+".mp4",fileUrl:"file:///media/"+name+".mp4",duration:10,size:1000,streams:[{type:"video",codec:"h264",width:index===0?1920:1280,height:index===0?1080:720}]}));
+  const mediaSources=importedFiles.map(file=>({file:file.path,duration:10,format:{format_name:"mov,mp4",size:"2048"},streams:[
+    {codec_type:"video",codec_name:"h264",width:file.streams[0].width,height:file.streams[0].height,r_frame_rate:"25/1",extradata_hash:"same",duration:"10"}
+  ]}));
+  const requests=[],timers=new Map();let timerId=0;
+  const window={soleusMergeSequence:sequence,soleusMergeInspector:inspector,addEventListener(){},
+    soleus:{media:{inspectMerge:clips=>new Promise((resolve,reject)=>requests.push({clips,resolve,reject}))}}};
+  const context={
+    window,document:doc,$:id=>doc.getElementById(id),importedFiles,crypto,
+    editor:new Element(),emptyState:new Element(),status:new Element(),videoPreview:new Element("video"),
+    isExporting:false,importButton:new Element("button"),currentFile:importedFiles[0],
+    stopRangePreview(){},renderFile(){},renderMediaBin(){},soleusIcon:()=>"",formatTime:t=>String(t),formatBytes:b=>b+" B",
+    setTimeout:(callback,delay)=>{const id=++timerId;timers.set(id,{callback,delay});return id;},
+    clearTimeout:id=>timers.delete(id)
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,"../src/renderer/scripts/merge.js"),"utf8"),context);
+  return {el,doc,requests,flush(){
+    for(const [id,timer] of timers) if(timer.delay===180){timers.delete(id);timer.callback();}
+  },finish(index){
+    const request=requests[index];
+    request.resolve(describe(request.clips.map(clip=>mediaSources.find(s=>s.file===clip.path))));
+  }};
+}
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+
+test("real Merge renderer keeps the selected Inspector and report in sync with delayed probes and timeline edits",async()=>{
+  const {el,doc,requests,flush,finish}=fixture();
+  doc.getElementById("nav-merge").fire("click");
+  const [a,b]=el("media-list").children;
+  b.fire("click");
+  assert.equal(requests[0].clips.length,1);
+  finish(0);await tick();
+  assert.match(el("clip-details").textContent,/b\.mp4/);
+  assert.match(el("clip-details").textContent,/1280 × 720/);
+  assert.match(el("clip-details").textContent,/2048 B/);
+  a.querySelector(".merge-add").fire("click");flush();
+  assert.equal(requests[1].clips.length,1);
+  b.querySelector(".merge-add").fire("click");flush();
+  assert.equal(requests[2].clips.length,2);
+  finish(2);await tick();
+  assert.equal(el("mode-title").textContent,"Re-encode required");
+  assert.equal(el("issues").hidden,false);
+  assert.match(el("issues-list").textContent,/#1 · a\.mp4/);
+  assert.match(el("issues-list").textContent,/#2 · b\.mp4/);
+  assert.equal(el("export").disabled,true);
+  finish(1);await tick(); // stale single-clip reply must not overwrite the report
+  assert.equal(el("mode-title").textContent,"Re-encode required");
+  assert.match(el("clip-details").textContent,/Timeline clip #2/);
+  el("normalize").checked=true;el("normalize").fire("change");
+  assert.equal(el("export").disabled,false);
+  el("left").fire("click");
+  assert.equal(el("issues").hidden,true);
+  assert.equal(el("export").disabled,true);
+  assert.equal(el("normalize").checked,false);
+  flush();finish(3);await tick();
+  assert.match(el("issues-list").textContent,/#1 · b\.mp4/);
+  assert.match(el("issues-list").textContent,/#2 · a\.mp4/);
+  el("duplicate").fire("click");flush();finish(4);await tick();
+  assert.match(el("issues-list").textContent,/#1–#2 · b\.mp4/);
+  el("remove").fire("click");flush();finish(5);await tick();
+  // Removing another clip leaves one; never enable export for one clip.
+  el("remove").fire("click");flush();finish(6);await tick();
+  assert.equal(el("issues").hidden,true);
+  assert.equal(el("export").disabled,true);
+  assert.equal(el("mode-title").textContent,"Add at least 2 clips");
+  el("duplicate").fire("click");flush();finish(7);await tick();
+  assert.equal(el("issues").hidden,true);
+  assert.equal(el("mode-title").textContent,"No re-encode needed");
+  assert.equal(el("export").disabled,false);
+});
+
+test("failed probes never keep old compatibility results or overwrite a newer Media selection",async()=>{
+  const {el,doc,requests,flush,finish}=fixture();
+  doc.getElementById("nav-merge").fire("click");
+  const [a,b]=el("media-list").children;
+  a.fire("click");
+  b.fire("click");
+  finish(1);await tick();
+  assert.match(el("clip-details").textContent,/b\.mp4/);
+  requests[0].reject(new Error("old failure"));await tick();
+  assert.match(el("clip-details").textContent,/b\.mp4/);
+  assert.doesNotMatch(el("clip-details").textContent,/probe failed/);
+  a.querySelector(".merge-add").fire("click");
+  b.querySelector(".merge-add").fire("click");flush();
+  finish(2);await tick();
+  assert.equal(el("issues").hidden,false);
+  el("left").fire("click");flush();
+  requests[3].reject(new Error("Missing file"));await tick();
+  assert.equal(el("mode-title").textContent,"Could not check compatibility");
+  assert.match(el("mode-note").textContent,/Missing file/);
+  assert.equal(el("issues").hidden,true);
+  assert.equal(el("normalize-row").hidden,true);
+  assert.equal(el("export").disabled,true);
+  assert.match(el("clip-details").textContent,/probe failed/);
+});

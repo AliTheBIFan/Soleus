@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
 const { getMediaBinary } = require("./binaries");
+const { describe } = require("./merge-compatibility");
 
 const jobs = new Map();
 const MAX_CLIPS = 200;
@@ -49,44 +50,13 @@ async function inspect(file, job) {
   if (!v || !positive(v.width) || !positive(v.height) || !positive(data.format?.duration)) {
     throw new Error(path.basename(file) + ": no usable video or duration.");
   }
+  // Use the filesystem size if the demuxer did not supply it.
+  if (!positive(data.format.size)) data.format.size = (await fs.stat(file)).size;
   return { ...data, file, duration: Number(data.format.duration) };
 }
 
-function signature(stream) {
-  const fields = ["codec_type", "codec_name", "profile", "level", "codec_tag_string", "time_base",
-    "width", "height", "pix_fmt", "sample_aspect_ratio", "field_order", "r_frame_rate",
-    "color_range", "color_space", "color_transfer", "color_primaries", "chroma_location",
-    "sample_fmt", "sample_rate", "channels", "channel_layout", "bits_per_raw_sample", "extradata_hash"];
-  return JSON.stringify([fields.map(key => stream[key] ?? null), stream.side_data_list ?? [], stream.disposition ?? {}, stream.tags?.language ?? null]);
-}
-
-function describe(sources) {
-  const first = sources[0];
-  const format = first.format.format_name;
-  const ext = path.extname(first.file).toLowerCase();
-  const supported = [".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".mpeg", ".mpg", ".wmv", ".flv", ".3gp"];
-  let reason = "";
-  // Only simple video/audio layouts are eligible. Avoid silently losing tracks or
-  // concatenating differing codec initialization data, time bases or orientations.
-  const simple = s => s.streams.filter(x => x.codec_type === "video").length === 1 &&
-    s.streams.filter(x => x.codec_type === "audio").length <= 1 &&
-    s.streams.every(x => ["video", "audio"].includes(x.codec_type)) &&
-    !s.streams.some(x => x.disposition?.attached_pic) &&
-    !s.streams.some(x => ["h264", "hevc", "av1", "aac", "opus", "vorbis"].includes(x.codec_name) && !x.extradata_hash);
-  if (!supported.includes(ext) || !sources.every(s => s.format.format_name === format)) reason = "Container formats differ or are unsupported for direct copy.";
-  else if (!sources.every(simple)) reason = "Track layouts or codec initialization data need normalization.";
-  else if (sources.some(s => s.streams.length !== first.streams.length ||
-    s.streams.some((stream, i) => signature(stream) !== signature(first.streams[i])))) reason = "Codec, resolution, frame rate, audio, or stream parameters differ.";
-  // Large gaps between track ends can cause visible pauses or audio drift.
-  else if (sources.some(s => s.streams.some(x => positive(x.duration) && Math.abs(Number(x.duration) - s.duration) > 0.25))) reason = "Audio and video durations differ.";
-  return { canCopy: !reason, reason, extension: !reason ? ext : ".mp4",
-    duration: sum(sources.map(s => s.duration)),
-    extraTracks: sources.some(s => s.streams.filter(x => x.codec_type === "video").length > 1 ||
-      s.streams.filter(x => x.codec_type === "audio").length > 1 || s.streams.some(x => !["video","audio"].includes(x.codec_type) || x.disposition?.attached_pic)) };
-}
-
-async function readSources(files, job) {
-  if (!Array.isArray(files) || files.length < 2 || files.length > MAX_CLIPS) throw new Error("Add between 2 and " + MAX_CLIPS + " clips.");
+async function readSources(files, job, minimum = 2) {
+  if (!Array.isArray(files) || files.length < minimum || files.length > MAX_CLIPS) throw new Error("Add between " + minimum + " and " + MAX_CLIPS + " clips.");
   const cache = new Map(), result = [];
   for (const file of files) {
     if (!cache.has(file)) cache.set(file, await inspect(file, job));
@@ -94,7 +64,7 @@ async function readSources(files, job) {
   }
   return result;
 }
-async function inspectMerge(files) { return describe(await readSources(files)); }
+async function inspectMerge(files) { return describe(await readSources(files, null, 1)); }
 
 function concatLine(file) {
   if (/[\r\n\0]/.test(file)) throw new Error("A file path contains an unsupported line break.");

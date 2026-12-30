@@ -71,8 +71,8 @@ function registerMediaHandlers() {
     return { files, errors };
   });
 
-  function mergePaths(event, clips) {
-    if (!Array.isArray(clips) || clips.length < 2 || clips.length > MAX_CLIPS) throw new Error("Add between 2 and " + MAX_CLIPS + " clips.");
+  function mergePaths(event, clips, minimum = 2) {
+    if (!Array.isArray(clips) || clips.length < minimum || clips.length > MAX_CLIPS) throw new Error("Add between " + minimum + " and " + MAX_CLIPS + " clips.");
     return clips.map(clip => {
       if (!clip || typeof clip.path !== "string") throw new Error("Invalid clip.");
       const original = path.resolve(clip.path);
@@ -83,7 +83,7 @@ function registerMediaHandlers() {
       return artifact.outputPath;
     });
   }
-  ipcMain.handle("media:inspect-merge", (event, clips) => inspectMerge(mergePaths(event, clips)));
+  ipcMain.handle("media:inspect-merge", (event, clips) => inspectMerge(mergePaths(event, clips, 1)));
   ipcMain.handle("media:merge", async (event, request) => {
     if (!request || typeof request.jobId !== "string" || !["copy", "normalize"].includes(request.mode)) throw new Error("Invalid merge request.");
     const files = mergePaths(event, request.clips);

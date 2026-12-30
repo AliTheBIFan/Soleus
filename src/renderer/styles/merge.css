@@ -44,7 +44,7 @@
 .merge-summary strong { font-variant-numeric:tabular-nums; }
 .merge-mode-card { display:grid; gap:5px; border:1px solid #48375f; background:#211830; padding:10px; border-radius:7px; font-size:11px; }
 .merge-mode-card strong { color:#d1baff; }
-.merge-mode-card small,.merge-normalize-row small { color:#b6a9c7; font-size:10px; line-height:1.5; display:block; }
+.merge-mode-card small,.merge-normalize-row small { overflow-wrap:anywhere; color:#b6a9c7; font-size:10px; line-height:1.5; display:block; }
 .merge-mode-card[data-state="copy"] { border-color:#875ecb; background:#2d1e43; }
 .merge-mode-card[data-state="warning"] { border-color:#84623e; background:#2b221d; }
 .merge-mode-card[data-state="warning"] strong { color:#f0c890; }
@@ -88,3 +88,48 @@
 .merge-context-menu button:hover { background:#3a2855; }
 .merge-context-menu kbd { font-size:10px; color:#b7a4d1; }
 @media(max-width:1050px){.merge-top{grid-template-columns:minmax(175px,.8fr) minmax(290px,1.4fr) minmax(215px,.94fr);gap:8px}.merge-track-footer{font-size:9px}.merge-media-row{grid-template-columns:48px minmax(0,1fr) 27px;gap:5px}.merge-transport{padding-inline:5px}.merge-icon-button{padding-inline:5px}}
+
+/* Inspector stays within the editing workspace; details and reports scroll
+   independently of the fixed export controls. */
+.merge-inspector { display:flex; flex-direction:column; max-height:clamp(400px,58vh,560px); }
+.merge-inspector > .panel-heading { flex:none; }
+.merge-inspector-body { flex:1; min-height:0; padding:0; gap:0; overflow:hidden; }
+.merge-inspector-scroll { min-height:0; flex:1 1 auto; overflow:auto; overscroll-behavior:contain; scrollbar-color:#604880 #201929; display:flex; flex-direction:column; gap:10px; padding:11px; }
+.merge-inspector-scroll > * { flex:none; min-width:0; }
+.merge-inspector-actions { flex:none; display:flex; flex-direction:column; gap:9px; padding:10px 11px; border-top:1px solid #362b49; background:#181321; }
+.merge-inspector-file { font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+.merge-inspector-location { color:#b9aacd !important; }
+.merge-meta-grid { display:grid; grid-template-columns:minmax(66px,.85fr) minmax(0,1.15fr); align-items:start; gap:5px 8px; margin:3px 0; font-size:11px; line-height:1.45; }
+.merge-meta-grid dt { color:#ad9fc0; min-width:0; overflow-wrap:anywhere; }
+.merge-meta-grid dd { margin:0; min-width:0; text-align:right; color:#e8ddfa; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.merge-inspector-tracks-title { font-weight:650; color:#d8c6f0; font-size:11px; margin-top:3px; }
+.merge-track-info { display:grid; gap:4px; min-width:0; padding:7px 8px; background:#211a2d; border:1px solid #3c304e; border-radius:6px; }
+.merge-track-info-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 7px; font-size:11px; }
+.merge-track-info-heading strong { color:#d9c9f0; font-weight:600; }
+.merge-track-info-heading span { color:#e4d0ff; font-weight:700; background:#34264c; padding:2px 5px; border-radius:4px; min-width:0; overflow-wrap:anywhere; }
+.merge-track-info-summary { font-variant-numeric:tabular-nums; color:#c6b8d8 !important; }
+.merge-track-parameters { margin:1px 0 0; min-width:0; color:#c0afd7; }
+.merge-track-parameters summary { cursor:pointer; font-size:10px; line-height:1.5; }
+.merge-track-parameters[open] > summary { color:#e0cbff; margin-bottom:5px; }
+.merge-track-parameters .merge-meta-grid { font-size:10px; }
+.merge-inspector-probe-note { padding:5px 0; color:#d6ba8d !important; }
+.merge-report-jump { border:1px solid #85623e; border-radius:6px; background:#30231d; color:#f4d2a0; font-size:10px; font-weight:650; letter-spacing:normal; cursor:pointer; padding:4px 7px; }
+.merge-report-jump:hover { background:#4a3526; }
+.merge-issues { border:1px solid #765638; border-radius:8px; background:#211a24; padding:9px; }
+.merge-issues-heading { display:flex; align-items:start; justify-content:space-between; gap:6px; }
+.merge-issues-heading h3 { margin:0; font-size:12px; font-weight:700; color:#f2d09d; line-height:1.4; }
+.merge-issues-heading span { flex:none; color:#f2d09d; font-size:10px; background:#443021; padding:3px 5px; border-radius:4px; }
+.merge-issues-description { color:#c1b1c9; font-size:10px; line-height:1.5; margin:7px 0 10px; }
+.merge-issues-list { display:flex; flex-direction:column; gap:8px; }
+.merge-issue { min-width:0; border:1px solid #493a50; background:#18131f; border-radius:6px; padding:8px; }
+.merge-issue-title { font-size:11px; line-height:1.4; color:#f0d2a4; overflow-wrap:anywhere; display:block; }
+.merge-issue-explanation { margin:4px 0 7px; font-size:10px; line-height:1.5; color:#bcaec9; }
+.merge-issue-variant { border-left:2px solid #8e6cc0; padding:6px 7px; display:grid; gap:4px; background:#261e32; border-radius:0 4px 4px 0; min-width:0; }
+.merge-issue-variant + .merge-issue-variant { margin-top:5px; }
+.merge-issue-value { font-size:11px; color:#efe3ff; line-height:1.4; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.merge-issue-sources { font-size:10px; line-height:1.4; color:#c1b0db; overflow-wrap:anywhere; }
+.merge-media-row.inspected { border-color:#b99aff; background:#302344; }
+.merge-media-info { min-width:0; padding:0; text-align:left; background:transparent; color:inherit; border:0; cursor:pointer; }
+.merge-media-info:focus-visible { outline-offset:2px; }
+
+.merge-issue-raw { display:block; overflow-wrap:anywhere; font-size:10px; color:#c5b5d9; line-height:1.45; }

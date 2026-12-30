@@ -13,6 +13,7 @@
     <script src="./scripts/crop.js" defer></script>
     <link rel="stylesheet" href="./styles/merge.css" />
     <script src="./scripts/merge-sequence.js" defer></script>
+    <script src="./scripts/merge-inspector.js" defer></script>
     <script src="./scripts/merge.js" defer></script>
   </head>
   <body>
@@ -185,15 +186,24 @@
                 <input id="merge-seek" type="range" min="0" max="1000" value="0" aria-label="Seek through sequence"/>
               </section>
               <aside class="editor-panel merge-inspector">
-                <div class="panel-heading"><span>INSPECTOR</span></div>
+                <div class="panel-heading"><span>INSPECTOR</span><button type="button" class="merge-report-jump" id="merge-report-jump" aria-controls="merge-issues" hidden>Issues</button></div>
                 <div class="merge-inspector-body">
-                  <div id="merge-clip-details" class="merge-clip-details"><strong>No clip selected</strong><small>Select a clip on the timeline.</small></div>
-                  <div class="merge-inspector-divider"></div>
-                  <div class="merge-summary"><span>Total duration</span><strong id="merge-duration">00:00:00</strong><span>Clips</span><strong id="merge-count">0</strong></div>
-                  <div class="merge-mode-card" id="merge-mode-card" aria-live="polite"><strong id="merge-mode-title">Add at least 2 clips</strong><small id="merge-mode-note">Stream copy is preferred.</small></div>
-                  <label id="merge-normalize-row" class="merge-normalize-row" hidden><input id="merge-normalize" type="checkbox"/><span><strong>Allow re-encode</strong><small>H.264 / MP4 · fit to first clip; first audio track only, AAC stereo. Other tracks are not included.</small></span></label>
-                  <button id="merge-export" class="primary-button" type="button" disabled>Export merged video →</button>
-                  <div id="merge-export-progress" class="merge-export-progress" hidden><div class="merge-progress-label"><span id="merge-progress-text">Preparing…</span><span id="merge-percent">0%</span></div><progress id="merge-progress" max="100" value="0"></progress><button id="merge-cancel" class="text-button" type="button">Cancel export</button></div>
+                  <div class="merge-inspector-scroll" id="merge-inspector-scroll" tabindex="0" aria-label="Clip details and compatibility">
+                    <div id="merge-clip-details" class="merge-clip-details"><strong>No clip selected</strong><small>Select an imported video or timeline clip.</small></div>
+                    <div class="merge-inspector-divider"></div>
+                    <div class="merge-summary"><span>Total duration</span><strong id="merge-duration">00:00:00</strong><span>Clips</span><strong id="merge-count">0</strong></div>
+                    <div class="merge-mode-card" id="merge-mode-card" aria-live="polite"><strong id="merge-mode-title">Add at least 2 clips</strong><small id="merge-mode-note">Stream copy is preferred.</small></div>
+                    <section class="merge-issues" id="merge-issues" aria-labelledby="merge-issues-title" hidden>
+                      <div class="merge-issues-heading"><h3 id="merge-issues-title" tabindex="-1">Compatibility report</h3><span id="merge-issues-count"></span></div>
+                      <p class="merge-issues-description">Soleus stream-copy checks, grouped by timeline clip. File size and clip length alone do not require re-encoding.</p>
+                      <div id="merge-issues-list" class="merge-issues-list"></div>
+                    </section>
+                  </div>
+                  <div class="merge-inspector-actions">
+                    <label id="merge-normalize-row" class="merge-normalize-row" hidden><input id="merge-normalize" type="checkbox"/><span><strong>Allow re-encode</strong><small>H.264 / MP4 · fit to first clip; first audio track only, AAC stereo. Other tracks are not included.</small></span></label>
+                    <button id="merge-export" class="primary-button" type="button" disabled>Export merged video →</button>
+                    <div id="merge-export-progress" class="merge-export-progress" hidden><div class="merge-progress-label"><span id="merge-progress-text">Preparing…</span><span id="merge-percent">0%</span></div><progress id="merge-progress" max="100" value="0"></progress><button id="merge-cancel" class="text-button" type="button">Cancel export</button></div>
+                  </div>
                 </div>
               </aside>
             </div>

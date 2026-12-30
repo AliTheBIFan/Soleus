@@ -10,6 +10,8 @@
   let cancelRequested = false, inspectTimer = null;
   const MAX_CLIPS = 200;
   const sequence = window.soleusMergeSequence;
+  const inspector = window.soleusMergeInspector;
+  let probeState = "", mediaInspection = null, lastInspectorView = null;
   const duration = () => clips.reduce((total, clip) => total + Number(clip.file.duration), 0);
   const indexOf = id => clips.findIndex(clip => clip.id === id);
   const offset = index => clips.slice(0, Math.max(0, index)).reduce((total, clip) => total + Number(clip.file.duration), 0);
@@ -28,7 +30,8 @@
     if (!version?.crop || !version.previewFileUrl) return { file, url: file.fileUrl, previewFileUrl: null };
     return { file, url: version.previewFileUrl, previewFileUrl: version.previewFileUrl, crop: version };
   }
-  const requestClips = () => clips.map(clip => ({ path: clip.file.path, previewFileUrl: clip.previewFileUrl }));
+  const requestClip = clip => ({ path: clip.file.path, previewFileUrl: clip.previewFileUrl });
+  const requestClips = () => clips.map(requestClip);
   document.addEventListener("soleus:crop-applied", event => {
     cropVersions.set(event.detail.path, event.detail);
     if (active) renderMedia();
@@ -100,12 +103,18 @@
       const version = snapshot(file);
       const row = node("div", "merge-media-row");
       row.draggable = !busy; row.title = file.path;
-      const label = node("div");
+      row.dataset.mediaUrl = version.url;
+      row.classList.toggle("inspected", mediaInspection?.clip.url === version.url);
+      const label = node("button", "merge-media-info");
+      label.type = "button";
+      label.setAttribute("aria-label", "Inspect " + file.name);
+      label.disabled = busy;
       label.append(node("strong", "", file.name), node("small", "", clock(file.duration) + (version.crop ? " · Cropped" : "")));
       const add = node("button", "merge-add", "+");
       add.type = "button"; add.title = "Add " + file.name + " to timeline"; add.setAttribute("aria-label", add.title); add.disabled = busy;
       add.addEventListener("click", () => addClip(file));
-      row.addEventListener("dblclick", event => { if (!event.target.closest("button")) addClip(file); });
+      row.addEventListener("click", event => { if (!event.target.closest(".merge-add")) inspectMedia(file); });
+      row.addEventListener("dblclick", event => { if (!event.target.closest(".merge-add")) addClip(file); });
       row.addEventListener("dragstart", event => startDrag(event, { kind: "media", path: file.path }));
       row.addEventListener("dragend", clearDrag);
       row.append(thumbnail(version.url), label, add); el("media-list").append(row);
@@ -220,15 +229,7 @@
       card.classList.toggle("selected", card.dataset.id === selected);
       card.classList.toggle("playing", card.dataset.id === playingId);
     });
-    const details = el("clip-details"); details.replaceChildren();
-    if (!clip) details.append(node("strong", "", "No clip selected"), node("small", "", "Select a clip on the timeline."));
-    else {
-      const video = clip.file.streams.find(s => s.type === "video");
-      const width = clip.crop?.width || video?.width, height = clip.crop?.height || video?.height;
-      details.append(node("strong", "", clip.file.name),
-        node("small", "", "Clip " + (index + 1) + " · " + clock(clip.file.duration) + (clip.crop ? " · Cropped" : "")),
-        node("small", "", (width && height ? width + " × " + height + " · " : "") + (video?.codec || "Video").toUpperCase()));
-    }
+    renderInspector();
     el("left").disabled = busy || index <= 0;
     el("right").disabled = busy || index < 0 || index === clips.length - 1;
     el("remove").disabled = busy || !clip;
@@ -239,14 +240,14 @@
     el("next").disabled ||= indexOf(playingId) >= clips.length - 1;
   }
   function changed() {
-    closeMenu(); renderTrack();
+    closeMenu(); clearMediaInspection(); checkCompatibility(); renderTrack();
     if (selected) loadClip(selected, 0, false); else resetPlayer();
-    checkCompatibility();
     message(clips.length ? "Timeline updated. Drag clips to change their order." : "Drag from Media or click + to add a clip.");
   }
   function selectClip(id) {
     if (busy || indexOf(id) < 0) return;
     selected = id; loadClip(id, 0, false); updateSelection();
+    el("inspector-scroll").scrollTop = 0;
   }
 
   function resetPlayer() {
@@ -266,6 +267,7 @@
     });
   }
   function loadClip(id, time, play) {
+    clearMediaInspection();
     const clip = clips[indexOf(id)];
     if (!clip) return resetPlayer();
     const generation = ++playbackGeneration;
@@ -356,31 +358,103 @@
     if (event.code === "Space" && event.target.tagName !== "BUTTON") { event.preventDefault(); togglePlay(); }
     if (event.altKey && ["ArrowLeft","ArrowRight"].includes(event.key)) { event.preventDefault(); actions[event.key === "ArrowLeft" ? "left" : "right"](); }
   });
+  function renderInspector() {
+    const index = indexOf(selected);
+    const media = !!mediaInspection;
+    const clip = media ? mediaInspection.clip : clips[index];
+    const source = media ? mediaInspection.source : plan?.sources?.[index];
+    const state = media ? mediaInspection.state : probeState;
+    const identity = media ? "media:" + clip.url : clip?.id || null;
+    const previous = lastInspectorView;
+    // Playback and selection updates may happen repeatedly; don't reset expanded
+    // technical details or scroll position unless the displayed data changes.
+    if (previous && previous.identity === identity && previous.index === index &&
+        previous.source === source && previous.state === state) return;
+    lastInspectorView = {identity,index,source,state};
+    inspector.renderClip(el("clip-details"),clip,{source,index,media,state,formatTime,formatBytes});
+    if (!previous || previous.identity !== identity) el("inspector-scroll").scrollTop = 0;
+  }
+  function clearMediaInspection() {
+    if (!mediaInspection) return;
+    mediaInspection = null;
+    el("media-list").querySelectorAll(".merge-media-row.inspected").forEach(row => row.classList.remove("inspected"));
+  }
+  async function inspectMedia(file) {
+    if (!active || busy) return;
+    const clip = snapshot(file);
+    if (mediaInspection?.clip.url === clip.url && mediaInspection.state !== "error") {
+      el("inspector-scroll").scrollTop = 0; return;
+    }
+    shouldPlay = false; player.pause();
+    const index = clips.findIndex(item => item.url === clip.url);
+    const source = index >= 0 ? plan?.sources?.[index] : null;
+    const inspection = {clip,source,state:source ? "ready" : "loading"};
+    mediaInspection = inspection;
+    el("media-list").querySelectorAll(".merge-media-row").forEach(row => row.classList.toggle("inspected",row.dataset.mediaUrl === clip.url));
+    renderInspector(); el("inspector-scroll").scrollTop = 0;
+    if (source) return;
+    try {
+      const result = await window.soleus.media.inspectMerge([requestClip(clip)]);
+      if (!active || mediaInspection !== inspection) return;
+      inspection.source = result.sources[0]; inspection.state = "ready";
+    } catch {
+      if (!active || mediaInspection !== inspection) return;
+      inspection.state = "error";
+    }
+    renderInspector();
+  }
+  function renderReport() {
+    const issues = clips.length >= 2 && plan && !plan.canCopy ? plan.issues : [];
+    inspector.renderIssues(el("issues"),el("issues-count"),el("issues-list"),el("report-jump"),issues || [],clips);
+  }
+  function showCompatibilityReport(focus = false) {
+    if (el("issues").hidden) return;
+    const container = el("inspector-scroll");
+    // Scroll only the Inspector, not the player, timeline or outer window.
+    container.scrollTop += el("mode-card").getBoundingClientRect().top - container.getBoundingClientRect().top - 5;
+    if (focus) el("issues-title").focus({preventScroll:true});
+  }
+  el("report-jump").addEventListener("click", () => showCompatibilityReport(true));
   function setPlan(state, title, note) {
     el("mode-card").dataset.state = state; text("mode-title", title); text("mode-note", note);
-    el("normalize-row").hidden = !plan || plan.canCopy;
+    el("normalize-row").hidden = clips.length < 2 || !plan || plan.canCopy;
     el("normalize").checked = false;
-    refreshExport();
+    renderReport(); renderInspector(); refreshExport();
   }
   function refreshExport() {
-    el("export").disabled = busy || importing || !plan || (!plan.canCopy && !el("normalize").checked);
+    el("export").disabled = busy || importing || clips.length < 2 || !plan || (!plan.canCopy && !el("normalize").checked);
     el("normalize").disabled = busy;
   }
   el("normalize").addEventListener("change", refreshExport);
   function checkCompatibility() {
     const token = ++checkToken; clearTimeout(inspectTimer);
     plan = null;
-    if (clips.length < 2) return setPlan("", "Add at least 2 clips", "Stream copy is preferred.");
-    setPlan("", "Checking stream compatibility…", "Inspecting original codec and track parameters.");
+    const count = clips.length;
+    probeState = count ? "loading" : "";
+    if (count < 2) setPlan("", "Add at least 2 clips", "Stream copy is preferred.");
+    else setPlan("", "Checking stream compatibility…", "Inspecting actual codec and track parameters.");
+    if (!count) return;
+    const requests = requestClips();
+    const selectionAtCheck = selected;
     inspectTimer = setTimeout(async () => {
       try {
-        const result = await window.soleus.media.inspectMerge(requestClips());
-        if (token !== checkToken) return;
-        plan = result;
-        if (result.canCopy) setPlan("copy", "No re-encode needed", "Compatible streams · original quality and " + result.extension.toUpperCase().slice(1) + " format.");
-        else setPlan("warning", "Re-encode required", result.reason);
+        const result = await window.soleus.media.inspectMerge(requests);
+        if (!active || token !== checkToken) return;
+        plan = result; probeState = "ready";
+        if (count < 2) setPlan("", "Add at least 2 clips", "Stream copy is preferred.");
+        else if (result.canCopy) setPlan("copy", "No re-encode needed", "Compatible streams · original quality and " + result.extension.toUpperCase().slice(1) + " format.");
+        else {
+          const count = result.issues.length;
+          setPlan("warning", "Re-encode required", count + (count === 1 ? " compatibility issue." : " compatibility issues.") + " See the comparison below.");
+          // Reveal the report after a timeline edit, unless the user is already
+          // inspecting another media item/clip while the probe is running.
+          if (!mediaInspection && selected === selectionAtCheck) showCompatibilityReport();
+        }
       } catch (error) {
-        if (token === checkToken) setPlan("warning", "Could not check compatibility", error.message || "Re-import the source videos.");
+        if (!active || token !== checkToken) return;
+        probeState = "error"; plan = null;
+        if (count < 2) setPlan("", "Add at least 2 clips", "Could not verify this clip's streams.");
+        else setPlan("warning", "Could not check compatibility", error.message || "Re-import the source videos.");
       }
     }, 180);
   }
@@ -395,7 +469,9 @@
         const index = importedFiles.findIndex(item => item.path === file.path);
         if (index < 0) importedFiles.push(file); else importedFiles[index] = file;
       }
-      renderMedia(); renderMediaBin();
+      // Re-imported files may have changed on disk. Recheck any affected clips.
+      if (result.files.some(file => clips.some(clip => clip.file.path === file.path))) checkCompatibility();
+      clearMediaInspection(); renderMedia(); renderMediaBin(); renderInspector();
       message(result.errors.length ? result.errors.join(" · ") : result.files.length + " video(s) imported. Add them to the timeline.", !!result.errors.length);
     } catch (error) { message(error.message || "Could not import videos.", true); }
     finally { importing = false; el("import").disabled = false; navTrim.disabled = navCrop.disabled = false; refreshExport(); }
@@ -405,7 +481,7 @@
     renderMedia(); renderTrack(); refreshExport();
   }
   el("export").addEventListener("click", async () => {
-    if (busy || !plan || !plan.canCopy && !el("normalize").checked) return;
+    if (busy || clips.length < 2 || !plan || !plan.canCopy && !el("normalize").checked) return;
     const mode = el("normalize").checked ? "normalize" : "copy";
     shouldPlay = false; player.pause(); closeMenu();
     lock(true); cancelRequested = false; jobId = crypto.randomUUID();
@@ -432,7 +508,9 @@
       status.textContent = cancelRequested ? "Ready" : "Export failed";
       if (mode === "copy" && !cancelRequested) {
         el("normalize-row").hidden = false;
-        text("mode-note", "Stream copy failed. Retry or enable re-encode explicitly.");
+        el("mode-card").dataset.state = "warning";
+        text("mode-title", "Stream copy failed");
+        text("mode-note", (error.message || "Export failed.") + " Re-encoding may not fix file or muxer errors; retry or enable it explicitly.");
       }
     } finally { unsubscribe(); jobId = null; el("cancel").hidden = true; lock(false); }
   });
@@ -453,14 +531,14 @@
     document.querySelector(".page-heading h2").textContent = "Video Merge";
     document.querySelector(".page-heading .eyebrow").textContent = "SEQUENCE EDITOR";
     document.querySelector(".page-heading .subheading").textContent = "Arrange clips in any order and export a single video.";
-    status.textContent = "Ready"; renderMedia(); renderTrack();
+    status.textContent = "Ready"; checkCompatibility(); renderMedia(); renderTrack();
     if (selected) loadClip(selected, 0, false);
-    checkCompatibility();
   }
   function leave(event) {
     if (!active) return;
     if (busy || importing) { event.stopImmediatePropagation(); return; }
-    active = false; shouldPlay = false; player.pause(); player.removeAttribute("src"); player.load(); closeMenu(); clearDrag();
+    active = false; ++checkToken; clearTimeout(inspectTimer); clearMediaInspection();
+    shouldPlay = false; player.pause(); player.removeAttribute("src"); player.load(); closeMenu(); clearDrag();
     workspace.hidden = true; $("message").hidden = false;
     nav.classList.remove("active"); nav.removeAttribute("aria-current");
     // The crop module owns Trim/Crop transitions. Restore the previous editor,
