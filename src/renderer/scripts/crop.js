@@ -123,7 +123,7 @@
     panel.querySelector(".crop-notice").innerHTML = fillMode === "crop" ? "<strong>No re-encode · Display crop</strong><p>Changes the visible frame. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p>" : "<strong>Re-encode required · " + fillMode + " fill</strong><p>Keeps the original frame size and replaces everything outside the selected area with solid " + fillMode + ". Audio is copied.</p>";
     controls.disabled = !info?.supported || isExporting;
     presets.forEach(button => {
-      if (!info?.supported || button.dataset.ratio === "source") return;
+      if (!info?.supported || button.dataset.ratio === "source" || button.dataset.ratio === "free") return;
       const [a, b] = button.dataset.ratio.split(":").map(Number);
       button.disabled = info.width < a * 2 || info.height < b * 2;
     });
@@ -132,10 +132,10 @@
     cropDone.disabled = isExporting || !validFields;
     if (validFields && window.soleusEditDraft?.path === currentFile?.path) window.soleusEditDraft.crop = editSpec();
     cropResolution.textContent = validFields ? (fillMode === "crop" ? rect.width + " × " + rect.height : info.width + " × " + info.height) : "—";
-    cropResolution.title = validFields ? rect.width + " × " + rect.height + " pixels" : "";
+    cropResolution.title = validFields ? cropResolution.textContent + " pixels" : "";
     hint.textContent = !info?.supported ? "" : !validFields ? "Use even pixel values within the source frame (minimum 2 × 2)." :
       !previewReady() ? "Preview unavailable or loading. You can still enter exact coordinates." :
-      isFull(rect) ? "Drag a corner inward, or choose an aspect preset." : "Drag the area or resize from its corners. Values snap to 2 px.";
+      isFull(rect) ? "Drag a corner inward, or choose an aspect preset." : fillMode === "crop" ? "Drag the area or resize from its corners. Values snap to 2 px." : "Everything outside the selected area will be filled with " + fillMode + ". The original frame size is preserved.";
     updateOverlay();
   }
   fillButtons.forEach(button => button.addEventListener("click", () => { if (!isExporting) { fillMode = button.dataset.fill; sync(); } }));
