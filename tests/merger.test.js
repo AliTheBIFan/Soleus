@@ -1,0 +1,55 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const { getMediaBinary } = require("../src/main/media/binaries");
+const { inspectMerge, mergeVideo, cancelMerge } = require("../src/main/media/merger");
+const ffmpeg = args => execFileSync(getMediaBinary("ffmpeg"), ["-hide_banner","-loglevel","error", "-y", ...args], { stdio: ["ignore","pipe","pipe"] });
+const probe = file => JSON.parse(execFileSync(getMediaBinary("ffprobe"), ["-v","error","-show_streams","-show_format","-of","json",file]));
+const hashes = file => ffmpeg(["-i",file,"-map","0:v:0","-f","framemd5","-"]).toString().split("\n").filter(line => /^0,/.test(line)).map(line => line.split(",").pop().trim());
+test("merge order, repeat clips, explicit normalization, cancellation and output protection", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soleus-merge-test-"));
+  try {
+    const make = (name, color, size, rate, audio) => {
+      const file = path.join(dir,name);
+      const args = ["-f","lavfi","-i",`color=c=${color}:size=${size}:rate=${rate}:duration=1`];
+      if (audio) args.push("-f","lavfi","-i","anullsrc=r=48000:cl=stereo","-c:a","aac","-shortest");
+      ffmpeg([...args,"-c:v","libx264","-pix_fmt","yuv420p","-t","1",file]); return file;
+    };
+    const a = make("a file's test.mp4","red","160x90",25,true);
+    const b = make("b بنفش.mp4","blue","160x90",25,true);
+    const c = make("different.mp4","yellow","96x128",30,false);
+    const files = [b,a,b];
+    const plan = await inspectMerge(files);
+    assert.equal(plan.canCopy,true,plan.reason);
+    assert.equal(plan.extension,".mp4");
+    const output = path.join(dir,"copy.mp4");
+    const progress = [];
+    const result = await mergeVideo({jobId:"copy",files,outputPath:output,mode:"copy",onProgress:p=>progress.push(p)});
+    assert.equal(result.mode,"copy");
+    assert.equal(progress.at(-1),100);
+    assert.deepEqual(hashes(output),[...hashes(b),...hashes(a),...hashes(b)]);
+    assert.ok(Math.abs(Number(probe(output).format.duration)-3)<.2);
+    const original = await fs.readFile(a);
+    await assert.rejects(mergeVideo({jobId:"protect",files,outputPath:a,mode:"copy"}),/already exists/);
+    assert.deepEqual(await fs.readFile(a),original);
+    const incompatible = await inspectMerge([a,c]);
+    assert.equal(incompatible.canCopy,false);
+    await assert.rejects(mergeVideo({jobId:"reject",files:[a,c],outputPath:path.join(dir,"bad.mp4"),mode:"copy"}),/Re-encode/);
+    const normalized = path.join(dir,"normalized.mp4");
+    await mergeVideo({jobId:"normalize",files:[a,c,a],outputPath:normalized,mode:"normalize"});
+    const meta = probe(normalized);
+    assert.equal(meta.streams.find(s=>s.codec_type==="video").width,160);
+    assert.equal(meta.streams.find(s=>s.codec_type==="video").height,90);
+    assert.equal(meta.streams.find(s=>s.codec_type==="audio").codec_name,"aac");
+    assert.ok(Math.abs(Number(meta.format.duration)-3)<.3);
+    const canceled = path.join(dir,"canceled.mp4");
+    const task = mergeVideo({jobId:"cancel",files,outputPath:canceled,mode:"copy"});
+    assert.equal(cancelMerge("cancel"),true);
+    await assert.rejects(task,/canceled/);
+    await assert.rejects(fs.access(canceled),/ENOENT/);
+    assert.equal((await fs.readdir(dir)).some(name=>name.startsWith(".soleus-merge-")),false);
+  } finally { await fs.rm(dir,{recursive:true,force:true}); }
+});

@@ -317,13 +317,19 @@
     const source = currentFile;
     const crop = editSpec();
     cropDone.disabled = true;
+    window.soleusCropApplying = true;
     setMessage("Creating a temporary cropped preview…");
     try {
-      const preview = await window.soleus.media.createCropPreview({ inputPath: source.path, rect: crop });
+      const preview = crop
+        ? await window.soleus.media.createCropPreview({ inputPath: source.path, rect: crop })
+        : { fileUrl: null, width: info.width, height: info.height };
       if (currentFile?.path !== source.path) throw new Error("The selected source video changed while creating the preview.");
       window.soleusEditDraft = window.soleusEditDraft?.path === source.path ? window.soleusEditDraft : { path: source.path };
       window.soleusEditDraft.crop = crop;
       window.soleusEditDraft.previewFileUrl = preview.fileUrl;
+      document.dispatchEvent(new CustomEvent("soleus:crop-applied", {
+        detail: { path: source.path, crop, previewFileUrl: preview.fileUrl, width: preview.width, height: preview.height }
+      }));
       cropSaved = true;
       cropDone.textContent = "Done ✓";
       cropDone.classList.add("crop-done-saved");
@@ -331,6 +337,7 @@
     } catch (error) {
       setMessage(error.message || "Could not create the cropped preview.", "error");
     } finally {
+      window.soleusCropApplying = false;
       if (mode === "crop") sync();
     }
   });

@@ -6,30 +6,19 @@ const { probeVideo } = require("./media/probe");
 const { trimVideo, splitVideo, cancelTrim } = require("./media/trimmer");
 const { inspectCrop, cropVideo, cancelCrop } = require("./media/cropper");
 
+const { inspectMerge, mergeVideo, cancelMerge, MAX_CLIPS } = require("./media/merger");
+
 const videoExtensions = ["mp4", "mkv", "mov", "avi", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "3gp"];
 const selectedFilesByContents = new Map();
 const previewArtifacts = new Map();
 
-function registerMediaHandlers() {
-  ipcMain.handle("media:select-and-probe", async event => {
-    const ownerWindow = BrowserWindow.fromWebContents(event.sender);
-    const selection = await dialog.showOpenDialog(ownerWindow, {
-      title: "Select a video",
-      properties: ["openFile"],
-      filters: [{ name: "Video files", extensions: videoExtensions }]
-    });
-
-    if (selection.canceled || selection.filePaths.length === 0) return { canceled: true };
-
-    const filePath = selection.filePaths[0];
+async function importVideo(ownerId, filePath) {
     const metadata = await probeVideo(filePath);
-    const importedPaths = selectedFilesByContents.get(event.sender.id) || new Set();
+    const importedPaths = selectedFilesByContents.get(ownerId) || new Set();
     importedPaths.add(path.resolve(filePath));
-    selectedFilesByContents.set(event.sender.id, importedPaths);
+    selectedFilesByContents.set(ownerId, importedPaths);
 
     return {
-      canceled: false,
-      file: {
         name: path.basename(filePath),
         path: filePath,
         fileUrl: require("node:url").pathToFileURL(filePath).href,
@@ -48,8 +37,80 @@ function registerMediaHandlers() {
           channels: stream.channels || null,
           duration: stream.duration ? Number(stream.duration) : null
         }))
-      }
     };
+}
+
+function registerMediaHandlers() {
+  ipcMain.handle("media:select-and-probe", async event => {
+    const ownerWindow = BrowserWindow.fromWebContents(event.sender);
+    const selection = await dialog.showOpenDialog(ownerWindow, {
+      title: "Select a video",
+      properties: ["openFile"],
+      filters: [{ name: "Video files", extensions: videoExtensions }]
+    });
+
+    if (selection.canceled || selection.filePaths.length === 0) return { canceled: true };
+
+    return { canceled: false, file: await importVideo(event.sender.id, selection.filePaths[0]) };
+  });
+
+  ipcMain.handle("media:merge-import", async event => {
+    const selection = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: "Import videos", properties: ["openFile", "multiSelections"],
+      filters: [{ name: "Video files", extensions: videoExtensions }]
+    });
+    if (selection.canceled) return { canceled: true, files: [], errors: [] };
+    const files = [], errors = [];
+    for (const filePath of selection.filePaths) {
+      try {
+        const file = await importVideo(event.sender.id, filePath);
+        if (!(file.duration > 0) || !file.streams.some(stream => stream.type === "video")) throw new Error("No usable video or duration.");
+        files.push(file);
+      } catch (error) { errors.push(path.basename(filePath) + ": " + error.message); }
+    }
+    return { files, errors };
+  });
+
+  function mergePaths(event, clips) {
+    if (!Array.isArray(clips) || clips.length < 2 || clips.length > MAX_CLIPS) throw new Error("Add between 2 and " + MAX_CLIPS + " clips.");
+    return clips.map(clip => {
+      if (!clip || typeof clip.path !== "string") throw new Error("Invalid clip.");
+      const original = path.resolve(clip.path);
+      if (!selectedFilesByContents.get(event.sender.id)?.has(original)) throw new Error("Import all clips before merging.");
+      if (!clip.previewFileUrl) return original;
+      const artifact = previewArtifacts.get(event.sender.id)?.get(clip.previewFileUrl);
+      if (!artifact || artifact.inputPath !== original) throw new Error("The cropped clip preview is unavailable. Apply Crop again.");
+      return artifact.outputPath;
+    });
+  }
+  ipcMain.handle("media:inspect-merge", (event, clips) => inspectMerge(mergePaths(event, clips)));
+  ipcMain.handle("media:merge", async (event, request) => {
+    if (!request || typeof request.jobId !== "string" || !["copy", "normalize"].includes(request.mode)) throw new Error("Invalid merge request.");
+    const files = mergePaths(event, request.clips);
+    const plan = await inspectMerge(files);
+    if (request.mode === "copy" && !plan.canCopy) throw new Error(plan.reason);
+    const extension = request.mode === "copy" ? plan.extension : ".mp4";
+    const original = request.clips[0].path;
+    const output = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: "Save merged video",
+      defaultPath: path.join(path.dirname(original), path.basename(original, path.extname(original)) + "_merged" + extension),
+      filters: [{ name: "Video", extensions: [extension.slice(1)] }]
+    });
+    if (output.canceled || !output.filePath) return { canceled: true };
+    const id = event.sender.id + ":merge:" + request.jobId;
+    const abort = () => cancelMerge(id);
+    event.sender.once("destroyed", abort);
+    try {
+      const onProgress = percent => {
+        if (!event.sender.isDestroyed()) event.sender.send("media:merge-progress", { jobId: request.jobId, percent });
+      };
+      const task = mergeVideo({ jobId: id, files, outputPath: output.filePath, mode: request.mode, onProgress });
+      onProgress(0);
+      return { canceled: false, ...await task };
+    } finally { if (!event.sender.isDestroyed()) event.sender.removeListener("destroyed", abort); }
+  });
+  ipcMain.on("media:cancel-merge", (event, jobId) => {
+    if (typeof jobId === "string") cancelMerge(event.sender.id + ":merge:" + jobId);
   });
 
   ipcMain.handle("media:trim", async (event, request) => {
@@ -160,11 +221,13 @@ function registerMediaHandlers() {
         }
       });
       if (event.sender.isDestroyed()) throw new Error("Preview window was closed.");
-      const previous = previewArtifacts.get(key);
-      previewArtifacts.set(key, { directory, inputPath });
-      if (previous) await fs.rm(previous.directory, { recursive: true, force: true });
+      // Merge clips retain the applied crop at the time they were added.
+      const fileUrl = require("node:url").pathToFileURL(outputPath).href;
+      const artifacts = previewArtifacts.get(key) || new Map();
+      artifacts.set(fileUrl, { directory, inputPath, outputPath });
+      previewArtifacts.set(key, artifacts);
       return {
-        fileUrl: require("node:url").pathToFileURL(outputPath).href,
+        fileUrl,
         width: result.width,
         height: result.height
       };
@@ -220,9 +283,14 @@ function createWindow() {
     }
   });
 
-  window.on("closed", () => {
-    const artifact = previewArtifacts.get(window.webContents.id);
-    if (artifact) { previewArtifacts.delete(window.webContents.id); fs.rm(artifact.directory, { recursive: true, force: true }).catch(() => {}); }
+  const ownerId = window.webContents.id;
+  window.webContents.once("destroyed", () => {
+    const artifacts = previewArtifacts.get(ownerId);
+    previewArtifacts.delete(ownerId);
+    selectedFilesByContents.delete(ownerId);
+    if (artifacts) for (const artifact of artifacts.values()) {
+      fs.rm(artifact.directory, { recursive: true, force: true }).catch(() => {});
+    }
   });
 
   window.loadFile(path.join(__dirname, "../renderer/index.html"));

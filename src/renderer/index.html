@@ -11,6 +11,9 @@
     <link rel="stylesheet" href="./styles/main.css" />
     <script src="./scripts/renderer.js" defer></script>
     <script src="./scripts/crop.js" defer></script>
+    <link rel="stylesheet" href="./styles/merge.css" />
+    <script src="./scripts/merge-sequence.js" defer></script>
+    <script src="./scripts/merge.js" defer></script>
   </head>
   <body>
     <main class="app-shell">
@@ -30,7 +33,7 @@
           <p class="side-label">WORKSPACE</p>
           <button id="nav-trimmer" class="nav-item active" type="button" aria-current="page"><span class="nav-icon">✂</span> Video Trimmer</button>
           <button id="nav-crop" class="nav-item" type="button"><span class="nav-icon">▣</span> Crop</button>
-          <div class="nav-item disabled"><span class="nav-icon">⇄</span> Merge <small>SOON</small></div>
+          <button id="nav-merge" class="nav-item" type="button"><span class="nav-icon">⇄</span> Merge</button>
         </aside>
 
         <section class="content">
@@ -158,6 +161,63 @@
               <div class="progress-track"><div id="progress-fill"></div></div>
               <button class="text-button cancel-button" id="cancel-button" type="button">Cancel export</button>
             </section>
+          </section>
+
+          <section id="merge-workspace" class="merge-workspace" hidden aria-label="Merge videos">
+            <div class="merge-top">
+              <section class="editor-panel merge-media">
+                <div class="panel-heading"><span>MEDIA</span><span id="merge-media-count">0 files</span></div>
+                <div class="merge-media-tools"><button class="secondary-button" id="merge-import" type="button">＋ Import videos</button></div>
+                <div id="merge-media-list" class="merge-media-list"></div>
+              </section>
+              <section class="editor-panel merge-preview">
+                <div class="panel-heading"><span>PLAYER</span><span id="merge-preview-label">Sequence preview</span></div>
+                <div class="merge-stage"><video id="merge-video" playsinline preload="metadata"></video><div id="merge-player-empty" class="merge-player-empty"><span>▶</span><strong>Sequence preview</strong><small>Add clips to start playback</small></div></div>
+                <div class="merge-transport">
+                  <span id="merge-time">00:00:00 / 00:00:00</span>
+                  <div class="merge-player-buttons">
+                    <button type="button" class="merge-icon-button" id="merge-prev" title="Previous clip" aria-label="Previous clip">|◀</button>
+                    <button type="button" class="merge-icon-button merge-play" id="merge-play" title="Play sequence" aria-label="Play sequence">▶</button>
+                    <button type="button" class="merge-icon-button" id="merge-next" title="Next clip" aria-label="Next clip">▶|</button>
+                  </div>
+                  <button type="button" class="merge-icon-button" id="merge-mute" title="Mute" aria-label="Mute">🔊</button>
+                </div>
+                <input id="merge-seek" type="range" min="0" max="1000" value="0" aria-label="Seek through sequence"/>
+              </section>
+              <aside class="editor-panel merge-inspector">
+                <div class="panel-heading"><span>INSPECTOR</span></div>
+                <div class="merge-inspector-body">
+                  <div id="merge-clip-details" class="merge-clip-details"><strong>No clip selected</strong><small>Select a clip on the timeline.</small></div>
+                  <div class="merge-inspector-divider"></div>
+                  <div class="merge-summary"><span>Total duration</span><strong id="merge-duration">00:00:00</strong><span>Clips</span><strong id="merge-count">0</strong></div>
+                  <div class="merge-mode-card" id="merge-mode-card" aria-live="polite"><strong id="merge-mode-title">Add at least 2 clips</strong><small id="merge-mode-note">Stream copy is preferred.</small></div>
+                  <label id="merge-normalize-row" class="merge-normalize-row" hidden><input id="merge-normalize" type="checkbox"/><span><strong>Allow re-encode</strong><small>H.264 / MP4 · fit to first clip; first audio track only, AAC stereo. Other tracks are not included.</small></span></label>
+                  <button id="merge-export" class="primary-button" type="button" disabled>Export merged video →</button>
+                  <div id="merge-export-progress" class="merge-export-progress" hidden><div class="merge-progress-label"><span id="merge-progress-text">Preparing…</span><span id="merge-percent">0%</span></div><progress id="merge-progress" max="100" value="0"></progress><button id="merge-cancel" class="text-button" type="button">Cancel export</button></div>
+                </div>
+              </aside>
+            </div>
+            <section class="editor-panel merge-timeline">
+              <div class="merge-timeline-heading"><span id="merge-timeline-title">TIMELINE</span><span id="merge-timeline-count">0 clips</span><div class="merge-timeline-actions">
+                <button class="merge-tool" type="button" id="merge-left" aria-label="Move selected clip left" title="Move left">←</button>
+                <button class="merge-tool" type="button" id="merge-right" aria-label="Move selected clip right" title="Move right">→</button>
+                <button class="merge-tool" type="button" id="merge-duplicate" title="Duplicate selected clip (Ctrl+D)">▣ <span>Duplicate</span></button>
+                <button class="merge-tool" type="button" id="merge-remove" title="Remove selected clip (Delete)">× <span>Remove</span></button>
+                <button class="merge-tool" type="button" id="merge-clear" title="Clear timeline">Clear</button>
+              </div></div>
+              <div class="merge-track-shell">
+                <div class="merge-track-label"><span>▣</span><strong>V1</strong></div>
+                <div class="merge-scroll" id="merge-scroll"><div class="merge-track" id="merge-track" role="list" aria-label="Ordered video clips" tabindex="0"></div></div>
+              </div>
+              <div class="merge-track-footer"><span>Drag clips to reorder · Right-click for more actions</span><span>Clips play from left to right</span></div>
+            </section>
+            <p id="merge-message" class="merge-message" role="status">Drag from Media or click ＋ to add a clip.</p>
+            <div class="merge-context-menu" id="merge-context-menu" hidden role="menu">
+              <button type="button" data-action="duplicate" role="menuitem">▣ Duplicate <kbd>Ctrl+D</kbd></button>
+              <button type="button" data-action="left" role="menuitem">← Move left</button>
+              <button type="button" data-action="right" role="menuitem">→ Move right</button>
+              <button type="button" data-action="remove" role="menuitem">× Remove <kbd>Del</kbd></button>
+            </div>
           </section>
 
           <p class="message" id="message" role="status">Ready when you are. Your source file is never modified.</p>
