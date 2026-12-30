@@ -130,14 +130,15 @@
     emptyState.querySelector(".supported").textContent = active
       ? "H.264 / HEVC · MP4 · MOV · M4V · MKV"
       : "MP4 · MKV · MOV · AVI · WEBM · and more";
-    if (active && currentFile) {
-      if (window.soleusEditDraft?.path === currentFile.path && window.soleusEditDraft.previewFileUrl && videoPreview.src !== window.soleusEditDraft.previewFileUrl) {
+    if (currentFile && window.soleusEditDraft?.path === currentFile.path) {
+      const desiredPreview = active ? currentFile.fileUrl : (window.soleusEditDraft.previewFileUrl || currentFile.fileUrl);
+      if (videoPreview.src !== desiredPreview) {
         videoPreview.pause();
-        videoPreview.src = currentFile.fileUrl;
+        videoPreview.src = desiredPreview;
         videoPreview.load();
       }
-      inspectSource();
     }
+    if (active && currentFile) inspectSource();
     else updateOverlay();
     setMessage(active ? "Crop uses bitstream display boundaries; the source stays unchanged." : "Your source file is never modified.");
   }
@@ -326,11 +327,7 @@
       cropSaved = true;
       cropDone.textContent = "Done ✓";
       cropDone.classList.add("crop-done-saved");
-      videoPreview.pause();
-      videoPreview.src = preview.fileUrl;
-      videoPreview.load();
-      setMessage("Temporary cropped preview is ready. You can continue in Trim or return to Crop to adjust it.", "success");
-      setMode("trim");
+      setMessage("Crop saved. The temporary cropped preview is ready for Trim or Merge; you can keep adjusting the crop here.", "success");
     } catch (error) {
       setMessage(error.message || "Could not create the cropped preview.", "error");
     } finally {
