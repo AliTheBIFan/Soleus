@@ -170,6 +170,8 @@ async function cropVideo({ jobId, inputPath, outputPath, rect, onProgress = () =
   if (path.resolve(inputPath) === path.resolve(outputPath) || fs.existsSync(outputPath)) {
     throw new Error("Choose a new output file. Existing files are never overwritten.");
   }
+  const fill = rect?.fill ?? "crop";
+  if (!["crop", "black", "white"].includes(fill)) throw new Error("Invalid outside-area mode.");
   const job = { child: null, canceled: false };
   activeJobs.set(jobId, job);
   let tempDir;
@@ -179,6 +181,36 @@ async function cropVideo({ jobId, inputPath, outputPath, rect, onProgress = () =
     const { geometry, stream, metadata } = await inspect(inputPath, job);
     checkCanceled();
     const target = calculateCrop(geometry, rect);
+    if (fill !== "crop") {
+      const ext = path.extname(outputPath);
+      tempDir = fs.mkdtempSync(path.join(path.dirname(outputPath), ".soleus-crop-"));
+      const tempPath = path.join(tempDir, "output" + ext);
+      const duration = Number(metadata.format?.duration);
+      const muxer = ext.toLowerCase() === ".m4v" ? ["-f", "mp4"] : [];
+      const draw = [
+        rect.y > 0 ? "drawbox=x=0:y=0:w=iw:h=" + rect.y + ":color=" + fill + ":t=fill" : "",
+        geometry.height - rect.y - rect.height > 0 ? "drawbox=x=0:y=" + (rect.y+rect.height) + ":w=iw:h=" + (geometry.height-rect.y-rect.height) + ":color=" + fill + ":t=fill" : "",
+        rect.x > 0 ? "drawbox=x=0:y=" + rect.y + ":w=" + rect.x + ":h=" + rect.height + ":color=" + fill + ":t=fill" : "",
+        geometry.width-rect.x-rect.width > 0 ? "drawbox=x=" + (rect.x+rect.width) + ":y=" + rect.y + ":w=" + (geometry.width-rect.x-rect.width) + ":h=" + rect.height + ":color=" + fill + ":t=fill" : ""
+      ].filter(Boolean).join(",");
+      await run(["-hide_banner","-nostdin","-loglevel","error","-i",inputPath,"-map","0","-map_metadata","0","-map_chapters","0","-c","copy","-c:v:0","libx264","-pix_fmt","yuv420p","-vf",draw,"-progress","pipe:1","-nostats",...muxer,"-n",tempPath], {job,onLine:line=>{
+        if(line.startsWith("out_time_us=")&&duration>0) onProgress(Math.max(0,Math.min(95,Math.round(Number(line.slice(12))/1e6/duration*95))));
+      }});
+      checkCanceled();
+      onProgress(96);
+      const verified = await inspect(tempPath,job);
+      const inputStreams=metadata.streams||[], outputStreams=verified.metadata.streams||[];
+      if(verified.geometry.width!==geometry.width || verified.geometry.height!==geometry.height || verified.stream.codec_name!=="h264" || inputStreams.length!==outputStreams.length || inputStreams.some((stream,i)=>stream.codec_type!==outputStreams[i].codec_type || (stream.codec_type!=="video" && stream.codec_name!==outputStreams[i].codec_name))) throw new Error("Fill output verification failed.");
+      const size=fs.statSync(tempPath).size;
+      if(!size) throw new Error("FFmpeg created an empty file.");
+      checkCanceled();
+      try { fs.linkSync(tempPath,outputPath); } catch(error) {
+        if(!["EPERM","ENOTSUP","EOPNOTSUPP","EXDEV","ENOSYS"].includes(error.code)) throw error;
+        await fs.promises.copyFile(tempPath,outputPath,fs.constants.COPYFILE_EXCL);
+      }
+      onProgress(100);
+      return {outputPath,size,width:geometry.width,height:geometry.height};
+    }
     const filter = (stream.codec_name === "h264" ? "h264_metadata" : "hevc_metadata") + "=" +
       sides.map(side => "crop_" + side + "=" + target[side]).join(":");
     // Parse every source SPS during the copy. A midstream geometry change
