@@ -56,7 +56,7 @@
   const presets = [...panel.querySelectorAll("[data-ratio]")];
   const cropResolution = $("crop-resolution");
   let mode = "trim", info = null, rect = null, sourcePath = null, token = 0, drag = null, lockedRatio = null;
-  function selectPreset(name) { presets.forEach(button => button.classList.toggle("selected", button.dataset.ratio === name)); }
+  function selectPreset(name) { presets.forEach(button => button.classList.toggle("selected", button.dataset.ratio === name)); box.classList.toggle("ratio-locked", lockedRatio !== null); }
   function unlockRatio() { lockedRatio = null; selectPreset("free"); }
 
   function setMode(next) {
@@ -206,6 +206,7 @@
   $("crop-reset").addEventListener("click", reset);
   box.addEventListener("pointerdown", event => {
     if (isExporting || !valid(rect) || event.button !== 0) return;
+    if (lockedRatio && event.target.classList.contains("crop-edge")) return;
     event.preventDefault();
     box.setPointerCapture(event.pointerId);
     drag = { start: { ...rect }, x: event.clientX, y: event.clientY, handle: event.target.dataset.handle || "move", pointerId: event.pointerId };
@@ -222,22 +223,6 @@
       y = clamp(r.y + dy, 0, info.height - height);
     } else if (lockedRatio) {
       const [a,b] = lockedRatio;
-      if (h.length === 1) {
-        const step = a%2 || b%2 ? 2 : 1;
-        const horizontal = h === "e" || h === "w";
-        const westEdge = h === "w", northEdge = h === "n";
-        const cx = r.x+r.width/2, cy = r.y+r.height/2;
-        const maxW = horizontal ? (westEdge ? r.x+r.width : info.width-r.x) : 2*Math.min(cx,info.width-cx);
-        const maxH = horizontal ? 2*Math.min(cy,info.height-cy) : (northEdge ? r.y+r.height : info.height-r.y);
-        const maxK = Math.floor(Math.min(maxW/a,maxH/b)/step)*step;
-        if (maxK < step) return;
-        const desired = horizontal ? (r.width+(westEdge?-dx:dx))/a : (r.height+(northEdge?-dy:dy))/b;
-        const k = clamp(Math.round(desired/step)*step,step,maxK);
-        width=a*k; height=b*k;
-        x=horizontal ? (westEdge?r.x+r.width-width:r.x) : cx-width/2;
-        y=horizontal ? cy-height/2 : (northEdge?r.y+r.height-height:r.y);
-        x=clamp(snap(x),0,info.width-width); y=clamp(snap(y),0,info.height-height);
-      } else {
       const west = h.includes("w"), north = h.includes("n");
       const anchorX = west ? r.x+r.width : r.x, anchorY = north ? r.y+r.height : r.y;
       const maxW = west ? anchorX : info.width-anchorX, maxH = north ? anchorY : info.height-anchorY;
@@ -248,7 +233,6 @@
       const k = clamp(Math.round(desiredK/step)*step,step,maxK);
       if (maxK < step) return;
       width=a*k; height=b*k; x=west?anchorX-width:anchorX; y=north?anchorY-height:anchorY;
-      }
     } else {
       if (h.includes("w")) { x = clamp(r.x + dx, 0, r.x + r.width - 2); width = r.x + r.width - x; }
       if (h.includes("e")) width = clamp(r.width + dx, 2, info.width - r.x);
