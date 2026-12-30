@@ -1,5 +1,7 @@
 const { app, BrowserWindow, dialog, ipcMain } = require("electron");
 const path = require("node:path");
+const fs = require("node:fs/promises");
+const os = require("node:os");
 const { probeVideo } = require("./media/probe");
 const { trimVideo, splitVideo, cancelTrim } = require("./media/trimmer");
 const { inspectCrop, cropVideo, cancelCrop } = require("./media/cropper");
@@ -76,20 +78,29 @@ function registerMediaHandlers() {
     const mode = request.mode === "remove" ? "remove" : request.mode === "keep" ? "keep" : null;
     if (!mode) throw new Error("Choose whether to keep or remove the selected range.");
 
-    const result = await trimVideo({
-      jobId: request.jobId,
-      inputPath: selectedPath,
-      outputPath: output.filePath,
-      start: request.start,
-      end: request.end,
-      duration: request.duration,
-      mode,
-      onProgress: percent => {
-        if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent });
-      }
-    });
-
-    return { canceled: false, outputPath: result.outputPath, size: result.size };
+    const combined = request.crop != null;
+    const tempDir = combined ? await fs.mkdtemp(path.join(os.tmpdir(), "soleus-edit-")) : null;
+    const intermediate = combined ? path.join(tempDir, "trimmed" + extension) : output.filePath;
+    try {
+      const result = await trimVideo({
+        jobId: request.jobId, inputPath: selectedPath, outputPath: intermediate,
+        start: request.start, end: request.end, duration: request.duration, mode,
+        onProgress: percent => {
+          if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent: combined ? percent / 2 : percent });
+        }
+      });
+      if (!combined) return { canceled: false, outputPath: result.outputPath, size: result.size };
+      const cropped = await cropVideo({
+        jobId: event.sender.id + ":" + request.jobId,
+        inputPath: intermediate, outputPath: output.filePath, rect: request.crop,
+        onProgress: percent => {
+          if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent: 50 + percent / 2 });
+        }
+      });
+      return { canceled: false, outputPath: cropped.outputPath, size: cropped.size };
+    } finally {
+      if (tempDir) await fs.rm(tempDir, { recursive: true, force: true });
+    }
   });
 
 
@@ -157,7 +168,7 @@ function registerMediaHandlers() {
   });
 
   ipcMain.on("media:cancel-trim", (_event, jobId) => {
-    if (typeof jobId === "string") cancelTrim(jobId);
+    if (typeof jobId === "string") { cancelTrim(jobId); cancelCrop(_event.sender.id + ":" + jobId); }
   });
 }
 
