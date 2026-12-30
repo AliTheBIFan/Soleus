@@ -61,7 +61,7 @@
     <p id="crop-hint" class="crop-hint" aria-live="polite"></p>
     <div class="crop-output"><span>VISIBLE OUTPUT</span><strong id="crop-resolution">—</strong><small id="crop-source-size">—</small></div>
     <div class="crop-notice"><strong>No re-encode · Display crop</strong><p>Changes the visible frame in the encoded video. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p></div>
-    <button id="crop-done" class="secondary-button" type="button" disabled>Done · Continue to Video Trim</button><button id="crop-export" class="primary-button crop-export" type="button" disabled>Export cropped video →</button>
+    <button id="crop-done" class="secondary-button" type="button" disabled>Done</button><button id="crop-export" class="primary-button crop-export" type="button" disabled>Export cropped video →</button>
   `;
   inspector.insertBefore(panel, progressCard);
   const overlay = document.createElement("div");
@@ -289,7 +289,7 @@
     setRect({ x, y, width, height });
   });
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, () => { drag = null; });
-  cropDone.addEventListener("click", () => { if (!valid(readFields()) || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.crop = editSpec(); setMode("trim"); setMessage("Crop selection saved. Set the trim range and export both edits."); });
+  cropDone.addEventListener("click", () => { if (!valid(readFields()) || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.crop = editSpec(); setMessage("Crop selection saved."); });
   navCrop.addEventListener("click", () => setMode("crop"));
   navTrim.addEventListener("click", () => setMode("trim"));
   document.addEventListener("soleus:source-changed", () => {
