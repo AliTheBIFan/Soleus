@@ -1,7 +1,7 @@
 const { app, BrowserWindow, dialog, ipcMain } = require("electron");
 const path = require("node:path");
 const { probeVideo } = require("./media/probe");
-const { trimVideo, cancelTrim } = require("./media/trimmer");
+const { trimVideo, splitVideo, cancelTrim } = require("./media/trimmer");
 
 const videoExtensions = ["mp4", "mkv", "mov", "avi", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "3gp"];
 const selectedFilesByContents = new Map();
@@ -19,7 +19,9 @@ function registerMediaHandlers() {
 
     const filePath = selection.filePaths[0];
     const metadata = await probeVideo(filePath);
-    selectedFilesByContents.set(event.sender.id, filePath);
+    const importedPaths = selectedFilesByContents.get(event.sender.id) || new Set();
+    importedPaths.add(path.resolve(filePath));
+    selectedFilesByContents.set(event.sender.id, importedPaths);
 
     return {
       canceled: false,
@@ -30,9 +32,12 @@ function registerMediaHandlers() {
         size: metadata.format?.size ? Number(metadata.format.size) : null,
         duration: metadata.format?.duration ? Number(metadata.format.duration) : null,
         format: metadata.format?.format_long_name || metadata.format?.format_name || "Unknown",
+        bitrate: metadata.format?.bit_rate ? Number(metadata.format.bit_rate) : null,
         streams: (metadata.streams || []).map(stream => ({
           type: stream.codec_type,
           codec: stream.codec_name,
+          frameRate: stream.avg_frame_rate || stream.r_frame_rate || null,
+          bitrate: stream.bit_rate ? Number(stream.bit_rate) : null,
           width: stream.width || null,
           height: stream.height || null,
           sampleRate: stream.sample_rate || null,
@@ -49,11 +54,13 @@ function registerMediaHandlers() {
       throw new Error("Invalid trim request.");
     }
 
-    const selectedPath = selectedFilesByContents.get(event.sender.id);
-    if (!selectedPath || path.resolve(request.inputPath) !== path.resolve(selectedPath)) {
+    const importedPaths = selectedFilesByContents.get(event.sender.id);
+    const requestedPath = path.resolve(request.inputPath);
+    if (!importedPaths || !importedPaths.has(requestedPath)) {
       throw new Error("Please import the source video again before trimming.");
     }
 
+    const selectedPath = requestedPath;
     const extension = path.extname(selectedPath);
     if (!extension) throw new Error("The source video has no file extension.");
     const baseName = path.basename(selectedPath, extension);
@@ -65,18 +72,51 @@ function registerMediaHandlers() {
 
     if (output.canceled || !output.filePath) return { canceled: true };
 
+    const mode = request.mode === "remove" ? "remove" : request.mode === "keep" ? "keep" : null;
+    if (!mode) throw new Error("Choose whether to keep or remove the selected range.");
+
     const result = await trimVideo({
       jobId: request.jobId,
       inputPath: selectedPath,
       outputPath: output.filePath,
       start: request.start,
       end: request.end,
+      duration: request.duration,
+      mode,
       onProgress: percent => {
         if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent });
       }
     });
 
     return { canceled: false, outputPath: result.outputPath, size: result.size };
+  });
+
+
+  ipcMain.handle("media:split", async (event, request) => {
+    const ownerWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!request || typeof request.jobId !== "string" || typeof request.inputPath !== "string") throw new Error("Invalid split request.");
+    const importedPaths = selectedFilesByContents.get(event.sender.id);
+    const inputPath = path.resolve(request.inputPath);
+    if (!importedPaths || !importedPaths.has(inputPath)) throw new Error("Please import the source video again before splitting.");
+    const selection = await dialog.showOpenDialog(ownerWindow, {
+      title: "Choose a folder for video segments",
+      properties: ["openDirectory", "createDirectory"]
+    });
+    if (selection.canceled || !selection.filePaths.length) return { canceled: true };
+    const baseName = path.basename(inputPath, path.extname(inputPath));
+    const parent = selection.filePaths[0];
+    let outputDirectory = path.join(parent, baseName + "_split");
+    let suffix = 2;
+    while (require("node:fs").existsSync(outputDirectory)) outputDirectory = path.join(parent, baseName + "_split_" + suffix++);
+    const result = await splitVideo({
+      jobId: request.jobId,
+      inputPath,
+      outputDirectory,
+      segmentSeconds: request.segmentSeconds,
+      duration: request.duration,
+      onProgress: percent => { if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent }); }
+    });
+    return { canceled: false, outputDirectory: result.outputDirectory, files: result.files };
   });
 
   ipcMain.on("media:cancel-trim", (_event, jobId) => {

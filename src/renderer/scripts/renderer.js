@@ -1,9 +1,14 @@
+const soleusIcons = {"scissors":"<circle cx=\"6\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><path d=\"m8.2 8.2 12.8 12.8M8.2 15.8 21 3\"/>","crop":"<path d=\"M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14\"/>","merge":"<path d=\"M4 5h4l4 5 4-5h4m-3-3 3 3-3 3M4 19h4l8-10h4m-3 7 3 3-3 3\"/>","media":"<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"3\"/><path d=\"m3 15 5-5 5 5 2-2 6 6\"/><circle cx=\"15\" cy=\"8\" r=\"2\"/>","player":"<rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"3\"/><path d=\"m10 8 6 4-6 4z\"/>","inspector":"<path d=\"M4 7h16M4 12h16M4 17h16\"/><circle cx=\"8\" cy=\"7\" r=\"2\" fill=\"#171222\"/><circle cx=\"15\" cy=\"12\" r=\"2\" fill=\"#171222\"/><circle cx=\"9\" cy=\"17\" r=\"2\" fill=\"#171222\"/>","timeline":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M8 4v16m5-12h5m-5 4h3m-5 4h7\"/>","details":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v5m0-8v.01\"/>"};
+function soleusIcon(name) { return '<svg class="soleus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + soleusIcons[name] + '</svg>'; }
 const $ = id => document.getElementById(id);
 const runtimeInfo = $("runtime-info");
 const status = $("app-status");
 const importButton = $("import-button");
 const emptyImportButton = $("empty-import-button");
 const changeVideoButton = $("change-video-button");
+const mediaBin = $("media-bin");
+const mediaBinList = $("media-bin-list");
+const mediaCount = $("media-count");
 const emptyState = $("empty-state");
 const editor = $("editor");
 const message = $("message");
@@ -27,17 +32,90 @@ const previewPlaceholder = $("preview-placeholder");
 const playbackTime = $("playback-time");
 const playheadRange = $("playhead-range");
 const timelineTrack = $("timeline-track");
+const streamOptionsButton = $("stream-options-button");
+const streamOptionsPanel = $("stream-options-panel");
+const splitVideoButton = $("split-video-button");
+const openSplitToolButton = $("open-split-tool");
+const splitConfigPanel = $("split-config-panel");
+const splitBackButton = $("split-back-button");
+
 const playheadIndicator = $("playhead-indicator");
 const playPauseButton = $("play-pause-button");
 const stepBackButton = $("step-back-button");
 const stepForwardButton = $("step-forward-button");
 const muteButton = $("mute-button");
 const playerStatus = $("player-status");
+const previewCard = $("preview-card");
+const fullscreenButton = $("fullscreen-button");
 const markInButton = $("mark-in-button");
 const markOutButton = $("mark-out-button");
+const previewRangeButton = $("preview-range-button");
+const selectionPreviewOverlay = $("selection-preview-overlay");
+const selectionPreviewVideo = $("selection-preview-video");
+const selectionPreviewPlay = $("selection-preview-play");
+const selectionPreviewSeek = $("selection-preview-seek");
+const selectionPreviewTime = $("selection-preview-time");
+const selectionPreviewRangeLabel = $("selection-preview-range-label");
+const editModeInputs = [...document.querySelectorAll('input[name="edit-mode"]')];
+
+/* Build the CapCut-style three-panel editing workspace with a dedicated bottom timeline. */
+function buildEditorLayout() {
+  if (editor.dataset.layoutBuilt === "true") return;
+  const left = document.createElement("aside");
+  left.className = "editor-panel editor-media-panel";
+  left.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("media")+' MEDIA</span><span>PROJECT</span></div>';
+  const center = document.createElement("section");
+  center.className = "editor-panel editor-preview-panel";
+  center.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("player")+' PLAYER</span><span>PREVIEW</span></div>';
+  const right = document.createElement("aside");
+  right.className = "editor-panel editor-inspector-panel";
+  right.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("inspector")+' INSPECTOR</span><button type="button" class="inspector-details-button" id="inspector-details-button" aria-expanded="false" aria-controls="inspector-details">'+soleusIcon("details")+'Details</button></div><section id="inspector-details" class="inspector-details" aria-label="Video details" hidden></section>';
+  const detailsButton = right.querySelector("#inspector-details-button");
+  const detailsPanel = right.querySelector("#inspector-details");
+  detailsButton.addEventListener("click", () => {
+    detailsPanel.hidden = !detailsPanel.hidden;
+    detailsButton.setAttribute("aria-expanded", String(!detailsPanel.hidden));
+  });
+  const timeline = document.createElement("section");
+  timeline.className = "editor-panel editor-timeline-panel";
+  timeline.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("timeline")+' TIMELINE</span><span>EDIT</span></div>';
+  const top = document.createElement("div");
+  top.className = "editor-top-grid";
+  top.append(left, center, right);
+  editor.insertBefore(top, editor.firstChild);
+  editor.append(timeline);
+
+  const sourceCard = editor.querySelector(".source-card");
+  if (sourceCard) left.append(sourceCard);
+  if (mediaBin) left.append(mediaBin);
+  if (previewCard) center.append(previewCard);
+
+  const children = [...editor.children];
+  for (const child of children) {
+    if (child !== top && child !== timeline) right.append(child);
+  }
+  const rangeWrap = editor.querySelector(".range-wrap");
+  const markActions = editor.querySelector(".mark-actions");
+  const quickActions = editor.querySelector(".quick-actions");
+  if (rangeWrap) timeline.append(rangeWrap);
+  if (markActions) timeline.append(markActions);
+  if (quickActions) timeline.append(quickActions);
+  const rangeHeading = [...right.querySelectorAll(".section-title")].find(node => node.textContent.includes("Set trim range"));
+  if (rangeHeading) timeline.insertBefore(rangeHeading, timeline.children[1] || null);
+  editor.dataset.layoutBuilt = "true";
+}
+buildEditorLayout();
+document.querySelectorAll(".nav-icon").forEach((node, i) => { node.innerHTML = soleusIcon(["scissors", "crop", "merge"][i]); });
+
+let editMode = "keep";
+let isRangePreviewing = false;
+let previewStopTimer = null;
+let selectionPreviewStart = 0;
+let selectionPreviewEnd = 0;
 const FRAME_STEP = 1 / 30;
 
 let currentFile = null;
+let importedFiles = [];
 let durationSeconds = 0;
 let activeJobId = null;
 let isExporting = false;
@@ -111,17 +189,25 @@ function setMessage(text, kind = "") {
   message.className = `message ${kind}`.trim();
 }
 
+function syncRangeControls(start, end) {
+  if (!durationSeconds || !Number.isFinite(durationSeconds)) return;
+  const safeStart = Math.max(0, Math.min(start, durationSeconds));
+  const safeEnd = Math.max(0, Math.min(end, durationSeconds));
+  startRange.value = String(Math.round((safeStart / durationSeconds) * 1000));
+  endRange.value = String(Math.round((safeEnd / durationSeconds) * 1000));
+  rangeSelected.style.left = `${(safeStart / durationSeconds) * 100}%`;
+  rangeSelected.style.width = `${Math.max(0, (safeEnd - safeStart) / durationSeconds) * 100}%`;
+}
+
 function setRange(start, end) {
   const safeStart = Math.max(0, Math.min(start, durationSeconds));
   const safeEnd = Math.max(0, Math.min(end, durationSeconds));
   if (safeEnd <= safeStart) return;
   writeTime("start", safeStart);
   writeTime("end", safeEnd);
-  startRange.value = String(Math.round((safeStart / durationSeconds) * 1000));
-  endRange.value = String(Math.round((safeEnd / durationSeconds) * 1000));
+  syncRangeControls(safeStart, safeEnd);
   updateRangeDisplay();
 }
-
 function readRange() {
   const result = validateRange();
   return result.valid ? result.range : null;
@@ -136,27 +222,90 @@ function updateRangeDisplay() {
     timeValidation.textContent = validation.error || "Check the selected start and end times.";
     timeValidation.classList.add("visible");
     exportButton.disabled = true;
-    rangeSelected.style.left = "0%";
-    rangeSelected.style.width = "0%";
+    syncRangeControls(Number(startRange.value) / 1000 * durationSeconds, Number(endRange.value) / 1000 * durationSeconds);
     return;
   }
   timeValidation.textContent = "";
   timeValidation.classList.remove("visible");
   const length = range.end - range.start;
   clipDuration.textContent = formatTime(length, false);
-  const left = (range.start / durationSeconds) * 100;
-  const width = (length / durationSeconds) * 100;
-  rangeSelected.style.left = `${left}%`;
-  rangeSelected.style.width = `${width}%`;
-  outputEstimate.textContent = currentFile?.size
-    ? `~${formatBytes(currentFile.size * length / durationSeconds)}`
-    : "Size unavailable";
-  exportButton.disabled = isExporting;
+  syncRangeControls(range.start, range.end);
+  const outputDuration = editMode === "keep" ? length : Math.max(0, durationSeconds - length);
+  outputEstimate.textContent = currentFile?.size && outputDuration > 0
+    ? `~${formatBytes(currentFile.size * outputDuration / durationSeconds)}`
+    : "No output remains";
+  exportButton.textContent = editMode === "keep" ? "Export kept section →" : "Export with selection removed →";
+  exportButton.disabled = isExporting || outputDuration <= 0;
+}
+
+function renderMediaBin() {
+  mediaBinList.replaceChildren();
+  mediaCount.textContent = importedFiles.length + (importedFiles.length === 1 ? " file" : " files");
+  mediaBin.hidden = importedFiles.length === 0;
+  importedFiles.forEach((file, index) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "media-bin-item" + (currentFile && currentFile.path === file.path ? " active" : "");
+    item.title = file.path;
+    const name = document.createElement("strong");
+    name.textContent = file.name;
+    const details = document.createElement("small");
+    details.textContent = formatTime(Number(file.duration), false) + " · " + formatBytes(file.size);
+    const number = document.createElement("span");
+    number.className = "media-bin-index";
+    number.textContent = String(index + 1).padStart(2, "0");
+    item.append(number, name, details);
+    item.addEventListener("click", () => {
+      if (isExporting) return;
+      renderFile(file);
+      renderMediaBin();
+      setMessage("Previewing " + file.name + ".", "success");
+    });
+    mediaBinList.append(item);
+  });
+}
+
+function renderInspectorDetails(file) {
+  const panel = $("inspector-details");
+  if (!panel) return;
+  const video = file.streams?.find(stream => stream.type === "video");
+  const audio = file.streams?.find(stream => stream.type === "audio");
+  const rate = value => {
+    if (!value) return "—";
+    const [n, d] = String(value).split("/").map(Number);
+    return Number.isFinite(n / (d || 1)) && n > 0 ? String(Math.round((n / (d || 1)) * 100) / 100) + " fps" : "—";
+  };
+  const bitrate = value => value ? (value / 1000).toLocaleString(undefined, { maximumFractionDigits: 0 }) + " kbps" : "—";
+  const rows = [
+    ["Resolution", video?.width && video?.height ? video.width + " × " + video.height : "—"],
+    ["Duration", Number.isFinite(Number(file.duration)) ? formatTime(Number(file.duration)) : "—"],
+    ["Frame rate", rate(video?.frameRate)],
+    ["Video codec", video?.codec || "—"],
+    ["Audio codec", audio?.codec || "No audio"],
+    ["Bitrate", bitrate(file.bitrate || video?.bitrate)],
+    ["Format", file.format || "—"],
+    ["File size", formatBytes(file.size)],
+    ["File path", file.path || "—"]
+  ];
+  panel.replaceChildren();
+  rows.forEach(([label, value]) => {
+    const row = document.createElement("div");
+    row.className = "inspector-detail-row";
+    const key = document.createElement("span");
+    key.textContent = label;
+    const data = document.createElement("span");
+    data.textContent = value;
+    data.title = value;
+    row.append(key, data);
+    panel.append(row);
+  });
 }
 
 function renderFile(file) {
   currentFile = file;
+  renderInspectorDetails(file);
   durationSeconds = Number(file.duration);
+  stopRangePreview();
   videoPreview.pause();
   videoPreview.src = file.fileUrl;
   videoPreview.load();
@@ -182,6 +331,7 @@ function renderFile(file) {
   emptyState.hidden = true;
   editor.hidden = false;
   updateRangeDisplay();
+  renderMediaBin();
 }
 
 function seekTo(seconds) {
@@ -231,9 +381,13 @@ async function chooseVideo() {
     if (!Number.isFinite(Number(result.file.duration)) || Number(result.file.duration) <= 0) {
       throw new Error("This file does not report a usable duration, so it cannot be trimmed yet.");
     }
-    renderFile(result.file);
+    const existingIndex = importedFiles.findIndex(file => file.path === result.file.path);
+    if (existingIndex === -1) importedFiles.push(result.file);
+    else importedFiles[existingIndex] = result.file;
+    if (!currentFile) renderFile(result.file);
+    else renderMediaBin();
     status.textContent = "Video loaded";
-    setMessage("Video inspected. Choose a range and export using stream copy.", "success");
+    setMessage(existingIndex === -1 ? (currentFile.path === result.file.path ? "Video imported and ready in Preview." : "Video added to Media Bin. Select it there to preview.") : "This video is already in the Media Bin; its details were refreshed.", "success");
   } catch (error) {
     status.textContent = "Error";
     setMessage(error.message || "Could not inspect this video.", "error");
@@ -307,7 +461,9 @@ async function exportTrim() {
       jobId: activeJobId,
       inputPath: currentFile.path,
       start: range.start,
-      end: range.end
+      end: range.end,
+      duration: durationSeconds,
+      mode: editMode
     });
     if (result.canceled) {
       status.textContent = "Ready";
@@ -321,7 +477,7 @@ async function exportTrim() {
     progressTitle.textContent = "✓ Export Complete";
     progressPercent.hidden = true;
     status.textContent = "Export complete";
-    setMessage(`Saved ${result.outputPath} · ${formatBytes(result.size)}. No re-encoding was performed.`, "success");
+    setMessage(`Saved ${result.outputPath} · ${formatBytes(result.size)}. Original streams were copied without re-encoding.`, "success");
     cancelButton.hidden = true;
   } catch (error) {
     progressCard.classList.remove("completed");
@@ -343,6 +499,81 @@ async function exportTrim() {
   }
 }
 
+
+async function splitCurrentVideo() {
+  if (!currentFile || isExporting) return;
+  const segmentTime = readTime("split");
+  if (!segmentTime.valid || segmentTime.seconds <= 0) {
+    setMessage(segmentTime.valid ? "Segment duration must be greater than zero." : segmentTime.error, "error");
+    return;
+  }
+  if (!window.soleus?.media?.splitVideo) {
+    setMessage("Equal Split Video is unavailable in this app build.", "error");
+    return;
+  }
+  isExporting = true;
+  activeJobId = crypto.randomUUID();
+  splitVideoButton.disabled = true;
+  exportButton.disabled = true;
+  importButton.disabled = true;
+  changeVideoButton.disabled = true;
+  progressCard.hidden = false;
+  progressCard.classList.remove("completed");
+  progressPercent.hidden = false;
+  progressFill.style.width = "0%";
+  progressPercent.textContent = "0%";
+  progressTitle.textContent = "Choose an output folder…";
+  status.textContent = "Splitting…";
+  cancelButton.hidden = false;
+  setMessage("Splitting with stream copy. No re-encoding is requested.");
+  removeProgressListener = window.soleus.media.onTrimProgress(payload => {
+    if (payload.jobId !== activeJobId) return;
+    progressFill.style.width = `${payload.percent}%`;
+    progressPercent.textContent = `${payload.percent}%`;
+    progressTitle.textContent = "Creating video segments…";
+  });
+  try {
+    const result = await window.soleus.media.splitVideo({
+      jobId: activeJobId,
+      inputPath: currentFile.path,
+      duration: durationSeconds,
+      segmentSeconds: segmentTime.seconds
+    });
+    if (result.canceled) {
+      status.textContent = "Ready";
+      setMessage("Split cancelled before it started.");
+      progressCard.hidden = true;
+      return;
+    }
+    progressFill.style.width = "100%";
+    progressPercent.textContent = "100%";
+    progressCard.classList.add("completed");
+    progressTitle.textContent = "✓ Split Complete";
+    progressPercent.hidden = true;
+    status.textContent = "Split complete";
+    setMessage(`Created ${result.files.length} segments in ${result.outputDirectory}. Original streams were copied without re-encoding.`, "success");
+    cancelButton.hidden = true;
+  } catch (error) {
+    progressCard.classList.remove("completed");
+    progressPercent.hidden = false;
+    status.textContent = "Split failed";
+    progressTitle.textContent = "Split failed";
+    setMessage(error.message || "The split operation failed.", "error");
+  } finally {
+    isExporting = false;
+    activeJobId = null;
+    if (removeProgressListener) removeProgressListener();
+    removeProgressListener = null;
+    splitVideoButton.disabled = false;
+    exportButton.disabled = false;
+    importButton.disabled = false;
+    changeVideoButton.disabled = false;
+    cancelButton.hidden = true;
+    cancelButton.disabled = false;
+    updateRangeDisplay();
+  }
+}
+
 function cancelExport() {
   if (!activeJobId) return;
   window.soleus.media.cancelTrim(activeJobId);
@@ -351,18 +582,136 @@ function cancelExport() {
   setMessage("Stopping FFmpeg and cleaning up the incomplete output…");
 }
 
+streamOptionsButton.addEventListener("click", () => {
+  const open = streamOptionsPanel.hidden;
+  streamOptionsPanel.hidden = !open;
+  splitConfigPanel.hidden = true;
+  openSplitToolButton.hidden = false;
+  streamOptionsButton.setAttribute("aria-expanded", String(open));
+});
+openSplitToolButton.addEventListener("click", () => {
+  openSplitToolButton.hidden = true;
+  splitConfigPanel.hidden = false;
+});
+splitBackButton.addEventListener("click", () => {
+  splitConfigPanel.hidden = true;
+  openSplitToolButton.hidden = false;
+});
+splitVideoButton.addEventListener("click", splitCurrentVideo);
 importButton.addEventListener("click", chooseVideo);
 emptyImportButton.addEventListener("click", chooseVideo);
 changeVideoButton.addEventListener("click", chooseVideo);
 videoPreview.addEventListener("loadedmetadata", () => { previewPlaceholder.hidden = true; playerStatus.textContent = "Preview ready"; updatePlaybackDisplay(); });
-videoPreview.addEventListener("timeupdate", updatePlaybackDisplay);
+videoPreview.addEventListener("timeupdate", () => {
+  updatePlaybackDisplay();
+  enforcePreviewEnd();
+});
 videoPreview.addEventListener("play", () => { playPauseButton.textContent = "Ⅱ"; playPauseButton.setAttribute("aria-label", "Pause"); playerStatus.textContent = "Playing"; });
 videoPreview.addEventListener("pause", () => { playPauseButton.textContent = "▶"; playPauseButton.setAttribute("aria-label", "Play"); playerStatus.textContent = "Paused"; });
 videoPreview.addEventListener("error", () => { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = "Preview unavailable<small>This format may not be supported by the built-in player. Trimming may still work.</small>"; playerStatus.textContent = "Preview unavailable"; });
-playPauseButton.addEventListener("click", togglePlayback);
+function stopRangePreview() {
+  isRangePreviewing = false;
+  if (previewStopTimer) clearInterval(previewStopTimer);
+  previewStopTimer = null;
+  if (selectionPreviewVideo) selectionPreviewVideo.pause();
+  if (selectionPreviewOverlay) selectionPreviewOverlay.hidden = true;
+  if (previewRangeButton) previewRangeButton.textContent = "▶ Preview Selection";
+}
+function updateSelectionPreviewDisplay() {
+  const elapsed = Math.max(0, Math.min(selectionPreviewEnd - selectionPreviewStart, selectionPreviewVideo.currentTime - selectionPreviewStart));
+  const span = Math.max(0, selectionPreviewEnd - selectionPreviewStart);
+  selectionPreviewTime.textContent = `${formatTime(elapsed)} / ${formatTime(span)}`;
+  selectionPreviewSeek.value = String(span ? Math.round(elapsed / span * 1000) : 0);
+}
+function openSelectionPreview() {
+  const range = readRange();
+  if (!currentFile || !range || !videoPreview.src) {
+    setMessage("Load a video and set a valid start/end range first.", "error");
+    return;
+  }
+  stopRangePreview();
+  selectionPreviewStart = range.start;
+  selectionPreviewEnd = range.end;
+  selectionPreviewVideo.pause();
+  selectionPreviewVideo.src = currentFile.fileUrl;
+  selectionPreviewVideo.load();
+  selectionPreviewOverlay.hidden = false;
+  selectionPreviewRangeLabel.textContent = `${formatTime(range.start)} – ${formatTime(range.end)}`;
+  selectionPreviewPlay.textContent = "▶ Play";
+  selectionPreviewSeek.value = "0";
+  selectionPreviewVideo.onloadedmetadata = async () => {
+    try {
+      selectionPreviewVideo.currentTime = selectionPreviewStart;
+      if (Math.abs(selectionPreviewVideo.currentTime - selectionPreviewStart) > 0.001) {
+        await new Promise((resolve, reject) => {
+          const done = () => { cleanup(); resolve(); };
+          const fail = () => { cleanup(); reject(new Error("Could not seek to the selected range.")); };
+          const cleanup = () => {
+            selectionPreviewVideo.removeEventListener("seeked", done);
+            selectionPreviewVideo.removeEventListener("error", fail);
+          };
+          selectionPreviewVideo.addEventListener("seeked", done, { once:true });
+          selectionPreviewVideo.addEventListener("error", fail, { once:true });
+        });
+      }
+      updateSelectionPreviewDisplay();
+    } catch (error) {
+      setMessage(error.message || "Selection preview could not be opened.", "error");
+    }
+  };
+}
+previewRangeButton.addEventListener("click", openSelectionPreview);
+$("close-selection-preview").addEventListener("click", stopRangePreview);
+selectionPreviewOverlay.addEventListener("click", event => {
+  if (event.target === selectionPreviewOverlay) stopRangePreview();
+});
+selectionPreviewPlay.addEventListener("click", async () => {
+  if (selectionPreviewVideo.paused) {
+    if (selectionPreviewVideo.currentTime < selectionPreviewStart || selectionPreviewVideo.currentTime >= selectionPreviewEnd - 0.03) {
+      selectionPreviewVideo.currentTime = selectionPreviewStart;
+      await new Promise(resolve => selectionPreviewVideo.addEventListener("seeked", resolve, { once:true }));
+    }
+    try { await selectionPreviewVideo.play(); }
+    catch (error) { setMessage(error.message || "Could not play the selected range.", "error"); }
+  } else selectionPreviewVideo.pause();
+});
+selectionPreviewVideo.addEventListener("timeupdate", () => {
+  if (selectionPreviewVideo.currentTime >= selectionPreviewEnd - 0.03) {
+    selectionPreviewVideo.pause();
+    selectionPreviewVideo.currentTime = selectionPreviewEnd;
+  }
+  updateSelectionPreviewDisplay();
+});
+selectionPreviewVideo.addEventListener("play", () => { selectionPreviewPlay.textContent = "Ⅱ Pause"; });
+selectionPreviewVideo.addEventListener("pause", () => { selectionPreviewPlay.textContent = "▶ Play"; });
+selectionPreviewSeek.addEventListener("input", () => {
+  const span = selectionPreviewEnd - selectionPreviewStart;
+  selectionPreviewVideo.currentTime = selectionPreviewStart + span * Number(selectionPreviewSeek.value) / 1000;
+});
+
+
+playPauseButton.addEventListener("click", () => { if (isRangePreviewing) stopRangePreview(); togglePlayback(); });
 videoPreview.addEventListener("click", togglePlayback);
 stepBackButton.addEventListener("click", () => seekTo(videoPreview.currentTime - FRAME_STEP));
 stepForwardButton.addEventListener("click", () => seekTo(videoPreview.currentTime + FRAME_STEP));
+fullscreenButton.addEventListener("click", async () => {
+  try {
+    if (document.fullscreenElement === previewCard) {
+      await document.exitFullscreen();
+    } else if (!document.fullscreenElement) {
+      await previewCard.requestFullscreen();
+    }
+  } catch (error) {
+    setMessage(`Fullscreen unavailable: ${error.message}`, "error");
+  }
+});
+document.addEventListener("fullscreenchange", () => {
+  const active = document.fullscreenElement === previewCard;
+  fullscreenButton.textContent = active ? "⤢" : "⛶";
+  fullscreenButton.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
+  fullscreenButton.title = active ? "Exit fullscreen (Esc)" : "Enter fullscreen";
+});
+
 muteButton.addEventListener("click", () => { videoPreview.muted = !videoPreview.muted; muteButton.textContent = videoPreview.muted ? "🔇" : "🔊"; });
 let timelineScrubbing = false;
 function seekFromTimeline(event) { const rect = timelineTrack.getBoundingClientRect(); const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)); seekTo(ratio * durationSeconds); }
@@ -386,6 +735,12 @@ for (const prefix of ["start", "end"]) {
   }
 }
 $("reset-range").addEventListener("click", () => setRange(0, durationSeconds));
+editModeInputs.forEach(input => input.addEventListener("change", () => {
+  const selected = editModeInputs.find(item => item.checked);
+  editMode = selected ? selected.value : "keep";
+  timelineTrack.classList.toggle("remove-mode", editMode === "remove");
+  updateRangeDisplay();
+}));
 exportButton.addEventListener("click", exportTrim);
 cancelButton.addEventListener("click", cancelExport);
 cancelButton.hidden = true;

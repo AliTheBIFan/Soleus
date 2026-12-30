@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("soleus", {
   media: {
     selectAndProbeVideo: () => ipcRenderer.invoke("media:select-and-probe"),
     trimVideo: request => ipcRenderer.invoke("media:trim", request),
+    splitVideo: request => ipcRenderer.invoke("media:split", request),
     cancelTrim: jobId => ipcRenderer.send("media:cancel-trim", jobId),
     onTrimProgress: callback => {
       const listener = (_event, payload) => callback(payload);

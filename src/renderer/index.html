@@ -15,7 +15,7 @@
     <main class="app-shell">
       <header class="topbar">
         <div class="brand">
-          <span class="brand-mark">S</span>
+          <span class="brand-mark" aria-label="Soleus logo"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="soleus-logo-gradient" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse"><stop stop-color="#eadcff"/><stop offset=".48" stop-color="#a77aff"/><stop offset="1" stop-color="#7042dc"/></linearGradient></defs><path d="M47 13H27C17 13 13 18 13 25c0 6 4 9 10 11l17 6c7 3 11 7 11 13 0 8-6 13-15 13H16" fill="none" stroke="#382361" stroke-width="14" stroke-linecap="round" transform="translate(0 -5)"/><path d="M47 8H27C17 8 13 13 13 20c0 6 4 9 10 11l17 6c7 3 11 7 11 13 0 8-6 13-15 13H16" fill="none" stroke="url(#soleus-logo-gradient)" stroke-width="11" stroke-linecap="round" transform="translate(0 -4)"/><path d="M29 4h3m8 0h3M9 17l-1 3m4 10 3 2m12 6 3 1m13 7 2 3m-7 9h-3m-11 0h-3" stroke="#24163f" stroke-width="2.5" stroke-linecap="round"/><path d="m52 5 1 4 4 1-4 1-1 4-1-4-4-1 4-1z" fill="#e7d8ff"/></svg></span>
           <div><h1>Soleus</h1><p>VIDEO TOOLBOX</p></div>
         </div>
         <div class="topbar-right">
@@ -27,14 +27,9 @@
       <section class="workspace">
         <aside class="sidebar">
           <p class="side-label">WORKSPACE</p>
-          <div class="nav-item active"><span>◫</span> Video Trimmer <small>01</small></div>
-          <div class="nav-item disabled"><span>▧</span> Crop <small>SOON</small></div>
-          <div class="nav-item disabled"><span>⇄</span> Merge <small>SOON</small></div>
-          <div class="sidebar-note">
-            <span class="shield">◇</span>
-            <strong>Original streams</strong>
-            <p>Trim uses stream copy. No video or audio re-encoding is requested.</p>
-          </div>
+          <div class="nav-item active"><span class="nav-icon">✂</span> Video Trimmer <small>01</small></div>
+          <div class="nav-item disabled"><span class="nav-icon">▣</span> Crop <small>SOON</small></div>
+          <div class="nav-item disabled"><span class="nav-icon">⇄</span> Merge <small>SOON</small></div>
         </aside>
 
         <section class="content">
@@ -44,8 +39,10 @@
               <h2>Video Trimmer</h2>
               <p class="subheading">Cut a section from your video while keeping its original streams.</p>
             </div>
-            <button class="secondary-button" id="import-button" type="button">＋ Import video</button>
+            
           </div>
+
+          
 
           <section class="empty-state" id="empty-state">
             <div class="empty-icon">▶</div>
@@ -65,10 +62,12 @@
               <button class="text-button" id="change-video-button" type="button">Change</button>
             </div>
 
-<section class="preview-card" aria-label="Video preview">
-  <div class="preview-heading"><span>VIDEO PREVIEW</span><span id="playback-time">00:00:00.000 / 00:00:00.000</span></div>
+<section class="media-bin" id="media-bin" aria-label="Imported media" hidden><div class="media-bin-heading"><div class="media-bin-title"><strong>MEDIA BIN</strong><span id="media-count">0 files</span></div><button class="secondary-button media-import-button" id="import-button" type="button">＋ Import video</button></div><div class="media-bin-list" id="media-bin-list"></div></section>
+
+<section class="preview-card" id="preview-card" aria-label="Video preview">
+  <div class="preview-heading"><span>VIDEO PREVIEW</span></div>
   <div class="preview-stage"><video id="video-preview" preload="metadata" playsinline></video><div class="preview-placeholder" id="preview-placeholder">▶<small>Video preview</small></div></div>
-  <div class="player-controls"><div class="player-buttons"><button class="player-button" id="step-back-button" type="button" title="Previous frame">|◀</button><button class="player-button play-button" id="play-pause-button" type="button" aria-label="Play">▶</button><button class="player-button" id="step-forward-button" type="button" title="Next frame">▶|</button></div><div class="player-status" id="player-status">Ready to preview</div><button class="player-button" id="mute-button" type="button" aria-label="Mute">🔊</button></div>
+  <div class="player-controls"><span id="playback-time">00:00:00.000 / 00:00:00.000</span><div class="player-buttons"><button class="player-button" id="step-back-button" type="button" title="Previous frame">|◀</button><button class="player-button play-button" id="play-pause-button" type="button" aria-label="Play">▶</button><button class="player-button" id="step-forward-button" type="button" title="Next frame">▶|</button></div><div class="player-status" id="player-status">Ready to preview</div><div class="player-right-controls"><button class="player-button" id="mute-button" type="button" aria-label="Mute">🔊</button><button class="player-button fullscreen-button" id="fullscreen-button" type="button" aria-label="Enter fullscreen" title="Enter fullscreen">⛶</button></div></div>
 </section>
             <div class="section-title"><span>01</span><div><h3>Set trim range</h3><p>Choose the section you want to keep.</p></div></div>
             <div class="trim-card">
@@ -97,7 +96,24 @@
 
               <p class="time-validation" id="time-validation" role="alert" aria-live="polite"></p>
               <div class="range-wrap">
-                <div class="range-labels"><span>VIDEO TIMELINE</span><span id="total-duration">00:00:00</span></div>
+                <div class="range-labels"><span>VIDEO TIMELINE</span><div class="range-tools"><span id="total-duration">00:00:00</span><button class="range-menu-button" id="stream-options-button" type="button" aria-expanded="false" aria-controls="stream-options-panel" title="More stream tools">⋯</button></div></div><div class="stream-options-panel" id="stream-options-panel" hidden>
+                  <div class="stream-options-heading"><strong>More stream tools</strong><span>TOOLS</span></div>
+                  <button class="stream-tool-option" id="open-split-tool" type="button"><span class="stream-tool-icon">✂</span><span><strong>Equal Split Video</strong><small>Divide the video into equal-duration segments</small></span><span class="stream-tool-arrow">›</span></button>
+                  <section class="split-config-panel" id="split-config-panel" hidden>
+                    <div class="split-config-heading"><button class="split-back-button" id="split-back-button" type="button">← All tools</button><strong>Equal Split Video</strong></div>
+                    <label class="split-duration-label" for="split-hours">Segment duration</label>
+                    <div class="time-fields split-time-fields">
+                      <div class="time-group"><div class="time-code" aria-label="Segment duration">
+                        <label><input id="split-hours" type="text" inputmode="numeric" maxlength="3" value="0" aria-label="Segment hours" /><small>H</small></label><b>:</b>
+                        <label><input id="split-minutes" type="text" inputmode="numeric" maxlength="2" value="1" aria-label="Segment minutes" /><small>MIN</small></label><b>:</b>
+                        <label><input id="split-seconds" type="text" inputmode="numeric" maxlength="2" value="0" aria-label="Segment seconds" /><small>SEC</small></label><b>.</b>
+                        <label><input id="split-milliseconds" type="text" inputmode="numeric" maxlength="3" value="0" aria-label="Segment milliseconds" /><small>MS</small></label>
+                      </div></div>
+                    </div>
+                    <p class="split-help">Creates consecutive video files in a new folder. The final segment may be shorter.</p>
+                    <button class="secondary-button split-button" id="split-video-button" type="button">Equal Split Video</button>
+                  </section>
+                </div>
                 <div class="range-track" id="timeline-track">
                   <div class="range-selected" id="range-selected"></div>
                   <div class="playhead-indicator" id="playhead-indicator"></div>
@@ -115,25 +131,25 @@
               </div>
               <div class="quick-actions">
                 <button class="chip-button" id="reset-range" type="button">Reset range</button>
+                <button class="preview-range-button" id="preview-range-button" type="button">▶ Preview Selection</button>
                 <span>Enter numbers only. H = hours · MIN = minutes · SEC = seconds · MS = milliseconds</span>
               </div>
             </div>
 
-            <div class="section-title"><span>02</span><div><h3>Export settings</h3><p>Preserve the source codecs and streams.</p></div></div>
-            <div class="export-card">
-              <div class="copy-mark">↗</div>
-              <div class="export-copy"><strong>Copy streams (no re-encode)</strong><p>Video, audio and supported subtitle streams are copied as-is.</p></div>
-              <span class="mode-pill">FAST · LOSSLESS</span>
+            <div class="section-title"><span>02</span><div><h3>What should happen to the selection?</h3><p>Choose whether to keep the selected section or remove it.</p></div></div>
+            <div class="edit-mode-card" role="group" aria-label="Selection edit mode">
+              <label class="edit-mode-option"><input type="radio" name="edit-mode" value="keep" checked /><span><strong>Keep selected range</strong><small>Keep only the part between Start and End. Remove everything before and after.</small></span></label>
+              <label class="edit-mode-option"><input type="radio" name="edit-mode" value="remove" /><span><strong>Remove selected range</strong><small>Delete the part between Start and End, then join the parts before and after.</small></span></label>
             </div>
 
-            <div class="warning-note">
-              <span>ⓘ</span>
-              <p><strong>Important about cut accuracy</strong> Stream copy can only cut cleanly at suitable keyframes. The actual start or end may differ slightly from your selected times. Frame-accurate cuts require re-encoding, which this mode deliberately avoids.</p>
+            <div class="section-title"><span>03</span><div><h3>Export settings</h3><p>Preserve the source codecs and streams.</p></div></div>
+            <div class="export-card export-status-card">
+              <span class="mode-pill">NO RE-ENCODE NEEDED</span>
             </div>
 
             <div class="action-row">
               <div class="estimate"><span>OUTPUT</span><strong id="output-estimate">—</strong><small>Estimated size; actual size can vary.</small></div>
-              <button class="primary-button export-button" id="export-button" type="button">Export trimmed video <span>→</span></button>
+              <button class="primary-button export-button" id="export-button" type="button">Export video <span>→</span></button>
             </div>
 
             <section class="progress-card" id="progress-card" hidden>
@@ -147,6 +163,20 @@
         </section>
       </section>
 
+      <section class="selection-preview-overlay" id="selection-preview-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="selection-preview-title">
+        <div class="selection-preview-window">
+          <header class="selection-preview-header">
+            <div><span class="eyebrow">RANGE ONLY</span><h2 id="selection-preview-title">Selection Preview</h2><p id="selection-preview-range-label">Selected segment</p></div>
+            <button class="secondary-button" id="close-selection-preview" type="button" aria-label="Close selection preview">✕</button>
+          </header>
+          <video id="selection-preview-video" preload="auto"></video>
+          <div class="selection-preview-controls">
+            <button class="secondary-button" id="selection-preview-play" type="button">▶ Play</button>
+            <span id="selection-preview-time">00:00:00.000 / 00:00:00.000</span>
+            <input id="selection-preview-seek" type="range" min="0" max="1000" value="0" aria-label="Seek within selected range" />
+          </div>
+        </div>
+      </section>
       <footer><span>Soleus · Early development build</span><span id="runtime-info">Loading runtime…</span></footer>
     </main>
   </body>
