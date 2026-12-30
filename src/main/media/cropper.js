@@ -180,8 +180,14 @@ async function cropVideo({ jobId, inputPath, outputPath, rect, onProgress = () =
     onProgress(0);
     const { geometry, stream, metadata } = await inspect(inputPath, job);
     checkCanceled();
-    const target = calculateCrop(geometry, rect);
+    const fillRect = fill !== "crop" && rect.center === true ? {
+      ...rect,
+      x: Math.round(((geometry.width - rect.width) / 2) / 2) * 2,
+      y: Math.round(((geometry.height - rect.height) / 2) / 2) * 2
+    } : rect;
+    const target = calculateCrop(geometry, fillRect);
     if (fill !== "crop") {
+      rect = fillRect;
       const ext = path.extname(outputPath);
       tempDir = fs.mkdtempSync(path.join(path.dirname(outputPath), ".soleus-crop-"));
       const tempPath = path.join(tempDir, "output" + ext);
