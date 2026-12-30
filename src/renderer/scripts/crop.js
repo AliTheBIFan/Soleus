@@ -21,6 +21,7 @@
       <div class="crop-label-row"><span>Aspect presets</span></div>
       <div id="crop-presets" class="crop-presets">
         <button type="button" data-ratio="source">Original</button>
+        <button type="button" data-ratio="free">Free</button>
         <button type="button" data-ratio="16:9">16:9</button>
         <button type="button" data-ratio="9:16">9:16</button>
         <button type="button" data-ratio="1:1">1:1</button>
@@ -54,7 +55,9 @@
   const hint = $("crop-hint");
   const presets = [...panel.querySelectorAll("[data-ratio]")];
   const cropResolution = $("crop-resolution");
-  let mode = "trim", info = null, rect = null, sourcePath = null, token = 0, drag = null;
+  let mode = "trim", info = null, rect = null, sourcePath = null, token = 0, drag = null, lockedRatio = null;
+  function selectPreset(name) { presets.forEach(button => button.classList.toggle("selected", button.dataset.ratio === name)); }
+  function unlockRatio() { lockedRatio = null; selectPreset("free"); }
 
   function setMode(next) {
     if (isExporting || importButton.disabled || next === mode) return;
@@ -134,12 +137,14 @@
     for (const [k, f] of Object.entries(fields)) f.value = String(rect[k]);
     sync();
   }
-  function clearPreset() { presets.forEach(button => button.classList.remove("selected")); }
+  function clearPreset() { unlockRatio(); }
   function reset() {
     if (!info?.supported) return;
-    clearPreset();
+    const gcd = (a,b) => b ? gcd(b,a%b) : a;
+    const divisor = gcd(info.width, info.height);
+    lockedRatio = [info.width/divisor, info.height/divisor];
+    selectPreset("source");
     setRect({ x: 0, y: 0, width: info.width, height: info.height });
-    presets[0].classList.add("selected");
   }
   async function inspectSource() {
     if (!currentFile || mode !== "crop") return;
@@ -178,7 +183,7 @@
     field.addEventListener("input", () => {
       if (isExporting) return;
       const next = readFields();
-      if (valid(next)) { rect = next; clearPreset(); }
+      if (valid(next)) { rect = next; if ((field === fields.width || field === fields.height) && lockedRatio && next.width * lockedRatio[1] !== next.height * lockedRatio[0]) unlockRatio(); }
       sync();
     });
     field.addEventListener("change", () => {
@@ -188,13 +193,15 @@
   presets.forEach(button => button.addEventListener("click", () => {
     if (!info?.supported || isExporting) return;
     if (button.dataset.ratio === "source") return reset();
+    if (button.dataset.ratio === "free") { unlockRatio(); return; }
     const [a, b] = button.dataset.ratio.split(":").map(Number);
     // Exact preset ratio while respecting 4:2:0's even coordinates and dimensions.
     const multiplier = Math.floor(Math.min(info.width / (a * 2), info.height / (b * 2))) * 2;
     if (multiplier < 2) return;
     const width = a * multiplier, height = b * multiplier;
+    lockedRatio = [a,b];
+    selectPreset(button.dataset.ratio);
     setRect({ x: snap((info.width - width) / 2), y: snap((info.height - height) / 2), width, height });
-    clearPreset(); button.classList.add("selected");
   }));
   $("crop-reset").addEventListener("click", reset);
   box.addEventListener("pointerdown", event => {
@@ -213,13 +220,24 @@
     if (h === "move") {
       x = clamp(r.x + dx, 0, info.width - width);
       y = clamp(r.y + dy, 0, info.height - height);
+    } else if (lockedRatio) {
+      const [a,b] = lockedRatio;
+      const west = h.includes("w"), north = h.includes("n");
+      const anchorX = west ? r.x+r.width : r.x, anchorY = north ? r.y+r.height : r.y;
+      const maxW = west ? anchorX : info.width-anchorX, maxH = north ? anchorY : info.height-anchorY;
+      const step = a%2 || b%2 ? 2 : 1;
+      const maxK = Math.floor(Math.min(maxW/a,maxH/b)/step)*step;
+      const rawW = r.width + (west ? -dx : dx), rawH = r.height + (north ? -dy : dy);
+      const desiredK = (rawW/a + rawH/b)/2;
+      const k = clamp(Math.round(desiredK/step)*step,step,maxK);
+      if (maxK < step) return;
+      width=a*k; height=b*k; x=west?anchorX-width:anchorX; y=north?anchorY-height:anchorY;
     } else {
       if (h.includes("w")) { x = clamp(r.x + dx, 0, r.x + r.width - 2); width = r.x + r.width - x; }
       if (h.includes("e")) width = clamp(r.width + dx, 2, info.width - r.x);
       if (h.includes("n")) { y = clamp(r.y + dy, 0, r.y + r.height - 2); height = r.y + r.height - y; }
       if (h.includes("s")) height = clamp(r.height + dy, 2, info.height - r.y);
     }
-    clearPreset();
     setRect({ x, y, width, height });
   });
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, () => { drag = null; });
