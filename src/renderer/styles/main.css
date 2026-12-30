@@ -672,3 +672,7 @@ button.nav-item:not(.active):hover { background:#21182f; color:#eee7ff; }
 .crop-edge.e { right:-6px; }
 .crop-edge.w { left:-6px; }
 .crop-handle { z-index:3; }
+
+/* Locked aspect ratios: only diagonal corners resize; edges behave as move area. */
+.crop-rect.ratio-locked .crop-edge { pointer-events:none; }
+.crop-rect.ratio-locked { cursor:move; }
