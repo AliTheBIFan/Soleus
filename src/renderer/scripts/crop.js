@@ -190,7 +190,6 @@
     const validFields = valid(readFields());
     cropExport.disabled = isExporting || !validFields || isFull(rect);
     cropDone.disabled = isExporting || !valid(rect);
-    if (validFields && window.soleusEditDraft?.path === currentFile?.path) window.soleusEditDraft.crop = editSpec();
     cropResolution.textContent = validFields ? (fillMode === "crop" ? rect.width + " × " + rect.height : info.width + " × " + info.height) : "—";
     cropResolution.title = validFields ? cropResolution.textContent + " pixels" : "";
     hint.textContent = !info?.supported ? "" : !validFields ? "Use even pixel values within the source frame (minimum 2 × 2)." :
@@ -253,7 +252,7 @@
     field.addEventListener("input", () => {
       if (isExporting) return;
       const next = readFields();
-      if (valid(next)) { rect = next; if ((field === fields.width || field === fields.height) && lockedRatio && next.width * lockedRatio[1] !== next.height * lockedRatio[0]) unlockRatio(); }
+      if (valid(next)) { markCropChanged(); rect = next; if ((field === fields.width || field === fields.height) && lockedRatio && next.width * lockedRatio[1] !== next.height * lockedRatio[0]) unlockRatio(); }
       sync();
     });
     field.addEventListener("change", () => {
