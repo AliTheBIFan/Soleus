@@ -236,7 +236,7 @@
         width=a*k; height=b*k;
         x=horizontal ? (westEdge?r.x+r.width-width:r.x) : cx-width/2;
         y=horizontal ? cy-height/2 : (northEdge?r.y+r.height-height:r.y);
-        x=snap(x); y=snap(y);
+        x=clamp(snap(x),0,info.width-width); y=clamp(snap(y),0,info.height-height);
       } else {
       const west = h.includes("w"), north = h.includes("n");
       const anchorX = west ? r.x+r.width : r.x, anchorY = north ? r.y+r.height : r.y;
