@@ -68,7 +68,12 @@
   overlay.className = "crop-overlay";
   overlay.hidden = true;
   overlay.innerHTML = '<div class="crop-rect" id="crop-rect" aria-hidden="true"><div class="crop-grid"></div><span class="crop-handle nw" data-handle="nw"></span><span class="crop-handle ne" data-handle="ne"></span><span class="crop-handle sw" data-handle="sw"></span><span class="crop-handle se" data-handle="se"></span><span class="crop-edge n" data-handle="n"></span><span class="crop-edge s" data-handle="s"></span><span class="crop-edge e" data-handle="e"></span><span class="crop-edge w" data-handle="w"></span></div>';
-  stage.append(overlay);
+  const shadeClip = document.createElement("div");
+  shadeClip.className = "crop-shade-clip";
+  shadeClip.hidden = true;
+  shadeClip.innerHTML = '<div class="crop-shade" id="crop-shade" aria-hidden="true"></div>';
+  stage.append(shadeClip, overlay);
+  const shade = $("crop-shade");
   const box = $("crop-rect");
   const seek = document.createElement("div");
   seek.className = "crop-seek";
@@ -143,12 +148,18 @@
   }
   function updateOverlay() {
     overlay.hidden = mode !== "crop" || !valid(rect) || !valid(readFields()) || !previewReady();
+    shadeClip.hidden = overlay.hidden;
     if (overlay.hidden) return;
     const v = videoPreview.getBoundingClientRect(), s = stage.getBoundingClientRect();
     const scale = Math.min(v.width / info.width, v.height / info.height);
     if (!scale) { overlay.hidden = true; return; }
     const w = info.width * scale, h = info.height * scale;
-    Object.assign(overlay.style, { left: (v.left - s.left + (v.width - w) / 2) + "px", top: (v.top - s.top + (v.height - h) / 2) + "px", width: w + "px", height: h + "px" });
+    const imageLeft = (v.left - s.left + (v.width - w) / 2);
+    const imageTop = (v.top - s.top + (v.height - h) / 2);
+    const imageStyle = { left: imageLeft + "px", top: imageTop + "px", width: w + "px", height: h + "px" };
+    Object.assign(overlay.style, imageStyle);
+    Object.assign(shadeClip.style, imageStyle);
+    shadeClip.hidden = false;
     const displayedRect = outputRect();
     Object.assign(box.style, { left: (displayedRect.x / info.width * 100) + "%", top: (displayedRect.y / info.height * 100) + "%", width: (displayedRect.width / info.width * 100) + "%", height: (displayedRect.height / info.height * 100) + "%" });
     overlay.classList.toggle("locked", isExporting);
@@ -157,7 +168,8 @@
     fillPositionPanel.hidden = fillMode === "crop";
     fillPositionButtons.forEach(button => { button.classList.toggle("selected", button.dataset.fillPosition === fillPosition); button.setAttribute("aria-pressed", String(button.dataset.fillPosition === fillPosition)); button.disabled = !info?.supported || isExporting; });
     fillButtons.forEach(button => { button.classList.toggle("selected", button.dataset.fill === fillMode); button.setAttribute("aria-pressed", String(button.dataset.fill === fillMode)); button.disabled = !info?.supported || isExporting; });
-    box.style.setProperty("--crop-mask", fillMode === "crop" ? "rgba(8,4,16,.68)" : fillMode);
+    shade.style.setProperty("--crop-mask", fillMode === "crop" ? "rgba(8,4,16,.68)" : fillMode);
+    box.style.removeProperty("--crop-mask");
     panel.querySelector(".crop-notice").innerHTML = fillMode === "crop" ? "<strong>No re-encode · Display crop</strong><p>Changes the visible frame. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p>" : "<strong>Re-encode required · " + fillMode + " fill</strong><p>Keeps the original frame size and replaces everything outside the selected area with solid " + fillMode + ". Audio is copied.</p>";
     controls.disabled = !info?.supported || isExporting;
     presets.forEach(button => {
