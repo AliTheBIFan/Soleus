@@ -180,7 +180,7 @@
     });
     const validFields = valid(readFields());
     cropExport.disabled = isExporting || !validFields || isFull(rect);
-    cropDone.disabled = isExporting || !validFields;
+    cropDone.disabled = isExporting || !valid(rect);
     if (validFields && window.soleusEditDraft?.path === currentFile?.path) window.soleusEditDraft.crop = editSpec();
     cropResolution.textContent = validFields ? (fillMode === "crop" ? rect.width + " × " + rect.height : info.width + " × " + info.height) : "—";
     cropResolution.title = validFields ? cropResolution.textContent + " pixels" : "";
@@ -302,7 +302,7 @@
     setRect({ x, y, width, height });
   });
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, () => { drag = null; });
-  cropDone.addEventListener("click", () => { if (!valid(readFields()) || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.crop = editSpec(); setMessage("Crop selection saved."); });
+  cropDone.addEventListener("click", () => { if (!currentFile || !valid(rect) || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.crop = editSpec(); setMessage("Crop selection saved."); });
   navCrop.addEventListener("click", () => setMode("crop"));
   navTrim.addEventListener("click", () => setMode("trim"));
   document.addEventListener("soleus:source-changed", () => {
