@@ -332,6 +332,7 @@ function renderFile(file) {
   editor.hidden = false;
   updateRangeDisplay();
   renderMediaBin();
+  document.dispatchEvent(new CustomEvent("soleus:source-changed"));
 }
 
 function seekTo(seconds) {
@@ -365,7 +366,7 @@ function togglePlayback() {
   else videoPreview.pause();
 }
 async function chooseVideo() {
-  if (isExporting) return;
+  if (isExporting || importButton.disabled) return;
   importButton.disabled = true;
   emptyImportButton.disabled = true;
   changeVideoButton.disabled = true;
@@ -576,7 +577,8 @@ async function splitCurrentVideo() {
 
 function cancelExport() {
   if (!activeJobId) return;
-  window.soleus.media.cancelTrim(activeJobId);
+  if (editor.classList.contains("crop-mode")) window.soleus.media.cancelCrop(activeJobId);
+  else window.soleus.media.cancelTrim(activeJobId);
   cancelButton.disabled = true;
   progressTitle.textContent = "Cancelling…";
   setMessage("Stopping FFmpeg and cleaning up the incomplete output…");
@@ -604,7 +606,6 @@ changeVideoButton.addEventListener("click", chooseVideo);
 videoPreview.addEventListener("loadedmetadata", () => { previewPlaceholder.hidden = true; playerStatus.textContent = "Preview ready"; updatePlaybackDisplay(); });
 videoPreview.addEventListener("timeupdate", () => {
   updatePlaybackDisplay();
-  enforcePreviewEnd();
 });
 videoPreview.addEventListener("play", () => { playPauseButton.textContent = "Ⅱ"; playPauseButton.setAttribute("aria-label", "Pause"); playerStatus.textContent = "Playing"; });
 videoPreview.addEventListener("pause", () => { playPauseButton.textContent = "▶"; playPauseButton.setAttribute("aria-label", "Play"); playerStatus.textContent = "Paused"; });
@@ -721,7 +722,7 @@ timelineTrack.addEventListener("pointerup", () => { timelineScrubbing = false; }
 timelineTrack.addEventListener("pointercancel", () => { timelineScrubbing = false; });
 markInButton.addEventListener("click", () => markPoint("in"));
 markOutButton.addEventListener("click", () => markPoint("out"));
-document.addEventListener("keydown", event => { const tag = event.target?.tagName; if (event.ctrlKey || event.altKey || event.metaKey || ["INPUT","TEXTAREA","SELECT"].includes(tag) || editor.hidden) return; if (event.code === "Space") { event.preventDefault(); togglePlayback(); } else if (event.key.toLowerCase() === "i") markPoint("in"); else if (event.key.toLowerCase() === "o") markPoint("out"); else if (event.key === "ArrowLeft") { event.preventDefault(); seekTo(videoPreview.currentTime - FRAME_STEP); } else if (event.key === "ArrowRight") { event.preventDefault(); seekTo(videoPreview.currentTime + FRAME_STEP); } });
+document.addEventListener("keydown", event => { const tag = event.target?.tagName; if (event.ctrlKey || event.altKey || event.metaKey || ["INPUT","TEXTAREA","SELECT","BUTTON"].includes(tag) || editor.hidden) return; if (event.code === "Space") { event.preventDefault(); togglePlayback(); } else if (!editor.classList.contains("crop-mode") && event.key.toLowerCase() === "i") markPoint("in"); else if (!editor.classList.contains("crop-mode") && event.key.toLowerCase() === "o") markPoint("out"); else if (event.key === "ArrowLeft") { event.preventDefault(); seekTo(videoPreview.currentTime - FRAME_STEP); } else if (event.key === "ArrowRight") { event.preventDefault(); seekTo(videoPreview.currentTime + FRAME_STEP); } });
 startRange.addEventListener("input", handleStartRange);
 endRange.addEventListener("input", handleEndRange);
 for (const prefix of ["start", "end"]) {
@@ -744,3 +745,4 @@ editModeInputs.forEach(input => input.addEventListener("change", () => {
 exportButton.addEventListener("click", exportTrim);
 cancelButton.addEventListener("click", cancelExport);
 cancelButton.hidden = true;
+

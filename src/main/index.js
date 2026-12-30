@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain } = require("electron");
 const path = require("node:path");
 const { probeVideo } = require("./media/probe");
 const { trimVideo, splitVideo, cancelTrim } = require("./media/trimmer");
+const { inspectCrop, cropVideo, cancelCrop } = require("./media/cropper");
 
 const videoExtensions = ["mp4", "mkv", "mov", "avi", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "3gp"];
 const selectedFilesByContents = new Map();
@@ -117,6 +118,42 @@ function registerMediaHandlers() {
       onProgress: percent => { if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent }); }
     });
     return { canceled: false, outputDirectory: result.outputDirectory, files: result.files };
+  });
+
+  function getCropInput(event, inputPath) {
+    if (typeof inputPath !== "string") throw new Error("Invalid crop input.");
+    const resolved = path.resolve(inputPath);
+    if (!selectedFilesByContents.get(event.sender.id)?.has(resolved)) {
+      throw new Error("Please import the video before cropping.");
+    }
+    return resolved;
+  }
+
+  ipcMain.handle("media:inspect-crop", (event, inputPath) => inspectCrop(getCropInput(event, inputPath)));
+
+  ipcMain.handle("media:crop", async (event, request) => {
+    if (!request || typeof request.jobId !== "string" || !request.rect) throw new Error("Invalid crop request.");
+    const inputPath = getCropInput(event, request.inputPath);
+    const extension = path.extname(inputPath);
+    const baseName = path.basename(inputPath, extension);
+    const output = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: "Save cropped video (no re-encode)",
+      defaultPath: path.join(path.dirname(inputPath), baseName + "_cropped" + extension),
+      filters: [{ name: "Original format", extensions: [extension.slice(1)] }]
+    });
+    if (output.canceled || !output.filePath) return { canceled: true };
+    const result = await cropVideo({
+      jobId: event.sender.id + ":" + request.jobId,
+      inputPath, outputPath: output.filePath, rect: request.rect,
+      onProgress: percent => {
+        if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent });
+      }
+    });
+    return { canceled: false, ...result };
+  });
+
+  ipcMain.on("media:cancel-crop", (event, jobId) => {
+    if (typeof jobId === "string") cancelCrop(event.sender.id + ":" + jobId);
   });
 
   ipcMain.on("media:cancel-trim", (_event, jobId) => {

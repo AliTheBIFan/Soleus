@@ -10,6 +10,7 @@
     <title>Soleus — Video Toolbox</title>
     <link rel="stylesheet" href="./styles/main.css" />
     <script src="./scripts/renderer.js" defer></script>
+    <script src="./scripts/crop.js" defer></script>
   </head>
   <body>
     <main class="app-shell">
@@ -27,8 +28,8 @@
       <section class="workspace">
         <aside class="sidebar">
           <p class="side-label">WORKSPACE</p>
-          <div class="nav-item active"><span class="nav-icon">✂</span> Video Trimmer <small>01</small></div>
-          <div class="nav-item disabled"><span class="nav-icon">▣</span> Crop <small>SOON</small></div>
+          <button id="nav-trimmer" class="nav-item active" type="button" aria-current="page"><span class="nav-icon">✂</span> Video Trimmer</button>
+          <button id="nav-crop" class="nav-item" type="button"><span class="nav-icon">▣</span> Crop</button>
           <div class="nav-item disabled"><span class="nav-icon">⇄</span> Merge <small>SOON</small></div>
         </aside>
 

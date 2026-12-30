@@ -1,0 +1,295 @@
+/* Crop shares the media bin and player; trim range state is kept separate. */
+(() => {
+  const navCrop = $("nav-crop");
+  const navTrim = $("nav-trimmer");
+  const inspector = editor.querySelector(".editor-inspector-panel");
+  const stage = previewCard.querySelector(".preview-stage");
+  const panel = document.createElement("section");
+  panel.className = "crop-panel";
+  panel.hidden = true;
+  panel.innerHTML = `
+    <div class="crop-title"><span class="crop-title-icon">${soleusIcon("crop")}</span><div><h3>Crop area</h3><span>Adjust the visible frame</span></div></div>
+    <div id="crop-compatibility" class="crop-compatibility" role="status">Checking source…</div>
+    <fieldset id="crop-controls" aria-label="Crop dimensions and aspect presets" disabled>
+      <div class="crop-label-row"><span>Frame coordinates</span><button id="crop-reset" class="text-button" type="button">Reset</button></div>
+      <div class="crop-fields">
+        <label>Left (X)<input id="crop-x" type="number" min="0" step="2" inputmode="numeric"></label>
+        <label>Top (Y)<input id="crop-y" type="number" min="0" step="2" inputmode="numeric"></label>
+        <label>Width<input id="crop-width" type="number" min="2" step="2" inputmode="numeric"></label>
+        <label>Height<input id="crop-height" type="number" min="2" step="2" inputmode="numeric"></label>
+      </div>
+      <div class="crop-label-row"><span>Aspect presets</span></div>
+      <div id="crop-presets" class="crop-presets">
+        <button type="button" data-ratio="source">Original</button>
+        <button type="button" data-ratio="16:9">16:9</button>
+        <button type="button" data-ratio="9:16">9:16</button>
+        <button type="button" data-ratio="1:1">1:1</button>
+        <button type="button" data-ratio="4:3">4:3</button>
+        <button type="button" data-ratio="4:5">4:5</button>
+      </div>
+    </fieldset>
+    <p id="crop-hint" class="crop-hint" aria-live="polite"></p>
+    <div class="crop-output"><span>VISIBLE OUTPUT</span><strong id="crop-resolution">—</strong><small id="crop-source-size">—</small></div>
+    <div class="crop-notice"><strong>No re-encode · Display crop</strong><p>Changes the visible frame in the encoded video. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p></div>
+    <button id="crop-export" class="primary-button crop-export" type="button" disabled>Export cropped video →</button>
+  `;
+  inspector.insertBefore(panel, progressCard);
+  const overlay = document.createElement("div");
+  overlay.className = "crop-overlay";
+  overlay.hidden = true;
+  overlay.innerHTML = '<div class="crop-rect" id="crop-rect" aria-hidden="true"><div class="crop-grid"></div><span class="crop-handle nw" data-handle="nw"></span><span class="crop-handle ne" data-handle="ne"></span><span class="crop-handle sw" data-handle="sw"></span><span class="crop-handle se" data-handle="se"></span></div>';
+  stage.append(overlay);
+  const box = $("crop-rect");
+  const seek = document.createElement("div");
+  seek.className = "crop-seek";
+  seek.hidden = true;
+  seek.innerHTML = '<input id="crop-playhead" type="range" min="0" max="1000" value="0" aria-label="Crop preview playback position"><span id="crop-playhead-time">00:00:00</span>';
+  previewCard.append(seek);
+  const fields = Object.fromEntries(["x", "y", "width", "height"].map(key => [key, $("crop-" + key)]));
+  const controls = $("crop-controls");
+  const cropExport = $("crop-export");
+  const compatibility = $("crop-compatibility");
+  const hint = $("crop-hint");
+  const presets = [...panel.querySelectorAll("[data-ratio]")];
+  const cropResolution = $("crop-resolution");
+  let mode = "trim", info = null, rect = null, sourcePath = null, token = 0, drag = null;
+
+  function setMode(next) {
+    if (isExporting || importButton.disabled || next === mode) return;
+    mode = next;
+    const active = next === "crop";
+    editor.classList.toggle("crop-mode", active);
+    navCrop.classList.toggle("active", active);
+    navTrim.classList.toggle("active", !active);
+    navCrop.toggleAttribute("aria-current", active);
+    navTrim.toggleAttribute("aria-current", !active);
+    (active ? navCrop : navTrim).setAttribute("aria-current", "page");
+    panel.hidden = seek.hidden = !active;
+    progressCard.hidden = true;
+    streamOptionsPanel.hidden = true;
+    streamOptionsButton.setAttribute("aria-expanded", "false");
+    stopRangePreview();
+    document.querySelector(".page-heading h2").textContent = active ? "Video Crop" : "Video Trimmer";
+    document.querySelector(".page-heading .subheading").textContent = active
+      ? "Adjust the visible frame while preserving the original encoded streams."
+      : "Cut a section from your video while keeping its original streams.";
+    emptyState.querySelector("p").textContent = active
+      ? "Choose an H.264 or HEVC video to check compatibility and crop its visible frame."
+      : "Choose a local video to inspect it and set your trim points.";
+    emptyState.querySelector(".supported").textContent = active
+      ? "H.264 / HEVC · MP4 · MOV · M4V · MKV"
+      : "MP4 · MKV · MOV · AVI · WEBM · and more";
+    if (active && currentFile) inspectSource();
+    else updateOverlay();
+    setMessage(active ? "Crop uses bitstream display boundaries; the source stays unchanged." : "Your source file is never modified.");
+  }
+
+  function snap(value) { return Math.round(value / 2) * 2; }
+  function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
+  function valid(r) {
+    return info?.supported && r && [r.x, r.y, r.width, r.height].every(n => Number.isSafeInteger(n) && n >= 0 && n % 2 === 0)
+      && r.width >= 2 && r.height >= 2 && r.x + r.width <= info.width && r.y + r.height <= info.height;
+  }
+  function isFull(r) { return r && r.x === 0 && r.y === 0 && r.width === info.width && r.height === info.height; }
+  function readFields() {
+    return Object.fromEntries(Object.entries(fields).map(([k, field]) => [k, field.value === "" ? NaN : Number(field.value)]));
+  }
+  function previewReady() {
+    return !videoPreview.error && videoPreview.readyState >= 1 && videoPreview.videoWidth === info?.width && videoPreview.videoHeight === info?.height;
+  }
+  function updateOverlay() {
+    overlay.hidden = mode !== "crop" || !valid(rect) || !valid(readFields()) || !previewReady();
+    if (overlay.hidden) return;
+    const v = videoPreview.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    const scale = Math.min(v.width / info.width, v.height / info.height);
+    if (!scale) { overlay.hidden = true; return; }
+    const w = info.width * scale, h = info.height * scale;
+    Object.assign(overlay.style, { left: (v.left - s.left + (v.width - w) / 2) + "px", top: (v.top - s.top + (v.height - h) / 2) + "px", width: w + "px", height: h + "px" });
+    Object.assign(box.style, { left: (rect.x / info.width * 100) + "%", top: (rect.y / info.height * 100) + "%", width: (rect.width / info.width * 100) + "%", height: (rect.height / info.height * 100) + "%" });
+    overlay.classList.toggle("locked", isExporting);
+  }
+  function sync() {
+    controls.disabled = !info?.supported || isExporting;
+    presets.forEach(button => {
+      if (!info?.supported || button.dataset.ratio === "source") return;
+      const [a, b] = button.dataset.ratio.split(":").map(Number);
+      button.disabled = info.width < a * 2 || info.height < b * 2;
+    });
+    const validFields = valid(readFields());
+    cropExport.disabled = isExporting || !validFields || isFull(rect);
+    cropResolution.textContent = validFields ? rect.width + " × " + rect.height : "—";
+    cropResolution.title = validFields ? rect.width + " × " + rect.height + " pixels" : "";
+    hint.textContent = !info?.supported ? "" : !validFields ? "Use even pixel values within the source frame (minimum 2 × 2)." :
+      !previewReady() ? "Preview unavailable or loading. You can still enter exact coordinates." :
+      isFull(rect) ? "Drag a corner inward, or choose an aspect preset." : "Drag the area or resize from its corners. Values snap to 2 px.";
+    updateOverlay();
+  }
+  function setRect(next) {
+    if (!valid(next)) return;
+    rect = next;
+    for (const [k, f] of Object.entries(fields)) f.value = String(rect[k]);
+    sync();
+  }
+  function clearPreset() { presets.forEach(button => button.classList.remove("selected")); }
+  function reset() {
+    if (!info?.supported) return;
+    clearPreset();
+    setRect({ x: 0, y: 0, width: info.width, height: info.height });
+    presets[0].classList.add("selected");
+  }
+  async function inspectSource() {
+    if (!currentFile || mode !== "crop") return;
+    if (sourcePath === currentFile.path && info?.supported) { sync(); return; }
+    const request = ++token;
+    sourcePath = currentFile.path;
+    info = rect = null;
+    clearPreset();
+    Object.values(fields).forEach(f => f.value = "");
+    compatibility.dataset.state = "checking";
+    compatibility.textContent = "Checking codec and frame geometry…";
+    $("crop-source-size").textContent = "—";
+    sync();
+    try {
+      const result = await window.soleus.media.inspectCrop(sourcePath);
+      if (request !== token || sourcePath !== currentFile?.path) return;
+      info = result;
+      compatibility.dataset.state = info.supported ? "ready" : "blocked";
+      compatibility.textContent = info.supported ? (info.codec === "hevc" ? "HEVC / H.265" : "AVC / H.264") + " · Compatible" : info.reason;
+      if (info.supported) {
+        $("crop-source-size").textContent = "Source: " + info.width + " × " + info.height + " px";
+        fields.x.max = info.width - 2;
+        fields.y.max = info.height - 2;
+        fields.width.max = info.width;
+        fields.height.max = info.height;
+        reset();
+      } else sync();
+    } catch (error) {
+      if (request !== token) return;
+      compatibility.dataset.state = "blocked";
+      compatibility.textContent = error.message || "Compatibility check failed.";
+      sync();
+    }
+  }
+  for (const field of Object.values(fields)) {
+    field.addEventListener("input", () => {
+      if (isExporting) return;
+      const next = readFields();
+      if (valid(next)) { rect = next; clearPreset(); }
+      sync();
+    });
+    field.addEventListener("change", () => {
+      sync();
+    });
+  }
+  presets.forEach(button => button.addEventListener("click", () => {
+    if (!info?.supported || isExporting) return;
+    if (button.dataset.ratio === "source") return reset();
+    const [a, b] = button.dataset.ratio.split(":").map(Number);
+    // Exact preset ratio while respecting 4:2:0's even coordinates and dimensions.
+    const multiplier = Math.floor(Math.min(info.width / (a * 2), info.height / (b * 2))) * 2;
+    if (multiplier < 2) return;
+    const width = a * multiplier, height = b * multiplier;
+    setRect({ x: snap((info.width - width) / 2), y: snap((info.height - height) / 2), width, height });
+    clearPreset(); button.classList.add("selected");
+  }));
+  $("crop-reset").addEventListener("click", reset);
+  box.addEventListener("pointerdown", event => {
+    if (isExporting || !valid(rect) || event.button !== 0) return;
+    event.preventDefault();
+    box.setPointerCapture(event.pointerId);
+    drag = { start: { ...rect }, x: event.clientX, y: event.clientY, handle: event.target.dataset.handle || "move", pointerId: event.pointerId };
+  });
+  box.addEventListener("pointermove", event => {
+    if (!drag || drag.pointerId !== event.pointerId || isExporting) return;
+    const bounds = overlay.getBoundingClientRect(), r = drag.start, h = drag.handle;
+    if (!bounds.width || !bounds.height) return;
+    const dx = snap((event.clientX - drag.x) * info.width / bounds.width);
+    const dy = snap((event.clientY - drag.y) * info.height / bounds.height);
+    let { x, y, width, height } = r;
+    if (h === "move") {
+      x = clamp(r.x + dx, 0, info.width - width);
+      y = clamp(r.y + dy, 0, info.height - height);
+    } else {
+      if (h.includes("w")) { x = clamp(r.x + dx, 0, r.x + r.width - 2); width = r.x + r.width - x; }
+      if (h.includes("e")) width = clamp(r.width + dx, 2, info.width - r.x);
+      if (h.includes("n")) { y = clamp(r.y + dy, 0, r.y + r.height - 2); height = r.y + r.height - y; }
+      if (h.includes("s")) height = clamp(r.height + dy, 2, info.height - r.y);
+    }
+    clearPreset();
+    setRect({ x, y, width, height });
+  });
+  for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, () => { drag = null; });
+  navCrop.addEventListener("click", () => setMode("crop"));
+  navTrim.addEventListener("click", () => setMode("trim"));
+  document.addEventListener("soleus:source-changed", () => {
+    token++;
+    sourcePath = null;
+    info = rect = null;
+    drag = null;
+    if (mode === "crop") inspectSource();
+  });
+  new ResizeObserver(updateOverlay).observe(stage);
+  videoPreview.addEventListener("loadedmetadata", sync);
+  videoPreview.addEventListener("error", sync);
+  videoPreview.addEventListener("emptied", updateOverlay);
+  document.addEventListener("fullscreenchange", updateOverlay);
+  videoPreview.addEventListener("timeupdate", () => {
+    $("crop-playhead").value = String(durationSeconds ? Math.round(videoPreview.currentTime / durationSeconds * 1000) : 0);
+    $("crop-playhead-time").textContent = formatTime(videoPreview.currentTime, false);
+  });
+  $("crop-playhead").addEventListener("input", event => seekTo(Number(event.target.value) / 1000 * durationSeconds));
+
+  cropExport.addEventListener("click", async () => {
+    if (mode !== "crop" || isExporting || importButton.disabled || !valid(readFields()) || isFull(rect)) return;
+    isExporting = true;
+    activeJobId = crypto.randomUUID();
+    importButton.disabled = changeVideoButton.disabled = navCrop.disabled = navTrim.disabled = true;
+    sync();
+    progressCard.hidden = false;
+    progressCard.classList.remove("completed");
+    progressPercent.hidden = false;
+    progressFill.style.width = "0%";
+    progressPercent.textContent = "0%";
+    progressTitle.textContent = "Choose a save location…";
+    cancelButton.hidden = true;
+    status.textContent = "Cropping…";
+    let cancelRequested = false;
+    const onCancel = () => { cancelRequested = true; };
+    cancelButton.addEventListener("click", onCancel);
+    const unsubscribe = window.soleus.media.onTrimProgress(payload => {
+      if (payload.jobId !== activeJobId || cancelRequested) return;
+      progressFill.style.width = payload.percent + "%";
+      progressPercent.textContent = payload.percent + "%";
+      progressTitle.textContent = payload.percent >= 96 ? "Verifying output…" : "Copying streams · No re-encode";
+      cancelButton.hidden = payload.percent >= 96;
+    });
+    try {
+      const result = await window.soleus.media.cropVideo({ jobId: activeJobId, inputPath: currentFile.path, rect: { ...rect } });
+      if (result.canceled) {
+        status.textContent = "Ready";
+        setMessage("Crop canceled before export.");
+        progressCard.hidden = true;
+        return;
+      }
+      progressCard.classList.add("completed");
+      progressFill.style.width = "100%";
+      progressPercent.hidden = true;
+      progressTitle.textContent = "✓ Crop complete";
+      status.textContent = "Crop complete";
+      setMessage("Saved " + result.outputPath + " · " + result.width + " × " + result.height + " · " + formatBytes(result.size) + ". Streams copied; no re-encoding.", "success");
+    } catch (error) {
+      status.textContent = cancelRequested ? "Crop canceled" : "Crop failed";
+      progressTitle.textContent = status.textContent;
+      setMessage(cancelRequested ? "Crop canceled. No incomplete output was published." : error.message, cancelRequested ? "" : "error");
+    } finally {
+      unsubscribe();
+      cancelButton.removeEventListener("click", onCancel);
+      cancelButton.disabled = false;
+      cancelButton.hidden = true;
+      isExporting = false;
+      activeJobId = null;
+      importButton.disabled = changeVideoButton.disabled = navCrop.disabled = navTrim.disabled = false;
+      sync();
+    }
+  });
+})();
