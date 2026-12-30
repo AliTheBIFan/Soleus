@@ -57,7 +57,7 @@
         </svg>
         <span class="crop-fill-name">Fill · White</span><small>Re-encode video</small>
       </button>
-    </div></fieldset>
+    </div><div id="crop-fill-position" class="crop-fill-position" hidden><span>Fill positioning</span><div class="crop-fill-position-options"><button type="button" data-fill-position="keep" class="selected" aria-pressed="true">Keep selection</button><button type="button" data-fill-position="center" aria-pressed="false">Center image</button></div><small>Center image distributes the filled area evenly around the frame.</small></div></fieldset>
     <p id="crop-hint" class="crop-hint" aria-live="polite"></p>
     <div class="crop-output"><span>VISIBLE OUTPUT</span><strong id="crop-resolution">—</strong><small id="crop-source-size">—</small></div>
     <div class="crop-notice"><strong>No re-encode · Display crop</strong><p>Changes the visible frame in the encoded video. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p></div>
@@ -85,8 +85,15 @@
   const presets = [...panel.querySelectorAll("[data-ratio]")];
   const cropResolution = $("crop-resolution");
   let fillMode = "crop";
+  let fillPosition = "keep";
+  const fillPositionPanel = $("crop-fill-position");
+  const fillPositionButtons = [...panel.querySelectorAll("[data-fill-position]")];
+  function outputRect() {
+    if (!rect || fillPosition !== "center" || fillMode === "crop" || !info?.supported) return rect;
+    return { ...rect, x: snap((info.width - rect.width) / 2), y: snap((info.height - rect.height) / 2) };
+  }
   const fillButtons = [...panel.querySelectorAll("[data-fill]")];
-  function editSpec() { return isFull(rect) ? null : { ...rect, fill: fillMode }; }
+  function editSpec() { return isFull(rect) ? null : { ...rect, fill: fillMode, center: fillMode !== "crop" && fillPosition === "center" }; }
   let mode = "trim", info = null, rect = null, sourcePath = null, token = 0, drag = null, lockedRatio = null;
   function selectPreset(name) { presets.forEach(button => button.classList.toggle("selected", button.dataset.ratio === name)); box.classList.toggle("ratio-locked", lockedRatio !== null); }
   function unlockRatio() { lockedRatio = null; selectPreset("free"); }
@@ -142,10 +149,13 @@
     if (!scale) { overlay.hidden = true; return; }
     const w = info.width * scale, h = info.height * scale;
     Object.assign(overlay.style, { left: (v.left - s.left + (v.width - w) / 2) + "px", top: (v.top - s.top + (v.height - h) / 2) + "px", width: w + "px", height: h + "px" });
-    Object.assign(box.style, { left: (rect.x / info.width * 100) + "%", top: (rect.y / info.height * 100) + "%", width: (rect.width / info.width * 100) + "%", height: (rect.height / info.height * 100) + "%" });
+    const displayedRect = outputRect();
+    Object.assign(box.style, { left: (displayedRect.x / info.width * 100) + "%", top: (displayedRect.y / info.height * 100) + "%", width: (displayedRect.width / info.width * 100) + "%", height: (displayedRect.height / info.height * 100) + "%" });
     overlay.classList.toggle("locked", isExporting);
   }
   function sync() {
+    fillPositionPanel.hidden = fillMode === "crop";
+    fillPositionButtons.forEach(button => { button.classList.toggle("selected", button.dataset.fillPosition === fillPosition); button.setAttribute("aria-pressed", String(button.dataset.fillPosition === fillPosition)); button.disabled = !info?.supported || isExporting; });
     fillButtons.forEach(button => { button.classList.toggle("selected", button.dataset.fill === fillMode); button.setAttribute("aria-pressed", String(button.dataset.fill === fillMode)); button.disabled = !info?.supported || isExporting; });
     box.style.setProperty("--crop-mask", fillMode === "crop" ? "rgba(8,4,16,.68)" : fillMode);
     panel.querySelector(".crop-notice").innerHTML = fillMode === "crop" ? "<strong>No re-encode · Display crop</strong><p>Changes the visible frame. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p>" : "<strong>Re-encode required · " + fillMode + " fill</strong><p>Keeps the original frame size and replaces everything outside the selected area with solid " + fillMode + ". Audio is copied.</p>";
@@ -167,6 +177,7 @@
     updateOverlay();
   }
   fillButtons.forEach(button => button.addEventListener("click", () => { if (!isExporting) { fillMode = button.dataset.fill; sync(); } }));
+  fillPositionButtons.forEach(button => button.addEventListener("click", () => { if (!isExporting && fillMode !== "crop") { fillPosition = button.dataset.fillPosition; sync(); } }));
   function setRect(next) {
     if (!valid(next)) return;
     rect = next;
@@ -278,7 +289,7 @@
     setRect({ x, y, width, height });
   });
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, () => { drag = null; });
-  cropDone.addEventListener("click", () => { if (!valid(readFields()) || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.crop = isFull(rect) ? null : { ...rect }; setMode("trim"); setMessage("Crop selection saved. Set the trim range and export both edits."); });
+  cropDone.addEventListener("click", () => { if (!valid(readFields()) || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.crop = editSpec(); setMode("trim"); setMessage("Crop selection saved. Set the trim range and export both edits."); });
   navCrop.addEventListener("click", () => setMode("crop"));
   navTrim.addEventListener("click", () => setMode("trim"));
   document.addEventListener("soleus:source-changed", () => {
