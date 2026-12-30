@@ -1,10 +1,14 @@
 const { app, BrowserWindow, dialog, ipcMain } = require("electron");
 const path = require("node:path");
+const fs = require("node:fs/promises");
+const os = require("node:os");
 const { probeVideo } = require("./media/probe");
 const { trimVideo, splitVideo, cancelTrim } = require("./media/trimmer");
+const { inspectCrop, cropVideo, cancelCrop } = require("./media/cropper");
 
 const videoExtensions = ["mp4", "mkv", "mov", "avi", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "3gp"];
 const selectedFilesByContents = new Map();
+const previewArtifacts = new Map();
 
 function registerMediaHandlers() {
   ipcMain.handle("media:select-and-probe", async event => {
@@ -75,20 +79,29 @@ function registerMediaHandlers() {
     const mode = request.mode === "remove" ? "remove" : request.mode === "keep" ? "keep" : null;
     if (!mode) throw new Error("Choose whether to keep or remove the selected range.");
 
-    const result = await trimVideo({
-      jobId: request.jobId,
-      inputPath: selectedPath,
-      outputPath: output.filePath,
-      start: request.start,
-      end: request.end,
-      duration: request.duration,
-      mode,
-      onProgress: percent => {
-        if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent });
-      }
-    });
-
-    return { canceled: false, outputPath: result.outputPath, size: result.size };
+    const combined = request.crop != null;
+    const tempDir = combined ? await fs.mkdtemp(path.join(os.tmpdir(), "soleus-edit-")) : null;
+    const intermediate = combined ? path.join(tempDir, "trimmed" + extension) : output.filePath;
+    try {
+      const result = await trimVideo({
+        jobId: request.jobId, inputPath: selectedPath, outputPath: intermediate,
+        start: request.start, end: request.end, duration: request.duration, mode,
+        onProgress: percent => {
+          if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent: combined ? percent / 2 : percent });
+        }
+      });
+      if (!combined) return { canceled: false, outputPath: result.outputPath, size: result.size };
+      const cropped = await cropVideo({
+        jobId: event.sender.id + ":" + request.jobId,
+        inputPath: intermediate, outputPath: output.filePath, rect: request.crop,
+        onProgress: percent => {
+          if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent: 50 + percent / 2 });
+        }
+      });
+      return { canceled: false, outputPath: cropped.outputPath, size: cropped.size };
+    } finally {
+      if (tempDir) await fs.rm(tempDir, { recursive: true, force: true });
+    }
   });
 
 
@@ -119,8 +132,75 @@ function registerMediaHandlers() {
     return { canceled: false, outputDirectory: result.outputDirectory, files: result.files };
   });
 
+  function getCropInput(event, inputPath) {
+    if (typeof inputPath !== "string") throw new Error("Invalid crop input.");
+    const resolved = path.resolve(inputPath);
+    if (!selectedFilesByContents.get(event.sender.id)?.has(resolved)) {
+      throw new Error("Please import the video before cropping.");
+    }
+    return resolved;
+  }
+
+  ipcMain.handle("media:inspect-crop", (event, inputPath) => inspectCrop(getCropInput(event, inputPath)));
+
+  ipcMain.handle("media:crop-preview", async (event, request) => {
+    if (!request || !request.rect) throw new Error("Invalid crop preview request.");
+    const inputPath = getCropInput(event, request.inputPath);
+    const key = event.sender.id;
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "soleus-preview-"));
+    const outputPath = path.join(directory, "preview" + path.extname(inputPath));
+    try {
+      const result = await cropVideo({
+        jobId: key + ":preview:" + Date.now(),
+        inputPath,
+        outputPath,
+        rect: request.rect,
+        onProgress: percent => {
+          if (!event.sender.isDestroyed()) event.sender.send("media:crop-preview-progress", { percent });
+        }
+      });
+      if (event.sender.isDestroyed()) throw new Error("Preview window was closed.");
+      const previous = previewArtifacts.get(key);
+      previewArtifacts.set(key, { directory, inputPath });
+      if (previous) await fs.rm(previous.directory, { recursive: true, force: true });
+      return {
+        fileUrl: require("node:url").pathToFileURL(outputPath).href,
+        width: result.width,
+        height: result.height
+      };
+    } catch (error) {
+      await fs.rm(directory, { recursive: true, force: true });
+      throw error;
+    }
+  });
+
+  ipcMain.handle("media:crop", async (event, request) => {
+    if (!request || typeof request.jobId !== "string" || !request.rect) throw new Error("Invalid crop request.");
+    const inputPath = getCropInput(event, request.inputPath);
+    const extension = path.extname(inputPath);
+    const baseName = path.basename(inputPath, extension);
+    const output = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: "Save cropped video (no re-encode)",
+      defaultPath: path.join(path.dirname(inputPath), baseName + "_cropped" + extension),
+      filters: [{ name: "Original format", extensions: [extension.slice(1)] }]
+    });
+    if (output.canceled || !output.filePath) return { canceled: true };
+    const result = await cropVideo({
+      jobId: event.sender.id + ":" + request.jobId,
+      inputPath, outputPath: output.filePath, rect: request.rect,
+      onProgress: percent => {
+        if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent });
+      }
+    });
+    return { canceled: false, ...result };
+  });
+
+  ipcMain.on("media:cancel-crop", (event, jobId) => {
+    if (typeof jobId === "string") cancelCrop(event.sender.id + ":" + jobId);
+  });
+
   ipcMain.on("media:cancel-trim", (_event, jobId) => {
-    if (typeof jobId === "string") cancelTrim(jobId);
+    if (typeof jobId === "string") { cancelTrim(jobId); cancelCrop(_event.sender.id + ":" + jobId); }
   });
 }
 
@@ -138,6 +218,11 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true
     }
+  });
+
+  window.on("closed", () => {
+    const artifact = previewArtifacts.get(window.webContents.id);
+    if (artifact) { previewArtifacts.delete(window.webContents.id); fs.rm(artifact.directory, { recursive: true, force: true }).catch(() => {}); }
   });
 
   window.loadFile(path.join(__dirname, "../renderer/index.html"));

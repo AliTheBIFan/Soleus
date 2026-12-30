@@ -1,4 +1,4 @@
-const soleusIcons = {"scissors":"<circle cx=\"6\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><path d=\"m8.2 8.2 12.8 12.8M8.2 15.8 21 3\"/>","crop":"<path d=\"M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14\"/>","merge":"<path d=\"M4 5h4l4 5 4-5h4m-3-3 3 3-3 3M4 19h4l8-10h4m-3 7 3 3-3 3\"/>","media":"<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"3\"/><path d=\"m3 15 5-5 5 5 2-2 6 6\"/><circle cx=\"15\" cy=\"8\" r=\"2\"/>","player":"<rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"3\"/><path d=\"m10 8 6 4-6 4z\"/>","inspector":"<path d=\"M4 7h16M4 12h16M4 17h16\"/><circle cx=\"8\" cy=\"7\" r=\"2\" fill=\"#171222\"/><circle cx=\"15\" cy=\"12\" r=\"2\" fill=\"#171222\"/><circle cx=\"9\" cy=\"17\" r=\"2\" fill=\"#171222\"/>","timeline":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M8 4v16m5-12h5m-5 4h3m-5 4h7\"/>","details":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v5m0-8v.01\"/>"};
+const soleusIcons = {"scissors":"<circle cx=\"6\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><path d=\"m8.2 8.2 12.8 12.8M8.2 15.8 21 3\"/>","crop":"<path d=\"M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14\"/>","merge":"<path d=\"M4 5h4l4 5 4-5h4m-3-3 3 3-3 3M4 19h4l8-10h4m-3 7 3 3-3 3\"/>","media":"<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"3\"/><path d=\"m3 15 5-5 5 5 2-2 6 6\"/><circle cx=\"15\" cy=\"8\" r=\"2\"/>","player":"<rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"3\"/><path d=\"m10 8 6 4-6 4z\"/>","inspector":"<path d=\"M4 7h16M4 12h16M4 17h16\"/><circle cx=\"8\" cy=\"7\" r=\"2\" fill=\"#171222\"/><circle cx=\"15\" cy=\"12\" r=\"2\" fill=\"#171222\"/><circle cx=\"9\" cy=\"17\" r=\"2\" fill=\"#171222\"/>","timeline":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M8 4v16m5-12h5m-5 4h3m-5 4h7\"/>","details":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v5m0-8v.01\"/>","play":"<path d=\"m8 5 11 7-11 7z\" fill=\"currentColor\" stroke=\"none\"/>","pause":"<path d=\"M8 5v14M16 5v14\" stroke-width=\"3\"/>"};
 function soleusIcon(name) { return '<svg class="soleus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + soleusIcons[name] + '</svg>'; }
 const $ = id => document.getElementById(id);
 const runtimeInfo = $("runtime-info");
@@ -115,6 +115,11 @@ let selectionPreviewEnd = 0;
 const FRAME_STEP = 1 / 30;
 
 let currentFile = null;
+window.soleusEditDraft = null;
+const trimDoneButton = document.createElement("button");
+trimDoneButton.type = "button"; trimDoneButton.className = "secondary-button"; trimDoneButton.textContent = "Done · Continue to Crop";
+exportButton.before(trimDoneButton);
+trimDoneButton.addEventListener("click", () => { const range = readRange(); if (!range || !currentFile || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.trim = { start: range.start, end: range.end, mode: editMode }; $("nav-crop").click(); setMessage("Trim selection saved. Set the crop and export both edits."); });
 let importedFiles = [];
 let durationSeconds = 0;
 let activeJobId = null;
@@ -215,6 +220,8 @@ function readRange() {
 
 function updateRangeDisplay() {
   const range = readRange();
+  trimDoneButton.disabled = isExporting || !range;
+  const hasCrop = window.soleusEditDraft?.path === currentFile?.path && !!window.soleusEditDraft?.crop;
   if (!range) {
     const validation = validateRange();
     clipDuration.textContent = "Invalid range";
@@ -234,7 +241,7 @@ function updateRangeDisplay() {
   outputEstimate.textContent = currentFile?.size && outputDuration > 0
     ? `~${formatBytes(currentFile.size * outputDuration / durationSeconds)}`
     : "No output remains";
-  exportButton.textContent = editMode === "keep" ? "Export kept section →" : "Export with selection removed →";
+  exportButton.textContent = hasCrop ? "Export Trim + Crop →" : editMode === "keep" ? "Export kept section →" : "Export with selection removed →";
   exportButton.disabled = isExporting || outputDuration <= 0;
 }
 
@@ -302,6 +309,7 @@ function renderInspectorDetails(file) {
 }
 
 function renderFile(file) {
+  if (currentFile?.path !== file.path) window.soleusEditDraft = null;
   currentFile = file;
   renderInspectorDetails(file);
   durationSeconds = Number(file.duration);
@@ -314,7 +322,7 @@ function renderFile(file) {
   playbackTime.textContent = `00:00:00.000 / ${formatTime(durationSeconds)}`;
   playheadRange.value = "0";
   playheadIndicator.style.left = "0%";
-  playPauseButton.textContent = "▶";
+  playPauseButton.innerHTML = soleusIcon("play");
   $("file-name").textContent = file.name;
   const video = file.streams.find(stream => stream.type === "video");
   const resolution = video?.width && video?.height ? `${video.width} × ${video.height}` : "Unknown resolution";
@@ -332,6 +340,7 @@ function renderFile(file) {
   editor.hidden = false;
   updateRangeDisplay();
   renderMediaBin();
+  document.dispatchEvent(new CustomEvent("soleus:source-changed"));
 }
 
 function seekTo(seconds) {
@@ -365,7 +374,7 @@ function togglePlayback() {
   else videoPreview.pause();
 }
 async function chooseVideo() {
-  if (isExporting) return;
+  if (isExporting || importButton.disabled) return;
   importButton.disabled = true;
   emptyImportButton.disabled = true;
   changeVideoButton.disabled = true;
@@ -463,7 +472,8 @@ async function exportTrim() {
       start: range.start,
       end: range.end,
       duration: durationSeconds,
-      mode: editMode
+      mode: editMode,
+      crop: window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft.crop : null
     });
     if (result.canceled) {
       status.textContent = "Ready";
@@ -576,7 +586,8 @@ async function splitCurrentVideo() {
 
 function cancelExport() {
   if (!activeJobId) return;
-  window.soleus.media.cancelTrim(activeJobId);
+  if (editor.classList.contains("crop-mode")) window.soleus.media.cancelCrop(activeJobId);
+  else window.soleus.media.cancelTrim(activeJobId);
   cancelButton.disabled = true;
   progressTitle.textContent = "Cancelling…";
   setMessage("Stopping FFmpeg and cleaning up the incomplete output…");
@@ -604,9 +615,8 @@ changeVideoButton.addEventListener("click", chooseVideo);
 videoPreview.addEventListener("loadedmetadata", () => { previewPlaceholder.hidden = true; playerStatus.textContent = "Preview ready"; updatePlaybackDisplay(); });
 videoPreview.addEventListener("timeupdate", () => {
   updatePlaybackDisplay();
-  enforcePreviewEnd();
 });
-videoPreview.addEventListener("play", () => { playPauseButton.textContent = "Ⅱ"; playPauseButton.setAttribute("aria-label", "Pause"); playerStatus.textContent = "Playing"; });
+videoPreview.addEventListener("play", () => { playPauseButton.innerHTML = soleusIcon("pause"); playPauseButton.setAttribute("aria-label", "Pause"); playerStatus.textContent = "Playing"; });
 videoPreview.addEventListener("pause", () => { playPauseButton.textContent = "▶"; playPauseButton.setAttribute("aria-label", "Play"); playerStatus.textContent = "Paused"; });
 videoPreview.addEventListener("error", () => { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = "Preview unavailable<small>This format may not be supported by the built-in player. Trimming may still work.</small>"; playerStatus.textContent = "Preview unavailable"; });
 function stopRangePreview() {
@@ -637,7 +647,7 @@ function openSelectionPreview() {
   selectionPreviewVideo.load();
   selectionPreviewOverlay.hidden = false;
   selectionPreviewRangeLabel.textContent = `${formatTime(range.start)} – ${formatTime(range.end)}`;
-  selectionPreviewPlay.textContent = "▶ Play";
+  selectionPreviewPlay.innerHTML = soleusIcon("play") + " Play";
   selectionPreviewSeek.value = "0";
   selectionPreviewVideo.onloadedmetadata = async () => {
     try {
@@ -682,7 +692,7 @@ selectionPreviewVideo.addEventListener("timeupdate", () => {
   }
   updateSelectionPreviewDisplay();
 });
-selectionPreviewVideo.addEventListener("play", () => { selectionPreviewPlay.textContent = "Ⅱ Pause"; });
+selectionPreviewVideo.addEventListener("play", () => { selectionPreviewPlay.innerHTML = soleusIcon("pause") + " Pause"; });
 selectionPreviewVideo.addEventListener("pause", () => { selectionPreviewPlay.textContent = "▶ Play"; });
 selectionPreviewSeek.addEventListener("input", () => {
   const span = selectionPreviewEnd - selectionPreviewStart;
@@ -721,7 +731,7 @@ timelineTrack.addEventListener("pointerup", () => { timelineScrubbing = false; }
 timelineTrack.addEventListener("pointercancel", () => { timelineScrubbing = false; });
 markInButton.addEventListener("click", () => markPoint("in"));
 markOutButton.addEventListener("click", () => markPoint("out"));
-document.addEventListener("keydown", event => { const tag = event.target?.tagName; if (event.ctrlKey || event.altKey || event.metaKey || ["INPUT","TEXTAREA","SELECT"].includes(tag) || editor.hidden) return; if (event.code === "Space") { event.preventDefault(); togglePlayback(); } else if (event.key.toLowerCase() === "i") markPoint("in"); else if (event.key.toLowerCase() === "o") markPoint("out"); else if (event.key === "ArrowLeft") { event.preventDefault(); seekTo(videoPreview.currentTime - FRAME_STEP); } else if (event.key === "ArrowRight") { event.preventDefault(); seekTo(videoPreview.currentTime + FRAME_STEP); } });
+document.addEventListener("keydown", event => { const tag = event.target?.tagName; if (event.ctrlKey || event.altKey || event.metaKey || ["INPUT","TEXTAREA","SELECT","BUTTON"].includes(tag) || editor.hidden) return; if (event.code === "Space") { event.preventDefault(); togglePlayback(); } else if (!editor.classList.contains("crop-mode") && event.key.toLowerCase() === "i") markPoint("in"); else if (!editor.classList.contains("crop-mode") && event.key.toLowerCase() === "o") markPoint("out"); else if (event.key === "ArrowLeft") { event.preventDefault(); seekTo(videoPreview.currentTime - FRAME_STEP); } else if (event.key === "ArrowRight") { event.preventDefault(); seekTo(videoPreview.currentTime + FRAME_STEP); } });
 startRange.addEventListener("input", handleStartRange);
 endRange.addEventListener("input", handleEndRange);
 for (const prefix of ["start", "end"]) {
@@ -744,3 +754,4 @@ editModeInputs.forEach(input => input.addEventListener("change", () => {
 exportButton.addEventListener("click", exportTrim);
 cancelButton.addEventListener("click", cancelExport);
 cancelButton.hidden = true;
+

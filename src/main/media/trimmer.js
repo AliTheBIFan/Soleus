@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { getMediaBinary } = require("./binaries");
+const { cropVideo } = require("./cropper");
 const ffmpegPath = getMediaBinary("ffmpeg");
 const activeJobs = new Map();
 
@@ -52,7 +53,7 @@ function runFfmpeg(args, jobId, onProgress, progressStart, progressWeight, total
   });
 }
 
-function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = "keep", onProgress }) {
+function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = "keep", crop = null, onProgress }) {
   return new Promise(async (resolve, reject) => {
     let tempDirectory = null;
     const cleanup = () => {
@@ -77,12 +78,24 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
       if (fs.existsSync(outputPath)) throw new Error("The output file already exists. Choose a different name.");
 
       activeJobs.set(jobId, { child: null, outputPath, cancelRequested: false });
+      let workingInputPath = inputPath;
+      if (crop) {
+        tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "soleus-edit-"));
+        workingInputPath = path.join(tempDirectory, "cropped" + path.extname(inputPath));
+        await cropVideo({
+          jobId: jobId + "-crop",
+          inputPath,
+          outputPath: workingInputPath,
+          rect: crop,
+          onProgress: percent => onProgress(Math.min(30, Math.round(percent * 0.3)))
+        });
+      }
 
       if (mode === "keep") {
         const segmentDuration = end - start;
         await runFfmpeg(
-          ["-hide_banner","-loglevel","error","-ss",String(start),"-i",inputPath,"-t",String(segmentDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",outputPath],
-          jobId, onProgress, 0, segmentDuration, segmentDuration
+          ["-hide_banner","-loglevel","error","-ss",String(start),"-i",workingInputPath,"-t",String(segmentDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",outputPath],
+          jobId, p => onProgress(crop ? 30 + Math.round(p * 0.7) : p), 0, segmentDuration, segmentDuration
         );
       } else {
         const firstDuration = start;
@@ -96,8 +109,8 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
         if (firstDuration > 0.02) {
           const first = path.join(tempDirectory, "part-1" + path.extname(outputPath));
           await runFfmpeg(
-            ["-hide_banner","-loglevel","error","-i",inputPath,"-t",String(firstDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",first],
-            jobId, onProgress, 0, firstDuration, remainingDuration
+            ["-hide_banner","-loglevel","error","-i",workingInputPath,"-t",String(firstDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",first],
+            jobId, p => onProgress(crop ? 30 + Math.round(p * 0.7) : p), 0, firstDuration, remainingDuration
           );
           parts.push(first);
         }
@@ -105,8 +118,8 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
         if (secondDuration > 0.02) {
           const second = path.join(tempDirectory, "part-2" + path.extname(outputPath));
           await runFfmpeg(
-            ["-hide_banner","-loglevel","error","-ss",String(end),"-i",inputPath,"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",second],
-            jobId, onProgress, firstDuration, secondDuration, remainingDuration
+            ["-hide_banner","-loglevel","error","-ss",String(end),"-i",workingInputPath,"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",second],
+            jobId, p => onProgress(crop ? 30 + Math.round(p * 0.7) : p), firstDuration, secondDuration, remainingDuration
           );
           parts.push(second);
         }
@@ -117,7 +130,7 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
 
         await runFfmpeg(
           ["-hide_banner","-loglevel","error","-f","concat","-safe","0","-i",concatList,"-map","0","-c","copy","-progress","pipe:1","-nostats","-n",outputPath],
-          jobId, onProgress, 0, remainingDuration, remainingDuration
+          jobId, p => onProgress(crop ? 30 + Math.round(p * 0.7) : p), 0, remainingDuration, remainingDuration
         );
       }
 
