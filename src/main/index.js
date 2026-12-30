@@ -8,6 +8,7 @@ const { inspectCrop, cropVideo, cancelCrop } = require("./media/cropper");
 
 const videoExtensions = ["mp4", "mkv", "mov", "avi", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "3gp"];
 const selectedFilesByContents = new Map();
+const previewArtifacts = new Map();
 
 function registerMediaHandlers() {
   ipcMain.handle("media:select-and-probe", async event => {
@@ -142,6 +143,37 @@ function registerMediaHandlers() {
 
   ipcMain.handle("media:inspect-crop", (event, inputPath) => inspectCrop(getCropInput(event, inputPath)));
 
+  ipcMain.handle("media:crop-preview", async (event, request) => {
+    if (!request || !request.rect) throw new Error("Invalid crop preview request.");
+    const inputPath = getCropInput(event, request.inputPath);
+    const key = event.sender.id;
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "soleus-preview-"));
+    const outputPath = path.join(directory, "preview" + path.extname(inputPath));
+    try {
+      const result = await cropVideo({
+        jobId: key + ":preview:" + Date.now(),
+        inputPath,
+        outputPath,
+        rect: request.rect,
+        onProgress: percent => {
+          if (!event.sender.isDestroyed()) event.sender.send("media:crop-preview-progress", { percent });
+        }
+      });
+      if (event.sender.isDestroyed()) throw new Error("Preview window was closed.");
+      const previous = previewArtifacts.get(key);
+      previewArtifacts.set(key, { directory, inputPath });
+      if (previous) await fs.rm(previous.directory, { recursive: true, force: true });
+      return {
+        fileUrl: require("node:url").pathToFileURL(outputPath).href,
+        width: result.width,
+        height: result.height
+      };
+    } catch (error) {
+      await fs.rm(directory, { recursive: true, force: true });
+      throw error;
+    }
+  });
+
   ipcMain.handle("media:crop", async (event, request) => {
     if (!request || typeof request.jobId !== "string" || !request.rect) throw new Error("Invalid crop request.");
     const inputPath = getCropInput(event, request.inputPath);
@@ -186,6 +218,11 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true
     }
+  });
+
+  window.on("closed", () => {
+    const artifact = previewArtifacts.get(window.webContents.id);
+    if (artifact) { previewArtifacts.delete(window.webContents.id); fs.rm(artifact.directory, { recursive: true, force: true }).catch(() => {}); }
   });
 
   window.loadFile(path.join(__dirname, "../renderer/index.html"));
