@@ -740,3 +740,8 @@ button.nav-item:not(.active):hover { background:#21182f; color:#eee7ff; }
 .crop-fill-position-options button:focus-visible { outline:2px solid #c4a8ff; outline-offset:2px; }
 .crop-fill-position-options button:disabled { opacity:.5; cursor:default; }
 .crop-fill-position small { color:#a99cb9; font-size:9px; line-height:1.4; }
+
+
+/* Clear confirmation after saving crop settings. */
+.crop-panel #crop-done.crop-done-saved { border-color:#7958ad; background:linear-gradient(135deg,#3b2858,#2a1d40); color:#eee5ff; box-shadow:inset 0 0 0 1px rgba(177,145,255,.18); }
+.crop-panel #crop-done.crop-done-saved:hover { background:linear-gradient(135deg,#493265,#34234d); }
