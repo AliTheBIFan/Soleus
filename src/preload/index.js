@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("soleus", {
   media: {
     selectAndProbeVideo: () => ipcRenderer.invoke("media:select-and-probe"),
     inspectCrop: inputPath => ipcRenderer.invoke("media:inspect-crop", inputPath),
+    createCropPreview: request => ipcRenderer.invoke("media:crop-preview", request),
     cropVideo: request => ipcRenderer.invoke("media:crop", request),
     cancelCrop: jobId => ipcRenderer.send("media:cancel-crop", jobId),
     trimVideo: request => ipcRenderer.invoke("media:trim", request),
