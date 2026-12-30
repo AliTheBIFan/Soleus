@@ -162,6 +162,7 @@
     shadeClip.hidden = false;
     const displayedRect = outputRect();
     Object.assign(box.style, { left: (displayedRect.x / info.width * 100) + "%", top: (displayedRect.y / info.height * 100) + "%", width: (displayedRect.width / info.width * 100) + "%", height: (displayedRect.height / info.height * 100) + "%" });
+    Object.assign(shade.style, { left: (displayedRect.x / info.width * 100) + "%", top: (displayedRect.y / info.height * 100) + "%", width: (displayedRect.width / info.width * 100) + "%", height: (displayedRect.height / info.height * 100) + "%" });
     overlay.classList.toggle("locked", isExporting);
   }
   function sync() {
