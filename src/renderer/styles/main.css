@@ -599,7 +599,7 @@ button.nav-item:not(.active):hover { background:#21182f; color:#eee7ff; }
 .crop-notice strong { font-size:11px; color:#d5c3ff; }
 .crop-notice p { margin:4px 0 0; }
 .crop-export { width:100%; padding:11px 8px; }
-.crop-overlay { position:absolute; z-index:2; overflow:hidden; pointer-events:none; }
+.crop-overlay { position:absolute; z-index:5; overflow:visible; pointer-events:none; }
 .crop-rect { position:absolute; cursor:move; touch-action:none; pointer-events:auto; border:2px solid #cbb3ff; box-shadow:0 0 0 4000px var(--crop-mask,rgba(8,4,16,.68)),inset 0 0 0 1px rgba(20,9,38,.68); }
 .crop-overlay.locked .crop-rect { pointer-events:none; }
 .crop-grid { position:absolute; inset:0; opacity:.72; pointer-events:none; background:linear-gradient(to right,transparent calc(33.333% - .5px),#e8dcff 33.333%,transparent calc(33.333% + .5px),transparent calc(66.667% - .5px),#e8dcff 66.667%,transparent calc(66.667% + .5px)),linear-gradient(to bottom,transparent calc(33.333% - .5px),#e8dcff 33.333%,transparent calc(33.333% + .5px),transparent calc(66.667% - .5px),#e8dcff 66.667%,transparent calc(66.667% + .5px)); }
