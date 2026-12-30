@@ -662,3 +662,13 @@ button.nav-item:not(.active):hover { background:#21182f; color:#eee7ff; }
   box-sizing:border-box;
   padding:12px 24px;
 }
+
+/* Crop: edge hit targets stay clear of diagonal corner handles. */
+.crop-edge { position:absolute; z-index:2; touch-action:none; }
+.crop-edge.n,.crop-edge.s { left:18px; right:18px; height:12px; cursor:ns-resize; }
+.crop-edge.n { top:-6px; }
+.crop-edge.s { bottom:-6px; }
+.crop-edge.e,.crop-edge.w { top:18px; bottom:18px; width:12px; cursor:ew-resize; }
+.crop-edge.e { right:-6px; }
+.crop-edge.w { left:-6px; }
+.crop-handle { z-index:3; }
