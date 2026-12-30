@@ -1,6 +1,7 @@
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
-const ffmpegPath = require("ffmpeg-static");
+const { getMediaBinary } = require("./binaries");
+const ffmpegPath = getMediaBinary("ffmpeg");
 
 const activeJobs = new Map();
 
