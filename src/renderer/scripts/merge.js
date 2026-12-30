@@ -442,13 +442,25 @@
         if (!active || token !== checkToken) return;
         plan = result; probeState = "ready";
         if (count < 2) setPlan("", "Add at least 2 clips", "Stream copy is preferred.");
-        else if (result.canCopy) setPlan("copy", "No re-encode needed", "Compatible streams · original quality and " + result.extension.toUpperCase().slice(1) + " format.");
-        else {
+        else if (result.canCopy) {
+          const copy = result.copy || {};
+          const notes = [copy.prepare ? "Remux and verify before saving (no re-encode)." :
+            copy.verify ? "Verify the copied streams before saving (no re-encode)." :
+            "Compatible streams · original quality and " + result.extension.toUpperCase().slice(1) + " format."];
+          if (copy.metadataMayDiffer) notes.push("Some display or container metadata may follow the first clip.");
+          if (copy.timingMayGap) notes.push("Different track end times may leave gaps.");
+          setPlan("copy", copy.verify ? "Stream copy available" : "No re-encode needed", notes.join(" "));
+        } else if (result.issues.length) {
           const count = result.issues.length;
-          setPlan("warning", "Re-encode required", count + (count === 1 ? " compatibility issue." : " compatibility issues.") + " See the comparison below.");
+          const limits = result.limitations?.length ? " " + result.limitations.join(" ") : "";
+          setPlan("warning", "Re-encode required", count + (count === 1 ? " compatibility issue." : " compatibility issues.") + " See the comparison below." + limits);
           // Reveal the report after a timeline edit, unless the user is already
           // inspecting another media item/clip while the probe is running.
           if (!mediaInspection && selected === selectionAtCheck) showCompatibilityReport();
+        } else {
+          // A restriction of this copy implementation is not proof that
+          // the source codecs or other characteristics require re-encoding.
+          setPlan("warning", "Stream copy unavailable", result.reason || "This track layout is not supported by Soleus copy mode.");
         }
       } catch (error) {
         if (!active || token !== checkToken) return;
@@ -492,7 +504,7 @@
       if (payload.jobId !== jobId) return;
       el("cancel").disabled = cancelRequested || payload.percent >= 100;
       el("progress").value = payload.percent; text("percent", payload.percent + "%");
-      text("progress-text", mode === "copy" ? "Copying streams…" : "Encoding and merging…");
+      text("progress-text", mode === "copy" ? (plan.copy?.verify ? "Copying and verifying streams…" : "Copying streams…") : "Encoding and merging…");
     });
     try {
       const result = await window.soleus.media.mergeVideos({ jobId, clips: requestClips(), mode });

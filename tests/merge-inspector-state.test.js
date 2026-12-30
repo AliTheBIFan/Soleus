@@ -8,7 +8,7 @@ const sequence = require("../src/renderer/scripts/merge-sequence");
 const inspector = require("../src/renderer/scripts/merge-inspector");
 const {describe} = require("../src/main/media/merge-compatibility");
 
-function fixture() {
+function fixture(benignDifferences=false) {
   // Run the real renderer with just the DOM operations and Electron bridge it
   // needs. Deferred probe replies let the test reproduce out-of-order IPC.
   let doc;
@@ -58,9 +58,9 @@ function fixture() {
   const el=id=>doc.getElementById("merge-"+id);
   // Initial HTML attributes used by the Merge view.
   el("workspace").hidden=true;el("issues").hidden=true;el("report-jump").hidden=true;
-  const importedFiles=["a","b"].map((name,index)=>({name:name+".mp4",path:"/media/"+name+".mp4",fileUrl:"file:///media/"+name+".mp4",duration:10,size:1000,streams:[{type:"video",codec:"h264",width:index===0?1920:1280,height:index===0?1080:720}]}));
-  const mediaSources=importedFiles.map(file=>({file:file.path,duration:10,format:{format_name:"mov,mp4",size:"2048"},streams:[
-    {codec_type:"video",codec_name:"h264",width:file.streams[0].width,height:file.streams[0].height,r_frame_rate:"25/1",extradata_hash:"same",duration:"10"}
+  const importedFiles=["a","b"].map((name,index)=>({name:name+".mp4",path:"/media/"+name+".mp4",fileUrl:"file:///media/"+name+".mp4",duration:10,size:1000,streams:[{type:"video",codec:"h264",width:index===0||benignDifferences?1920:1280,height:index===0||benignDifferences?1080:720}]}));
+  const mediaSources=importedFiles.map((file,index)=>({file:file.path,duration:10,format:{format_name:"mov,mp4",size:"2048"},streams:[
+    {codec_type:"video",codec_name:"h264",width:file.streams[0].width,height:file.streams[0].height,r_frame_rate:benignDifferences&&index===1?"30/1":"25/1",extradata_hash:benignDifferences&&index===1?"other":"same",color_space:benignDifferences&&index===1?"smpte170m":"bt709",time_base:benignDifferences&&index===1?"1/90000":"1/12800",duration:"10"}
   ]}));
   const requests=[],timers=new Map();let timerId=0;
   const window={soleusMergeSequence:sequence,soleusMergeInspector:inspector,addEventListener(){},
@@ -152,4 +152,15 @@ test("failed probes never keep old compatibility results or overwrite a newer Me
   assert.equal(el("normalize-row").hidden,true);
   assert.equal(el("export").disabled,true);
   assert.match(el("clip-details").textContent,/probe failed/);
+});
+
+test("nonblocking differences keep the issue panel hidden and stream-copy export enabled",async()=>{
+  const {el,doc,flush,finish}=fixture(true);
+  doc.getElementById("nav-merge").fire("click");
+  for(const media of el("media-list").children) media.querySelector(".merge-add").fire("click");
+  flush();finish(0);await tick();
+  assert.equal(el("issues").hidden,true);
+  assert.equal(el("mode-title").textContent,"Stream copy available");
+  assert.equal(el("export").disabled,false);
+  assert.equal(el("normalize").checked,false);
 });

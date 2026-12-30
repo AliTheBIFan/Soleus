@@ -54,8 +54,9 @@ test("report every independent mismatch and group identical values by original t
     {value:"H264",clipIndexes:[0,2,3]},
     {value:"HEVC",clipIndexes:[1]}
   ]);
-  assert.ok(find(plan,"video:1:frame-rate"));
-  assert.ok(find(plan,"video:1:initialization"));
+  assert.equal(find(plan,"video:1:frame-rate"),undefined);
+  assert.equal(find(plan,"video:1:initialization"),undefined);
+  assert.equal(plan.issues.length,5);
   assert.deepEqual(find(plan,"track-layout").groups.map(g=>g.clipIndexes),[[0,2,3],[1]]);
   assert.deepEqual(values(find(plan,"audio:1:sample-rate")),[
     {value:"48000 Hz",clipIndexes:[0,2]},
@@ -67,61 +68,90 @@ test("report every independent mismatch and group identical values by original t
   assert.match(plan.reason,/Track layout/);
 });
 
-test("every former signature field remains a diagnosed stream-copy restriction", () => {
-  const fields = {
-    codec_name:["hevc","codec"],profile:["Main","profile"],level:[41,"profile"],
-    codec_tag_string:["hev1","codec-tag"],time_base:["1/90000","time-base"],width:[1280,"resolution"],
-    height:[720,"resolution"],pix_fmt:["yuv444p","pixel-format"],sample_aspect_ratio:["4:3","aspect"],
-    field_order:["tt","field-order"],r_frame_rate:["30/1","frame-rate"],color_range:["pc","color"],
-    color_space:["bt2020nc","color"],color_transfer:["smpte2084","color"],color_primaries:["bt2020","color"],
-    chroma_location:["center","color"],sample_fmt:["s16","sample-format"],sample_rate:["44100","sample-rate"],
-    channels:[1,"channels"],channel_layout:["mono","channels"],bits_per_raw_sample:["10","bit-depth"],
-    extradata_hash:["SHA256:other","initialization"],side_data_list:[[{side_data_type:"Display Matrix",rotation:90}],"side-data"],
-    disposition:[{default:0,forced:1},"disposition"],tags:[{language:"eng"},"language"]
-  };
-  for (const [field,[different,code]] of Object.entries(fields)) {
-    const a = source("a.mp4");
-    const b = source("b.mp4",[video({[field]:different}),audio()]);
-    const plan = describe([a,b]);
-    assert.equal(plan.canCopy,false,field);
-    assert.ok(find(plan,"video:1:"+code),field + " did not produce a diagnostic");
+test("only substantive differences are reported as blockers", () => {
+  const cases = [
+    ["video",{codec_name:"hevc"},"codec"],
+    ["video",{width:1280,height:720},"resolution"],
+    ["video",{pix_fmt:"yuv420p10le",bits_per_raw_sample:"10"},"pixel-format"],
+    ["video",{pix_fmt:"yuv444p"},"pixel-format"],
+    ["audio",{codec_name:"opus"},"codec"],
+    ["audio",{sample_rate:"44100"},"sample-rate"],
+    ["audio",{channels:1,channel_layout:"mono"},"channels"],
+    ["audio",{channel_layout:"2.0(side)"},"channels"]
+  ];
+  for (const [type,difference,code] of cases) {
+    const a=source("a.mp4");
+    const b=source("b.mp4",type==="video"?[video(difference),audio()]:[video(),audio(difference)]);
+    const plan=describe([a,b]);
+    assert.equal(plan.canCopy,false,code);
+    assert.ok(find(plan,type+":1:"+code),code);
+    assert.equal(plan.issues.length,1);
   }
 });
 
-test("track order, unsupported extra tracks, missing codec headers and duration gaps are diagnosed", () => {
-  const a = source("a.mp4");
-  const reversed = source("b.mp4",[audio(),video()]);
-  assert.ok(find(describe([a,reversed]),"track-layout"));
-  assert.equal(describe([a,reversed]).issues.length,1,"Track-order mismatch must not compare video with audio");
-  const complex = source("extra.mp4",[video(),audio(),audio(),{codec_type:"subtitle",codec_name:"mov_text"}]);
-  const extra = describe([complex,complex]);
-  assert.equal(extra.extraTracks,true);
-  assert.ok(find(extra,"unsupported-tracks"));
-  assert.deepEqual(find(extra,"unsupported-tracks").groups[0].clipIndexes,[0,1]);
-  const missing = source("missing.mp4",[video({extradata_hash:undefined}),audio()]);
-  assert.ok(find(describe([missing,missing]),"video:1:initialization-missing"));
-  const gap = source("gap.mp4",[video(),audio({duration:"9.000"})]);
-  const timing = find(describe([a,gap]),"audio:1:duration-gap");
-  assert.deepEqual(timing.groups[0],{value:"Track 9.000 s · file 10.000 s · gap 1.000 s",clipIndexes:[1]});
-  const cover = source("cover.mp4",[video(),{codec_type:"video",codec_name:"mjpeg",disposition:{attached_pic:1}}]);
-  assert.ok(find(describe([cover,cover]),"unsupported-tracks"));
-  assert.equal(describe([cover]).sources[0].streams[1].attachedPicture,true);
-});
-
-test("exact technical values remain available when friendly labels are identical", () => {
-  const a=source("a.mp4",[video({side_data_list:[{side_data_type:"Display Matrix",rotation:0,matrix:"one"}]})]);
-  const b=source("b.mp4",[video({side_data_list:[{side_data_type:"Display Matrix",rotation:0,matrix:"two"}]})]);
-  const issue=find(describe([a,b]),"video:1:side-data");
-  assert.equal(issue.groups[0].value,issue.groups[1].value);
-  assert.match(issue.groups[0].rawValue,/one/);
-  assert.match(issue.groups[1].rawValue,/two/);
-});
-
-test("container format and first output extension restrictions are explicit", () => {
-  const a=source("a.unknown");
-  const b=source("b.mkv",undefined,{format:{format_name:"matroska,webm"}});
+test("metadata, frame rate, profile and codec header changes do not force re-encode", () => {
+  const a=source("a.mp4");
+  const b=source("b.mp4",[video({
+    color_range:"pc",color_space:"bt2020nc",color_transfer:"smpte2084",color_primaries:"bt2020",
+    chroma_location:"center",pix_fmt:"yuvj420p",profile:"Main",level:41,
+    r_frame_rate:"30/1",time_base:"1/90000",codec_tag_string:"avc3",extradata_hash:"SHA256:different",
+    sample_aspect_ratio:"4:3",field_order:"tt",side_data_list:[{side_data_type:"Display Matrix",rotation:90}],
+    disposition:{default:0,forced:1},tags:{language:"eng"}
+  }),audio({sample_fmt:"s16",tags:{language:"eng"}})]);
   const plan=describe([a,b]);
-  assert.ok(find(plan,"container-extension"));
-  assert.ok(find(plan,"container"));
-  assert.equal(plan.extension,".mp4");
+  assert.equal(plan.canCopy,true,plan.reason);
+  assert.deepEqual(plan.issues,[]);
+  assert.equal(plan.copy.prepare,true);
+  assert.equal(plan.copy.headers,true);
+  assert.equal(plan.copy.verify,true);
+  assert.equal(plan.copy.metadataMayDiffer,true);
+  assert.ok(plan.sources[1].streams[0].parameters.some(p=>p.label==="Color parameters"));
+  assert.ok(plan.sources[1].streams[0].parameters.some(p=>p.label==="Codec initialization data"));
+});
+
+test("metadata-only changes do not pollute real track-layout issues", () => {
+  const a=source("a.mp4");
+  const b=source("b.mp4",[video({color_space:"smpte170m",extradata_hash:"SHA256:other",profile:"Main",r_frame_rate:"30/1"})]);
+  const plan=describe([a,b]);
+  assert.equal(plan.canCopy,false);
+  assert.deepEqual(plan.issues.map(issue=>issue.code),["track-layout"]);
+});
+
+test("time base, container and track order differences request remux rather than re-encode", () => {
+  const a=source("a.mp4");
+  const b=source("b.mkv",[audio(),video({time_base:"1/1000"})],{format:{format_name:"matroska,webm"}});
+  const plan=describe([a,b]);
+  assert.equal(plan.canCopy,true);
+  assert.deepEqual(plan.issues,[]);
+  assert.equal(plan.copy.prepare,true);
+  assert.equal(plan.copy.verify,true);
+  const equivalent=describe([a,source("b.mp4",[video({time_base:"2/25600"}),audio()])]);
+  assert.equal(equivalent.copy.prepare,false);
+});
+
+test("unreported parameters are not treated as known mismatches; track gaps are advisory", () => {
+  const a=source("a.mp4");
+  const b=source("b.mp4",[video({extradata_hash:undefined,pix_fmt:"unknown"}),audio({duration:"9.000",channel_layout:"unknown"})]);
+  const plan=describe([a,b]);
+  assert.equal(plan.canCopy,true);
+  assert.deepEqual(plan.issues,[]);
+  assert.equal(plan.copy.verify,true);
+  assert.equal(plan.copy.headers,true);
+  assert.equal(plan.copy.timingMayGap,true);
+});
+
+test("current engine limitations are separate from compatibility issues", () => {
+  const complex=source("extra.mp4",[video(),audio(),audio(),{codec_type:"subtitle",codec_name:"mov_text"}]);
+  const plan=describe([complex,complex]);
+  assert.equal(plan.canCopy,false);
+  assert.equal(plan.extraTracks,true);
+  assert.deepEqual(plan.issues,[]);
+  assert.equal(plan.limitations.length,1);
+  const cover=source("cover.mp4",[video(),{codec_type:"video",codec_name:"mjpeg",disposition:{attached_pic:1}}]);
+  assert.equal(describe([cover,cover]).canCopy,false);
+  assert.equal(describe([cover]).sources[0].streams[1].attachedPicture,true);
+  const noExtension=source("a.unknown");
+  assert.equal(describe([noExtension,noExtension]).canCopy,true);
+  assert.equal(describe([noExtension,noExtension]).extension,".mkv");
+  assert.equal(describe([noExtension,noExtension]).copy.prepare,true);
 });

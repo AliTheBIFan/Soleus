@@ -21,8 +21,8 @@ function displayDisposition(value) {
   return enabled.length ? enabled.join(", ") : "No flags";
 }
 
-// Each group accounts for exactly the fields used by the stream-copy decision.
-// The same definitions provide the selected-track details and comparison values.
+// Inspector metadata is intentionally broader than the stream-copy blockers.
+// A metadata or codec-header difference alone does not prove re-encoding is needed.
 const fields = [
   ["codec", "Codec", ["codec_name"], codec, "Codecs must match for corresponding tracks."],
   ["resolution", "Resolution", ["width","height"], displayResolution, "Frame dimensions differ."],
@@ -69,7 +69,7 @@ function tracks(source) {
 function layout(source) {
   return source.streams.map(s => [s.codec_type || "unknown", !!s.disposition?.attached_pic]);
 }
-function displayLayout(value) {
+function displayLayout(value, showOrder = true) {
   if (!value.length) return "No tracks";
   const counts = new Map();
   const order = value.map(([type,cover]) => {
@@ -79,7 +79,7 @@ function displayLayout(value) {
   });
   return value.length + (value.length === 1 ? " track · " : " tracks · ") +
     [...counts].map(([name,count]) => count + " " + name).join(" + ") +
-    (value.length > 1 ? " (" + order.join(" → ") + ")" : "");
+    (showOrder && value.length > 1 ? " (" + order.join(" → ") + ")" : "");
 }
 function simpleLayout(source) {
   return source.streams.filter(x => x.codec_type === "video").length === 1 &&
@@ -128,61 +128,108 @@ function sourceDetails(source) {
   };
 }
 
+// These are actual decoded pixel characteristics, not the container's color
+// range flag or the memory layout of samples. For example yuvj420p/yuv420p
+// both describe 8-bit 4:2:0 samples.
+function pixelCharacteristics(value) {
+  if (typeof value !== "string") return null;
+  const yuv = /^(?:yuvj?|yuva)(420|422|444|440|411|410)p(\d+)?(?:le|be)?$/.exec(value);
+  if (yuv) return "YUV " + yuv[1].split("").join(":") + " · " + (yuv[2] || 8) + "-bit" + (value.startsWith("yuva") ? " + alpha" : "");
+  const known = {nv12:"YUV 4:2:0 · 8-bit",nv21:"YUV 4:2:0 · 8-bit",p010le:"YUV 4:2:0 · 10-bit",p010be:"YUV 4:2:0 · 10-bit",
+    yuyv422:"YUV 4:2:2 · 8-bit",uyvy422:"YUV 4:2:2 · 8-bit",rgb24:"RGB · 8-bit",bgr24:"RGB · 8-bit",
+    rgba:"RGB · 8-bit + alpha",bgra:"RGB · 8-bit + alpha",gray:"Gray · 8-bit"};
+  return known[value] || null;
+}
+function known(value) {
+  return value !== null && value !== undefined && value !== "" && value !== "unknown" && value !== "N/A";
+}
+function canonicalLayout(source) {
+  return layout(source).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+}
+function timeBase(stream) {
+  const [n,d] = String(stream.time_base || "").split("/").map(Number);
+  if (!positive(n) || !positive(d)) return null;
+  function gcd(a,b) { return b ? gcd(b,a%b) : a; }
+  if (!Number.isSafeInteger(n) || !Number.isSafeInteger(d)) return stream.time_base;
+  const g = gcd(n,d);
+  return (n/g) + "/" + (d/g);
+}
+function differs(values) {
+  return new Set(values.map(value=>JSON.stringify(value))).size > 1;
+}
+
 function describe(sources) {
   if (!sources.length) throw new Error("Add at least one clip.");
   const issues = [];
-  const ext = path.extname(sources[0].file).toLowerCase();
+  const firstExt = path.extname(sources[0].file).toLowerCase();
+  const extension = supportedExtensions.has(firstExt) ? firstExt : ".mkv";
   const entries = sources.map((source,index) => ({source,index}));
   const add = (code,title,explanation,groups) => issues.push({code,title,explanation,groups});
   const compare = (code,title,explanation,items,format) => {
     const groups = groupValues(items,format);
     if (groups.length > 1) add(code,title,explanation,groups);
   };
-  if (!supportedExtensions.has(ext)) add("container-extension","Unsupported copy output format",
-    "Soleus cannot select a stream-copy output container from the first clip's file extension.",
-    [{value: ext || "No extension",clipIndexes:[0]}]);
-  compare("container","Container format","The input containers report different demuxer formats.",
-    entries.map(({source,index}) => ({index,value:source.format?.format_name ?? null})),display);
-  compare("track-layout","Track layout / order","The number, type or order of tracks does not match.",
-    entries.map(({source,index}) => ({index,value:layout(source)})),displayLayout);
+  // Track order alone can be repaired with -map and stream copy. Missing or
+  // extra tracks cannot be joined into a single continuous track by that step.
+  compare("track-layout","Track layout","The number or type of tracks does not match.",
+    entries.map(({source,index}) => ({index,value:canonicalLayout(source)})), value=>displayLayout(value,false));
   const complex = entries.filter(({source}) => !simpleLayout(source));
-  if (complex.length) add("unsupported-tracks","Additional / unsupported tracks",
-    "Soleus currently allows stream copy only for one video track and up to one audio track, without additional streams or cover art.",
-    groupValues(complex.map(({source,index}) => ({index,value:layout(source)})),displayLayout));
+  const limitations = complex.length ? ["Soleus currently supports stream-copy preparation for one video track and up to one audio track, without additional streams or cover art. Additional tracks are not preserved by Re-encode."] : [];
 
-  // Compare corresponding tracks by type and ordinal. Layout differences above
-  // still block copy if stream positions differ, without comparing video to audio.
   const byTrack = new Map();
   for (const {source,index} of entries) for (const track of tracks(source)) {
-    if (!byTrack.has(track.key)) byTrack.set(track.key, {title:track.title,items:[]});
+    if (!byTrack.has(track.key)) byTrack.set(track.key, {title:track.title,type:track.type,items:[]});
     byTrack.get(track.key).items.push({index,stream:track.stream});
   }
-  for (const [key,{title,items}] of byTrack) {
-    for (const field of fields) {
-      compare(key + ":" + field.code,title + " · " + field.label,field.explanation,
-        items.map(({index,stream}) => ({index,value:fieldValue(stream,field)})),field.format);
+  let prepare = extension !== firstExt || differs(sources.map(s=>s.format?.format_name ?? null)) ||
+    differs(sources.map(s=>layout(s)));
+  let verify = false, headers = false, metadataMayDiffer = false, timingMayGap = false;
+  for (const [key,{title,type,items}] of byTrack) {
+    if (items.length < 2) continue;
+    const compareField = (code,label,explanation,get,valid,format) => compare(key + ":" + code,title + " · " + label,explanation,
+      items.map(({index,stream}) => ({index,value:get(stream)})).filter(item=>valid(item.value)),format);
+    compareField("codec","Codec","A single output track needs a common codec.",s=>s.codec_name,known,codec);
+    if (type === "video") {
+      compareField("resolution","Resolution","Frame dimensions differ; Soleus uses a fixed frame size for reliable playback.",s=>[finite(s.width),finite(s.height)],
+        ([w,h])=>positive(w)&&positive(h),displayResolution);
+      compareField("pixel-format","Pixel format","The actual chroma sampling, bit depth or alpha differs; a stable video format is needed for reliable playback.",
+        s=>pixelCharacteristics(s.pix_fmt),known,display);
+    } else if (type === "audio") {
+      compareField("sample-rate","Audio sample rate","Different sample rates need a common audio format.",s=>finite(s.sample_rate),positive,v=>quantity(v,"Hz"));
+      const counts = items.map(({stream})=>finite(stream.channels)).filter(positive);
+      if (differs(counts)) {
+        compareField("channels","Audio channels","Channel counts differ.",s=>finite(s.channels),positive,v=>quantity(v,"channels"));
+      } else {
+        compareField("channels","Audio channels","Known audio channel layouts differ.",
+          s=>s.channel_layout,v=>known(v)&&!/^(?:\d+ channels?|unspecified)$/i.test(v),display);
+      }
     }
-    const missing = items.filter(({stream}) => needsInitialization.has(stream.codec_name) && !stream.extradata_hash);
-    if (missing.length) add(key + ":initialization-missing",title + " · Codec headers unavailable",
-      "FFprobe did not report codec initialization data required by Soleus's conservative stream-copy check.",
-      groupValues(missing.map(({index,stream}) => ({index,value:stream.codec_name})), v => codec(v) + " · no initialization data"));
-    const timing = items.flatMap(({index,stream}) => {
-      const duration = sources[index].duration;
-      return positive(stream.duration) && Math.abs(Number(stream.duration) - duration) > TRACK_END_TOLERANCE
-        ? [{index,value:[Number(stream.duration),duration]}] : [];
-    });
-    if (timing.length) add(key + ":duration-gap",title + " · Track duration gap",
-      "This track ends more than 250 ms away from its own file duration. Copying may cause gaps or drift.",
-      groupValues(timing,([trackDuration,fileDuration]) => "Track " + trackDuration.toFixed(3) + " s · file " +
-        fileDuration.toFixed(3) + " s · gap " + Math.abs(trackDuration-fileDuration).toFixed(3) + " s"));
+    if (differs(items.map(({stream})=>timeBase(stream))) || items.some(({stream})=>!timeBase(stream))) prepare = true;
+    const changed = code => {
+      const field = fields.find(f=>f.code===code);
+      return differs(items.map(({stream})=>fieldValue(stream,field)));
+    };
+    const initChanged = changed("initialization") || items.some(({stream})=>needsInitialization.has(stream.codec_name) && !stream.extradata_hash);
+    if (type === "audio" && initChanged) prepare = true;
+    if (type === "video" && items.every(({stream})=>["h264","hevc"].includes(stream.codec_name)) &&
+        (initChanged || changed("codec-tag"))) {
+      // The concat demuxer only auto-injects H.264 headers. Prepare each H.264
+      // or HEVC input independently so its own parameter sets travel in-band.
+      prepare = true; headers = true;
+    }
+    if (initChanged || ["profile","frame-rate","pixel-format","bit-depth","field-order","color","aspect","side-data","sample-format","codec-tag"].some(changed)) verify = true;
+    if (["color","aspect","side-data","disposition","language"].some(changed)) metadataMayDiffer = true;
+    if (items.some(({index,stream})=>positive(stream.duration) && Math.abs(Number(stream.duration)-sources[index].duration)>TRACK_END_TOLERANCE)) timingMayGap = true;
   }
-  const canCopy = issues.length === 0;
+  const canCopy = issues.length === 0 && limitations.length === 0;
   const titles = issues.slice(0,3).map(issue => issue.title).join("; ");
+  const reason = issues.length ? titles + (issues.length > 3 ? "; +" + (issues.length-3) + " more" : "") + "." : limitations.join(" ");
   return {
-    canCopy, reason: canCopy ? "" : titles + (issues.length > 3 ? "; +" + (issues.length-3) + " more" : "") + ".",
-    extension: canCopy ? ext : ".mp4", duration: sources.reduce((total,source) => total + source.duration,0),
-    extraTracks: complex.length > 0, issues, sources: sources.map(sourceDetails)
+    canCopy, reason, extension: canCopy ? extension : ".mp4",
+    duration: sources.reduce((total,source) => total + source.duration,0),
+    extraTracks: complex.length > 0, issues, limitations, sources: sources.map(sourceDetails),
+    copy: {prepare,headers,verify:verify || prepare, metadataMayDiffer,timingMayGap}
   };
 }
 
-module.exports = { describe, sourceDetails };
+module.exports = { describe, sourceDetails, timeBase };

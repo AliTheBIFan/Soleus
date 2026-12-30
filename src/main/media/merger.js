@@ -3,7 +3,8 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
 const { getMediaBinary } = require("./binaries");
-const { describe } = require("./merge-compatibility");
+const { describe, timeBase } = require("./merge-compatibility");
+const { createHash } = require("node:crypto");
 
 const jobs = new Map();
 const MAX_CLIPS = 200;
@@ -12,12 +13,12 @@ const videoStream = source => source.streams.find(s => s.codec_type === "video" 
 const audioStream = source => source.streams.find(s => s.codec_type === "audio");
 const sum = values => values.reduce((a, b) => a + b, 0);
 
-function run(binary, args, job, onLine = () => {}, collect = false) {
+function run(binary, args, job, onLine = () => {}, collect = false, onStderrLine = null) {
   return new Promise((resolve, reject) => {
     if (job?.canceled) return reject(new Error("Merge canceled."));
     const child = spawn(getMediaBinary(binary), args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     if (job) job.child = child;
-    let buffer = "", stdout = "", stderr = "", settled = false;
+    let buffer = "", stderrBuffer = "", stdout = "", stderr = "", settled = false;
     const timer = binary === "ffprobe" ? setTimeout(() => { child.kill(); finish(new Error("FFprobe timed out.")); }, 30000) : null;
     function finish(error) {
       if (settled) return;
@@ -37,10 +38,23 @@ function run(binary, args, job, onLine = () => {}, collect = false) {
         lines.forEach(onLine);
       }
     });
-    child.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-14000); });
+    child.stderr.on("data", chunk => {
+      stderr = (stderr + chunk).slice(-14000);
+      if (onStderrLine) {
+        stderrBuffer += chunk;
+        const lines = stderrBuffer.split(/\r?\n/);
+        stderrBuffer = lines.pop();
+        for (const line of lines) onStderrLine(line);
+      }
+    });
     child.on("error", error => finish(new Error("Could not start " + binary + ": " + error.message)));
-    child.on("close", code => finish(job?.canceled ? new Error("Merge canceled.") : code === 0 ? null :
-      new Error(stderr.trim() || binary + " exited with code " + code)));
+    child.on("close", code => {
+      if (settled) return;
+      if (buffer && !collect) onLine(buffer);
+      if (stderrBuffer && onStderrLine) onStderrLine(stderrBuffer);
+      finish(job?.canceled ? new Error("Merge canceled.") : code === 0 ? null :
+        new Error(stderr.trim() || binary + " exited with code " + code));
+    });
   });
 }
 
@@ -73,13 +87,13 @@ function concatLine(file) {
   return "file 'file:" + local.replace(/'/g, "'\\''") + "'";
 }
 
-function ffmpeg(args, job, duration, report) {
+function ffmpeg(args, job, duration, report, onStderrLine = null) {
   return run("ffmpeg", ["-hide_banner", "-nostdin", "-loglevel", "error", "-progress", "pipe:1", "-nostats", ...args], job, line => {
     if (line.startsWith("out_time_us=")) {
       const seconds = Number(line.slice(12)) / 1e6;
       if (Number.isFinite(seconds)) report(Math.max(0, Math.min(1, seconds / duration)));
     }
-  });
+  }, false, onStderrLine);
 }
 
 function getTarget(first) {
@@ -111,6 +125,151 @@ async function normalize(source, target, output, job, report, useAudio) {
   await ffmpeg(args, job, duration, report);
 }
 
+const movExtensions = new Set([".mp4",".mov",".m4v",".3gp"]);
+function inBandTag(codec) { return codec === "h264" ? "avc3" : codec === "hevc" ? "hev1" : null; }
+
+async function prepareCopy(sources, plan, directory, job, report) {
+  const unique = [...new Map(sources.map(s=>[s.file,s])).values()];
+  const total = sum(unique.map(s=>s.duration));
+  const prepared = new Map();
+  const extension = plan.extension === ".mov" ? ".mov" : movExtensions.has(plan.extension) ? ".mp4" : ".mkv";
+  const isMov = movExtensions.has(extension);
+  let elapsed = 0;
+  for (const source of unique) {
+    const output = path.join(directory,"copy-" + prepared.size + extension);
+    const v = videoStream(source);
+    const args = ["-i",source.file,"-map","0:" + v.index];
+    const a = audioStream(source);
+    if (a) args.push("-map","0:" + a.index);
+    args.push("-c","copy","-map_chapters","-1");
+    // Each clip must supply its own SPS/PPS(/VPS), not the first clip's
+    // extradata. avc3/hev1 explicitly permit in-band parameter sets in MP4.
+    if (plan.copy.headers && inBandTag(v.codec_name)) {
+      args.push("-bsf:v",v.codec_name + "_mp4toannexb");
+      if (isMov) args.push("-tag:v",inBandTag(v.codec_name));
+    }
+    if (isMov) args.push("-video_track_timescale","90000");
+    args.push("-n",output);
+    await ffmpeg(args,job,source.duration,p=>report((elapsed+p*source.duration)/total));
+    prepared.set(source.file,await inspect(output,job));
+    elapsed += source.duration;
+    report(elapsed/total);
+  }
+  return sources.map(source=>prepared.get(source.file));
+}
+
+function checkCopyInputs(sources) {
+  const first = sources[0];
+  for (const source of sources) {
+    if (source.streams.length !== first.streams.length ||
+        source.streams.some((stream,i)=>stream.codec_type !== first.streams[i].codec_type ||
+          stream.codec_name !== first.streams[i].codec_name ||
+          timeBase(stream) !== timeBase(first.streams[i]) || !timeBase(stream))) {
+      throw new Error("Stream copy could not align track order, codecs or packet time bases. No output was saved.");
+    }
+  }
+  // Audio codecs can have global decoder configuration (AAC ASC, Vorbis
+  // codebooks, etc.). A different hash is not itself a preflight blocker.
+  // After remuxing, however, we must not interpret packets using an unrelated
+  // global audio header. If it is still different, fail safely, not silently.
+  const audio = sources.map(audioStream).filter(Boolean);
+  if (audio.length > 1 && new Set(audio.map(s=>s.extradata_hash ?? null)).size > 1) {
+    throw new Error("Could not verify a common audio decoder configuration after stream-copy preparation. No output was saved. Re-encode is available as an explicit alternative.");
+  }
+}
+
+function digestFrame(line) {
+  // showinfo runs on the decoder's original planes, before any filtergraph
+  // color conversion. A rawvideo/framemd5 muxer can silently convert the
+  // second clip's color matrix when parameters change, yielding false errors.
+  const match = /\bs:(\d+x\d+)\b.*?\bchecksum:([0-9A-Fa-f]+)\s+plane_checksum:\[([^\]]*)\]/.exec(line);
+  return match ? match[1] + ":" + match[2] + ":" + match[3] + "\n" : null;
+}
+async function decodeVideo(source,job,report,onFrame) {
+  await ffmpeg(["-loglevel","info","-xerror","-noautorotate","-i",source.file,
+    "-map","0:" + videoStream(source).index,"-vf","showinfo","-fps_mode","passthrough",
+    "-enc_time_base:v","1/1000000","-f","null","-"],job,source.duration,report,line=>{
+      const frame = digestFrame(line);
+      if (frame) onFrame(frame);
+    });
+}
+async function countAudio(source,job,report) {
+  const a = audioStream(source);
+  if (!a) return 0;
+  let count = 0, changed = false;
+  await ffmpeg(["-loglevel","info","-xerror","-i",source.file,"-map","0:" + a.index,
+    "-af","ashowinfo","-f","null","-"],job,source.duration,report,line=>{
+    const match = /\bchannels:(\d+) .*?\brate:(\d+) nb_samples:(\d+)\b/.exec(line);
+    if (!match) return;
+    if ((positive(a.channels) && Number(match[1]) !== Number(a.channels)) ||
+        (positive(a.sample_rate) && Number(match[2]) !== Number(a.sample_rate))) changed = true;
+    count += Number(match[3]);
+  });
+  if (!count || changed) throw new Error("Audio verification failed: decoded channel count or sample rate changed, or no samples were decoded. No output was saved.");
+  return count;
+}
+async function verifyCopy(sources,output,job,report) {
+  // Compare per-clip hashes of decoded video planes and frame counts. Cache
+  // only one digest per unique source, not all frames in memory. Repeated
+  // timeline clips still get checked at every occurrence.
+  const unique = [...new Map(sources.map(s=>[s.file,s])).values()];
+  const useAudio = sources.some(audioStream);
+  const work = sum(unique.map(s=>s.duration)) + output.duration;
+  const multiplier = useAudio ? 2 : 1;
+  let elapsed = 0;
+  const progress = (duration,p)=>report((elapsed + duration*p)/(work*multiplier));
+  const expected = new Map();
+  for (const source of unique) {
+    let frames = 0;
+    const hash = createHash("sha256");
+    await decodeVideo(source,job,p=>progress(source.duration,p),frame=>{hash.update(frame);frames++;});
+    if (!frames) throw new Error("Could not verify decoded video frames in " + path.basename(source.file) + ".");
+    elapsed += source.duration;
+    const record = {frames,digest:hash.digest("hex"),samples:0};
+    if (useAudio) {
+      record.samples = await countAudio(source,job,p=>progress(source.duration,p));
+      elapsed += source.duration;
+    }
+    expected.set(source.file,record);
+  }
+  let index = 0, count = 0, hash = createHash("sha256"), mismatch = null;
+  await decodeVideo(output,job,p=>progress(output.duration,p),frame=>{
+    if (mismatch !== null) return;
+    if (index >= sources.length) { mismatch = "extra decoded frames"; return; }
+    const record = expected.get(sources[index].file);
+    hash.update(frame);count++;
+    if (count === record.frames) {
+      if (hash.digest("hex") !== record.digest) { mismatch = "decoded image data differs in timeline clip #" + (index+1); return; }
+      index++; count = 0; hash = createHash("sha256");
+    }
+  });
+  if (mismatch !== null || index !== sources.length || count !== 0) {
+    throw new Error("Stream copy verification failed: " + (mismatch || "decoded frames are missing") + ". No output was saved.");
+  }
+  elapsed += output.duration;
+  if (useAudio) {
+    const actual = await countAudio(output,job,p=>progress(output.duration,p));
+    const samples = sum(sources.map(s=>expected.get(s.file).samples));
+    // Audio priming/padding at independent clip boundaries may legitimately
+    // differ by several packets. Do not confuse that with lost audio tracks.
+    const tolerance = sources.length * Math.max(2048, Number(audioStream(output).sample_rate || 48000) * 0.08);
+    if (Math.abs(actual-samples)>tolerance) throw new Error("Stream copy verification failed: decoded audio sample count differs from the timeline. No output was saved.");
+  }
+  report(1);
+}
+function verifyTrackStructure(sources,output) {
+  const first = sources[0];
+  const signature = source=>source.streams.map(s=>s.codec_type+":"+s.codec_name).sort();
+  if (JSON.stringify(signature(output)) !== JSON.stringify(signature(first))) throw new Error("Output track structure does not match the inputs. No output was saved.");
+  const v = videoStream(first), o = videoStream(output);
+  if (v.width !== o.width || v.height !== o.height) throw new Error("Output resolution does not match the inputs. No output was saved.");
+  const a = audioStream(first), b = audioStream(output);
+  if (a && (!b || (positive(a.sample_rate) && Number(a.sample_rate) !== Number(b.sample_rate)) ||
+      (positive(a.channels) && Number(a.channels) !== Number(b.channels)))) {
+    throw new Error("Output audio parameters do not match the inputs. No output was saved.");
+  }
+}
+
 async function mergeVideo({ jobId, files, outputPath, mode, onProgress = () => {} }) {
   if (jobs.has(jobId)) throw new Error("A merge is already running.");
   if (!["copy", "normalize"].includes(mode)) throw new Error("Choose a merge mode.");
@@ -129,7 +288,17 @@ async function mergeVideo({ jobId, files, outputPath, mode, onProgress = () => {
     catch (error) { if (error.code !== "ENOENT") throw error; }
     directory = await fs.mkdtemp(path.join(path.dirname(path.resolve(outputPath)), ".soleus-merge-"));
     const resultPath = path.join(directory, "result" + extension);
-    let inputs = files;
+    let inputs = files, copyInputs = sources;
+    let copyStart = 0, copyEnd = 99;
+    if (mode === "copy") {
+      if (plan.copy.prepare) {
+        copyStart = 28;
+        copyInputs = await prepareCopy(sources,plan,directory,job,p=>report(copyStart*p));
+        inputs = copyInputs.map(source=>source.file);
+      }
+      checkCopyInputs(copyInputs);
+      if (plan.copy.verify) copyEnd = 55;
+    }
     if (mode === "normalize") {
       const target = getTarget(sources[0]), useAudio = sources.some(audioStream);
       const cache = new Map();
@@ -147,15 +316,22 @@ async function mergeVideo({ jobId, files, outputPath, mode, onProgress = () => {
     const list = path.join(directory, "concat.ffconcat");
     await fs.writeFile(list, "ffconcat version 1.0\n" + inputs.map(concatLine).join("\n") + "\n", "utf8");
     const args = ["-f", "concat", "-safe", "0", "-i", list, "-map", "0", "-c", "copy", "-map_chapters", "-1"];
-    if ([".mp4", ".mov", ".m4v", ".3gp"].includes(extension)) args.push("-movflags", "+faststart");
+    if (movExtensions.has(extension)) {
+      if (mode === "copy" && plan.copy.headers && inBandTag(videoStream(sources[0]).codec_name)) args.push("-tag:v",inBandTag(videoStream(sources[0]).codec_name));
+      args.push("-movflags", "+faststart");
+    }
     args.push("-n", resultPath);
     // FFmpeg may adjust small AAC priming DTS overlaps at clip boundaries.
     // The streams are copied, not decoded; validate the result before publishing.
-    await ffmpeg(args, job, plan.duration, p => report(mode === "copy" ? p * 99 : 90 + p * 9));
+    await ffmpeg(args, job, plan.duration, p => report(mode === "copy" ? copyStart + p*(copyEnd-copyStart) : 90 + p*9));
     const verified = await inspect(resultPath, job);
     const stats = await fs.stat(resultPath);
     if (!stats.size || Math.abs(verified.duration - plan.duration) > Math.max(1, sources.length * 0.25)) {
       throw new Error("Output duration did not match the timeline. No file was saved.");
+    }
+    if (mode === "copy") {
+      verifyTrackStructure(sources,verified);
+      if (plan.copy.verify) await verifyCopy(sources,verified,job,p=>report(copyEnd + p*(99-copyEnd)));
     }
     if (job.canceled) throw new Error("Merge canceled.");
     // Exclusive publication protects sources and any concurrently created output.
