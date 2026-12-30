@@ -31,7 +31,7 @@
     <p id="crop-hint" class="crop-hint" aria-live="polite"></p>
     <div class="crop-output"><span>VISIBLE OUTPUT</span><strong id="crop-resolution">—</strong><small id="crop-source-size">—</small></div>
     <div class="crop-notice"><strong>No re-encode · Display crop</strong><p>Changes the visible frame in the encoded video. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p></div>
-    <button id="crop-export" class="primary-button crop-export" type="button" disabled>Export cropped video →</button>
+    <button id="crop-done" class="secondary-button" type="button" disabled>Done · Continue to Video Trim</button><button id="crop-export" class="primary-button crop-export" type="button" disabled>Export cropped video →</button>
   `;
   inspector.insertBefore(panel, progressCard);
   const overlay = document.createElement("div");
@@ -48,6 +48,8 @@
   const fields = Object.fromEntries(["x", "y", "width", "height"].map(key => [key, $("crop-" + key)]));
   const controls = $("crop-controls");
   const cropExport = $("crop-export");
+  const cropDone = $("crop-done");
+  window.soleusEditDraft = null;
   const compatibility = $("crop-compatibility");
   const hint = $("crop-hint");
   const presets = [...panel.querySelectorAll("[data-ratio]")];
@@ -117,6 +119,8 @@
     });
     const validFields = valid(readFields());
     cropExport.disabled = isExporting || !validFields || isFull(rect);
+    cropDone.disabled = isExporting || !validFields;
+    if (validFields && window.soleusEditDraft?.path === currentFile?.path) window.soleusEditDraft.crop = isFull(rect) ? null : { ...rect };
     cropResolution.textContent = validFields ? rect.width + " × " + rect.height : "—";
     cropResolution.title = validFields ? rect.width + " × " + rect.height + " pixels" : "";
     hint.textContent = !info?.supported ? "" : !validFields ? "Use even pixel values within the source frame (minimum 2 × 2)." :
@@ -219,6 +223,7 @@
     setRect({ x, y, width, height });
   });
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, () => { drag = null; });
+  cropDone.addEventListener("click", () => { if (!valid(readFields()) || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.crop = isFull(rect) ? null : { ...rect }; setMode("trim"); setMessage("Crop selection saved. Set the trim range and export both edits."); });
   navCrop.addEventListener("click", () => setMode("crop"));
   navTrim.addEventListener("click", () => setMode("trim"));
   document.addEventListener("soleus:source-changed", () => {
@@ -241,6 +246,7 @@
 
   cropExport.addEventListener("click", async () => {
     if (mode !== "crop" || isExporting || importButton.disabled || !valid(readFields()) || isFull(rect)) return;
+    if (window.soleusEditDraft?.path === currentFile.path && window.soleusEditDraft.trim) { setMode("trim"); setMessage("A trim edit is pending. Export both edits from Video Trim."); return; }
     isExporting = true;
     activeJobId = crypto.randomUUID();
     importButton.disabled = changeVideoButton.disabled = navCrop.disabled = navTrim.disabled = true;
