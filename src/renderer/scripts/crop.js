@@ -29,6 +29,7 @@
         <button type="button" data-ratio="4:5">4:5</button>
       </div>
     </fieldset>
+    <fieldset id="crop-fill" class="crop-fill"><div class="crop-label-row"><span>Outside area</span></div><div class="crop-presets"><button type="button" data-fill="crop" class="selected" aria-pressed="true">Remove · No re-encode</button><button type="button" data-fill="black" aria-pressed="false">Fill · Black</button><button type="button" data-fill="white" aria-pressed="false">Fill · White</button></div></fieldset>
     <p id="crop-hint" class="crop-hint" aria-live="polite"></p>
     <div class="crop-output"><span>VISIBLE OUTPUT</span><strong id="crop-resolution">—</strong><small id="crop-source-size">—</small></div>
     <div class="crop-notice"><strong>No re-encode · Display crop</strong><p>Changes the visible frame in the encoded video. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p></div>
@@ -55,6 +56,9 @@
   const hint = $("crop-hint");
   const presets = [...panel.querySelectorAll("[data-ratio]")];
   const cropResolution = $("crop-resolution");
+  let fillMode = "crop";
+  const fillButtons = [...panel.querySelectorAll("[data-fill]")];
+  function editSpec() { return isFull(rect) ? null : { ...rect, fill: fillMode }; }
   let mode = "trim", info = null, rect = null, sourcePath = null, token = 0, drag = null, lockedRatio = null;
   function selectPreset(name) { presets.forEach(button => button.classList.toggle("selected", button.dataset.ratio === name)); box.classList.toggle("ratio-locked", lockedRatio !== null); }
   function unlockRatio() { lockedRatio = null; selectPreset("free"); }
@@ -114,6 +118,9 @@
     overlay.classList.toggle("locked", isExporting);
   }
   function sync() {
+    fillButtons.forEach(button => { button.classList.toggle("selected", button.dataset.fill === fillMode); button.setAttribute("aria-pressed", String(button.dataset.fill === fillMode)); button.disabled = !info?.supported || isExporting; });
+    box.style.setProperty("--crop-mask", fillMode === "crop" ? "rgba(8,4,16,.68)" : fillMode);
+    panel.querySelector(".crop-notice").innerHTML = fillMode === "crop" ? "<strong>No re-encode · Display crop</strong><p>Changes the visible frame. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p>" : "<strong>Re-encode required · " + fillMode + " fill</strong><p>Keeps the original frame size and replaces everything outside the selected area with solid " + fillMode + ". Audio is copied.</p>";
     controls.disabled = !info?.supported || isExporting;
     presets.forEach(button => {
       if (!info?.supported || button.dataset.ratio === "source") return;
@@ -123,14 +130,15 @@
     const validFields = valid(readFields());
     cropExport.disabled = isExporting || !validFields || isFull(rect);
     cropDone.disabled = isExporting || !validFields;
-    if (validFields && window.soleusEditDraft?.path === currentFile?.path) window.soleusEditDraft.crop = isFull(rect) ? null : { ...rect };
-    cropResolution.textContent = validFields ? rect.width + " × " + rect.height : "—";
+    if (validFields && window.soleusEditDraft?.path === currentFile?.path) window.soleusEditDraft.crop = editSpec();
+    cropResolution.textContent = validFields ? (fillMode === "crop" ? rect.width + " × " + rect.height : info.width + " × " + info.height) : "—";
     cropResolution.title = validFields ? rect.width + " × " + rect.height + " pixels" : "";
     hint.textContent = !info?.supported ? "" : !validFields ? "Use even pixel values within the source frame (minimum 2 × 2)." :
       !previewReady() ? "Preview unavailable or loading. You can still enter exact coordinates." :
       isFull(rect) ? "Drag a corner inward, or choose an aspect preset." : "Drag the area or resize from its corners. Values snap to 2 px.";
     updateOverlay();
   }
+  fillButtons.forEach(button => button.addEventListener("click", () => { if (!isExporting) { fillMode = button.dataset.fill; sync(); } }));
   function setRect(next) {
     if (!valid(next)) return;
     rect = next;
@@ -285,11 +293,11 @@
       if (payload.jobId !== activeJobId || cancelRequested) return;
       progressFill.style.width = payload.percent + "%";
       progressPercent.textContent = payload.percent + "%";
-      progressTitle.textContent = payload.percent >= 96 ? "Verifying output…" : "Copying streams · No re-encode";
+      progressTitle.textContent = payload.percent >= 96 ? "Verifying output…" : fillMode === "crop" ? "Copying streams · No re-encode" : "Encoding video · Copying audio";
       cancelButton.hidden = payload.percent >= 96;
     });
     try {
-      const result = await window.soleus.media.cropVideo({ jobId: activeJobId, inputPath: currentFile.path, rect: { ...rect } });
+      const result = await window.soleus.media.cropVideo({ jobId: activeJobId, inputPath: currentFile.path, rect: editSpec() });
       if (result.canceled) {
         status.textContent = "Ready";
         setMessage("Crop canceled before export.");
@@ -301,7 +309,7 @@
       progressPercent.hidden = true;
       progressTitle.textContent = "✓ Crop complete";
       status.textContent = "Crop complete";
-      setMessage("Saved " + result.outputPath + " · " + result.width + " × " + result.height + " · " + formatBytes(result.size) + ". Streams copied; no re-encoding.", "success");
+      setMessage("Saved " + result.outputPath + " · " + result.width + " × " + result.height + " · " + formatBytes(result.size) + (fillMode === "crop" ? ". Streams copied; no re-encoding." : ". Video re-encoded; audio copied."), "success");
     } catch (error) {
       status.textContent = cancelRequested ? "Crop canceled" : "Crop failed";
       progressTitle.textContent = status.textContent;
