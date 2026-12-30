@@ -29,7 +29,35 @@
         <button type="button" data-ratio="4:5">4:5</button>
       </div>
     </fieldset>
-    <fieldset id="crop-fill" class="crop-fill"><div class="crop-label-row"><span>Outside area</span></div><div class="crop-presets"><button type="button" data-fill="crop" class="selected" aria-pressed="true">Remove · No re-encode</button><button type="button" data-fill="black" aria-pressed="false">Fill · Black</button><button type="button" data-fill="white" aria-pressed="false">Fill · White</button></div></fieldset>
+    <fieldset id="crop-fill" class="crop-fill"><div class="crop-label-row"><span>Outside area</span></div><div class="crop-fill-options">
+      <button type="button" data-fill="crop" class="crop-fill-option selected" aria-pressed="true">
+        <svg class="crop-fill-preview crop-fill-preview-remove" viewBox="0 0 96 58" role="img" aria-label="Only the selected frame remains visible">
+          <rect x="1" y="1" width="94" height="56" rx="7" fill="#171120" stroke="#58466e"/>
+          <path d="M27 8h42v42H27z" fill="#302343" stroke="#b995ff" stroke-width="2"/>
+          <circle cx="60" cy="19" r="5" fill="#cbb4ff"/>
+          <path d="m31 44 12-14 8 8 6-7 8 13z" fill="#9670d8"/>
+        </svg>
+        <span class="crop-fill-name">Remove</span><small>No re-encode</small>
+      </button>
+      <button type="button" data-fill="black" class="crop-fill-option" aria-pressed="false">
+        <svg class="crop-fill-preview crop-fill-preview-black" viewBox="0 0 96 58" role="img" aria-label="Black fills the area outside the selected frame">
+          <rect x="1" y="1" width="94" height="56" rx="7" fill="#050507" stroke="#58466e"/>
+          <rect x="27" y="8" width="42" height="42" fill="#302343" stroke="#b995ff" stroke-width="2"/>
+          <circle cx="60" cy="19" r="5" fill="#cbb4ff"/>
+          <path d="m31 44 12-14 8 8 6-7 8 13z" fill="#9670d8"/>
+        </svg>
+        <span class="crop-fill-name">Fill · Black</span><small>Re-encode video</small>
+      </button>
+      <button type="button" data-fill="white" class="crop-fill-option" aria-pressed="false">
+        <svg class="crop-fill-preview crop-fill-preview-white" viewBox="0 0 96 58" role="img" aria-label="White fills the area outside the selected frame">
+          <rect x="1" y="1" width="94" height="56" rx="7" fill="#f7f5fb" stroke="#b8afc5"/>
+          <rect x="27" y="8" width="42" height="42" fill="#302343" stroke="#8c68ca" stroke-width="2"/>
+          <circle cx="60" cy="19" r="5" fill="#cbb4ff"/>
+          <path d="m31 44 12-14 8 8 6-7 8 13z" fill="#9670d8"/>
+        </svg>
+        <span class="crop-fill-name">Fill · White</span><small>Re-encode video</small>
+      </button>
+    </div></fieldset>
     <p id="crop-hint" class="crop-hint" aria-live="polite"></p>
     <div class="crop-output"><span>VISIBLE OUTPUT</span><strong id="crop-resolution">—</strong><small id="crop-source-size">—</small></div>
     <div class="crop-notice"><strong>No re-encode · Display crop</strong><p>Changes the visible frame in the encoded video. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p></div>
