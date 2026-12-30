@@ -130,7 +130,14 @@
     emptyState.querySelector(".supported").textContent = active
       ? "H.264 / HEVC · MP4 · MOV · M4V · MKV"
       : "MP4 · MKV · MOV · AVI · WEBM · and more";
-    if (active && currentFile) inspectSource();
+    if (active && currentFile) {
+      if (window.soleusEditDraft?.path === currentFile.path && window.soleusEditDraft.previewFileUrl && videoPreview.src !== window.soleusEditDraft.previewFileUrl) {
+        videoPreview.pause();
+        videoPreview.src = currentFile.fileUrl;
+        videoPreview.load();
+      }
+      inspectSource();
+    }
     else updateOverlay();
     setMessage(active ? "Crop uses bitstream display boundaries; the source stays unchanged." : "Your source file is never modified.");
   }
@@ -305,7 +312,32 @@
     setRect({ x, y, width, height });
   });
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, () => { drag = null; });
-  cropDone.addEventListener("click", () => { if (!currentFile || !valid(rect) || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.crop = editSpec(); cropSaved = true; cropDone.textContent = "Done ✓"; cropDone.classList.add("crop-done-saved"); setMessage("Crop selection saved. Use Export cropped video to create the output.", "success"); });
+  cropDone.addEventListener("click", async () => {
+    if (!currentFile || !valid(rect) || isExporting || cropDone.disabled) return;
+    const source = currentFile;
+    const crop = editSpec();
+    cropDone.disabled = true;
+    setMessage("Creating a temporary cropped preview…");
+    try {
+      const preview = await window.soleus.media.createCropPreview({ inputPath: source.path, rect: crop });
+      if (currentFile?.path !== source.path) throw new Error("The selected source video changed while creating the preview.");
+      window.soleusEditDraft = window.soleusEditDraft?.path === source.path ? window.soleusEditDraft : { path: source.path };
+      window.soleusEditDraft.crop = crop;
+      window.soleusEditDraft.previewFileUrl = preview.fileUrl;
+      cropSaved = true;
+      cropDone.textContent = "Done ✓";
+      cropDone.classList.add("crop-done-saved");
+      videoPreview.pause();
+      videoPreview.src = preview.fileUrl;
+      videoPreview.load();
+      setMessage("Temporary cropped preview is ready. You can continue in Trim or return to Crop to adjust it.", "success");
+      setMode("trim");
+    } catch (error) {
+      setMessage(error.message || "Could not create the cropped preview.", "error");
+    } finally {
+      if (mode === "crop") sync();
+    }
+  });
   navCrop.addEventListener("click", () => setMode("crop"));
   navTrim.addEventListener("click", () => setMode("trim"));
   document.addEventListener("soleus:source-changed", () => {
