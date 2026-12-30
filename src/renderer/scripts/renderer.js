@@ -115,6 +115,11 @@ let selectionPreviewEnd = 0;
 const FRAME_STEP = 1 / 30;
 
 let currentFile = null;
+window.soleusEditDraft = null;
+const trimDoneButton = document.createElement("button");
+trimDoneButton.type = "button"; trimDoneButton.className = "secondary-button"; trimDoneButton.textContent = "Done · Continue to Crop";
+exportButton.before(trimDoneButton);
+trimDoneButton.addEventListener("click", () => { const range = readRange(); if (!range || !currentFile || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.trim = { start: range.start, end: range.end, mode: editMode }; $("nav-crop").click(); setMessage("Trim selection saved. Set the crop and export both edits."); });
 let importedFiles = [];
 let durationSeconds = 0;
 let activeJobId = null;
@@ -464,7 +469,8 @@ async function exportTrim() {
       start: range.start,
       end: range.end,
       duration: durationSeconds,
-      mode: editMode
+      mode: editMode,
+      crop: window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft.crop : null
     });
     if (result.canceled) {
       status.textContent = "Ready";
