@@ -614,3 +614,51 @@ button.nav-item:not(.active):hover { background:#21182f; color:#eee7ff; }
 @media (max-width: 1000px) {
   .crop-mode .editor-top-grid { grid-template-columns:minmax(140px,.7fr) minmax(300px,2fr) minmax(238px,1fr); gap:9px; }
 }
+
+
+/* Crop fullscreen: reserve dedicated rows for transport and seek controls. */
+.crop-mode .editor-preview-panel .preview-card:fullscreen {
+  display:flex;
+  flex-direction:column;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  max-height:none;
+  margin:0;
+  overflow:hidden;
+}
+.crop-mode .editor-preview-panel .preview-card:fullscreen .preview-heading {
+  flex:0 0 auto;
+}
+.crop-mode .editor-preview-panel .preview-card:fullscreen .preview-stage {
+  flex:1 1 0;
+  width:100%;
+  height:0;
+  min-height:0;
+  max-height:none;
+  aspect-ratio:auto;
+  overflow:hidden;
+}
+.crop-mode .editor-preview-panel .preview-card:fullscreen #video-preview {
+  width:100%;
+  height:100%;
+  min-height:0;
+  max-height:none;
+  object-fit:contain;
+}
+.crop-mode .editor-preview-panel .preview-card:fullscreen .player-controls {
+  position:relative;
+  flex:0 0 auto;
+  width:100%;
+  box-sizing:border-box;
+  padding:12px 24px;
+  background:#101019;
+}
+.crop-mode .editor-preview-panel .preview-card:fullscreen .crop-seek:not([hidden]) {
+  position:relative;
+  flex:0 0 auto;
+  width:100%;
+  box-sizing:border-box;
+  padding:12px 24px;
+}
