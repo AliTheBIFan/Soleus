@@ -38,7 +38,7 @@
   const overlay = document.createElement("div");
   overlay.className = "crop-overlay";
   overlay.hidden = true;
-  overlay.innerHTML = '<div class="crop-rect" id="crop-rect" aria-hidden="true"><div class="crop-grid"></div><span class="crop-handle nw" data-handle="nw"></span><span class="crop-handle ne" data-handle="ne"></span><span class="crop-handle sw" data-handle="sw"></span><span class="crop-handle se" data-handle="se"></span></div>';
+  overlay.innerHTML = '<div class="crop-rect" id="crop-rect" aria-hidden="true"><div class="crop-grid"></div><span class="crop-handle nw" data-handle="nw"></span><span class="crop-handle ne" data-handle="ne"></span><span class="crop-handle sw" data-handle="sw"></span><span class="crop-handle se" data-handle="se"></span><span class="crop-edge n" data-handle="n"></span><span class="crop-edge s" data-handle="s"></span><span class="crop-edge e" data-handle="e"></span><span class="crop-edge w" data-handle="w"></span></div>';
   stage.append(overlay);
   const box = $("crop-rect");
   const seek = document.createElement("div");
@@ -222,6 +222,22 @@
       y = clamp(r.y + dy, 0, info.height - height);
     } else if (lockedRatio) {
       const [a,b] = lockedRatio;
+      if (h.length === 1) {
+        const step = a%2 || b%2 ? 2 : 1;
+        const horizontal = h === "e" || h === "w";
+        const westEdge = h === "w", northEdge = h === "n";
+        const cx = r.x+r.width/2, cy = r.y+r.height/2;
+        const maxW = horizontal ? (westEdge ? r.x+r.width : info.width-r.x) : 2*Math.min(cx,info.width-cx);
+        const maxH = horizontal ? 2*Math.min(cy,info.height-cy) : (northEdge ? r.y+r.height : info.height-r.y);
+        const maxK = Math.floor(Math.min(maxW/a,maxH/b)/step)*step;
+        if (maxK < step) return;
+        const desired = horizontal ? (r.width+(westEdge?-dx:dx))/a : (r.height+(northEdge?-dy:dy))/b;
+        const k = clamp(Math.round(desired/step)*step,step,maxK);
+        width=a*k; height=b*k;
+        x=horizontal ? (westEdge?r.x+r.width-width:r.x) : cx-width/2;
+        y=horizontal ? cy-height/2 : (northEdge?r.y+r.height-height:r.y);
+        x=snap(x); y=snap(y);
+      } else {
       const west = h.includes("w"), north = h.includes("n");
       const anchorX = west ? r.x+r.width : r.x, anchorY = north ? r.y+r.height : r.y;
       const maxW = west ? anchorX : info.width-anchorX, maxH = north ? anchorY : info.height-anchorY;
@@ -232,6 +248,7 @@
       const k = clamp(Math.round(desiredK/step)*step,step,maxK);
       if (maxK < step) return;
       width=a*k; height=b*k; x=west?anchorX-width:anchorX; y=north?anchorY-height:anchorY;
+      }
     } else {
       if (h.includes("w")) { x = clamp(r.x + dx, 0, r.x + r.width - 2); width = r.x + r.width - x; }
       if (h.includes("e")) width = clamp(r.width + dx, 2, info.width - r.x);
