@@ -124,11 +124,22 @@ Use an FFmpeg build with the filters, bitstream filters, and encoders required b
 
 1. Import one or more videos into the shared media library.
 2. Inspect the source metadata and preview the media.
-3. Choose Trim, Crop, or Merge and configure the operation.
+3. Choose Video Trimmer, Crop & Rotate, Merge & Fix, or Audio Extractor and configure the operation.
 4. Review compatibility and estimated size where available.
 5. Export the result and check it in your target player.
 
 The application is designed to leave source files unchanged. Verify the output, especially when using stream-copy editing.
+
+### Audio Extractor
+
+Open Audio Extractor, add videos from Imported Videos or Edited Videos, and arrange the clips left to right. Each clip can use a different audio track; the source preview is separate from the exported audio timeline.
+
+- **Original quality:** stream-copy compatible audio without encoding. Output uses an audio-only container suitable for the source codec (e.g. AAC → M4A, MP3 → MP3). A single FLAC track stays FLAC; multiple FLAC clips use audio-only Matroska (.mka) to preserve their packets and timeline.
+- **Convert:** choose MP3, AAC/M4A, Opus, FLAC or WAV, then select sample rate, mono/stereo, and bitrate or bit depth as appropriate. Selected tracks are decoded to uniform PCM, joined, and encoded once at export. Encoder availability depends on the local FFmpeg build.
+- Audio-incompatible sources are not automatically transcoded. Videos with no audio must be removed or explicitly included as silence in conversion mode.
+- The Inspector shows audio-track duration and approximate output size. FLAC conversion displays an uncompressed-size reference, not a guaranteed compressed size. Encoder padding and muxer overhead can affect final duration and size.
+- Nothing is exported until **Export audio** is clicked and a save location is confirmed. Exported audio is saved as a separate file; video source files and video edits remain unchanged.
+- All players share a preview-only playback speed control (0.25× to 4×). It never changes the actual duration or speed of an exported video or audio file. Video Trimmer displays clip duration to milliseconds.
 
 ## Project structure
 

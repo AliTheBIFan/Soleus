@@ -99,9 +99,9 @@ function fixture(){
   for(const node of document.querySelectorAll("[id]"))node.ownerDocument=document;
   el("preview-card").requestFullscreen=async()=>{document.fullscreenElement=el("preview-card");document.dispatchEvent({type:"fullscreenchange"});};
   const files=["one","two"].map(name=>({name:name+".mp4",path:"/media/"+name+".mp4",fileUrl:"file:///media/"+name+".mp4",size:5000000,duration:10,streams:[{type:"video",codec:"h264",width:1920,height:1080,frameRate:"30/1"}]}));
-  const requests={trim:[],split:[],crop:[],preview:[],export:[],merge:[],remove:[],cleanup:[]};
+  const requests={trim:[],split:[],crop:[],preview:[],export:[],merge:[],remove:[],cleanup:[],audioInspect:[],audioExport:[],audioCancel:[]};
   let sourceIndex=0;
-  const window={addEventListener(){},soleusMergeSequence:require("../src/renderer/scripts/merge-sequence"),soleusMergeInspector:require("../src/renderer/scripts/merge-inspector"),soleusEditorThumbnails:file=>{
+  const window={addEventListener(){},confirm:()=>true,soleusAudioFormats:require("../src/shared/audio-formats"),soleusMergeSequence:require("../src/renderer/scripts/merge-sequence"),soleusMergeInspector:require("../src/renderer/scripts/merge-inspector"),soleusEditorThumbnails:file=>{
     const thumb=document.createElement("span");thumb.className="media-bin-thumb";thumb.setAttribute("data-url",file.fileUrl);return thumb;
   },soleus:{versions:{electron:"test",chrome:"test"},media:{
     importMergeVideos:async()=>({files:[files[sourceIndex++]].filter(Boolean),errors:[],canceled:false}),
@@ -123,6 +123,16 @@ function fixture(){
             height:request.rect?.fill==="crop"?request.rect.height:swap?stream.width:stream.height}:stream)};
     },
     inspectMerge:async clips=>{requests.merge.push(clips);return {sources:[],issues:[],canCopy:true,copy:{},limitations:[]};},
+    inspectAudio:async (clips,settings)=>{
+      requests.audioInspect.push({clips,settings});
+      const sources=clips.map(clip=>{const file=window.soleusMediaLibrary.get(clip.path),tracks=file.streams.filter(s=>s.type==="audio");return {tracks,track:clip.track,duration:tracks[clip.track]?.duration||file.duration};});
+      const missing=sources.filter(s=>!s.tracks.length).length, conversion=settings.format!=="original";
+      const ready=missing<sources.length&&(!missing||conversion&&settings.silence);
+      return {sources,missing,ready,conversion,canCopy:!missing,error:ready?null:"A clip has no selected audio track.",duration:sources.reduce((n,s)=>n+(s.tracks.length||settings.silence?s.duration:0),0),estimatedBytes:ready?100000:0,extension:conversion?".mp3":".m4a",codec:conversion?"mp3":"aac",availableFormats:[]};
+    },
+    extractAudio:async request=>{requests.audioExport.push(request);return {canceled:false,outputPath:"/audio.mp3",duration:10,size:12345,reencoded:request.settings.format!=="original"};},
+    onAudioProgress:callback=>{requests.audioProgress=callback;return ()=>{requests.audioProgress=null;};},
+    cancelAudio:jobId=>{requests.audioCancel.push(jobId);},
     trimVideo:async request=>{requests.trim.push(request);return {canceled:false,outputPath:"/out.mp4",size:1234};},
     splitVideo:async request=>{requests.split.push(request);return {canceled:true};},
     cropVideo:async request=>{requests.crop.push(request);return {canceled:false,outputPath:"/crop.mp4",width:request.rect.width,height:request.rect.height,size:1234};},
@@ -132,7 +142,7 @@ function fixture(){
   }}};
   windowRef=window;
   const context=vm.createContext({document,window,crypto,CustomEvent:class{constructor(type,options={}){this.type=type;Object.assign(this,options);}},ResizeObserver:class{observe(){}},setTimeout,clearTimeout,setInterval,clearInterval});
-  for(const script of ["media-library.js","renderer.js","media-batch.js","trim-distance.js","crop-layout.js","crop.js","merge.js"])vm.runInContext(fs.readFileSync(path.join(root,"scripts",script),"utf8"),context,{filename:script});
+  for(const script of ["media-library.js","renderer.js","media-batch.js","trim-distance.js","crop-layout.js","crop.js","merge.js","audio-extractor.js","playback-speed.js"])vm.runInContext(fs.readFileSync(path.join(root,"scripts",script),"utf8"),context,{filename:script});
   return {el,document,window,context,requests,files};
 }
 
@@ -727,4 +737,80 @@ test("distance trim sets current keep range, batch computes separately and allow
   set("distance-start",-1);assert.equal(el("distance-apply-to").disabled,true);
   set("distance-start",12);assert.equal(el("distance-set-range").disabled,true);
   assert.equal(el("distance-apply-to").disabled,false);
+});
+
+const audioTick=()=>new Promise(resolve=>setTimeout(resolve,160));
+test("Trim duration includes milliseconds and all preview speed controls share playback-only state",async()=>{
+  const {el,context,requests}=fixture();
+  el("empty-import-button").click();await tick();
+  vm.runInContext("setRange(2.123,7.456)",context);
+  assert.equal(el("clip-duration").textContent,"00:00:05.333");
+  const ids=["video-preview","selection-preview-video","merge-video","audio-video"];
+  el("video-preview-speed").click();assert.equal(el("video-preview-speed-menu").hidden,false);
+  const two=el("video-preview-speed-menu").querySelectorAll("button").find(button=>button.dataset.speedRate==="2");
+  two.click();
+  assert.equal(el("video-preview-speed-menu").hidden,true);
+  for(const id of ids){
+    assert.equal(el(id+"-speed").textContent,"2×");assert.equal(el(id).playbackRate,2);assert.equal(el(id).defaultPlaybackRate,2);
+    el(id).playbackRate=1;el(id).fire("loadedmetadata");assert.equal(el(id).playbackRate,2);
+  }
+  el("nav-audio").click();el("audio-video-speed").click();assert.equal(el("audio-video-speed-menu").hidden,false);
+  el("nav-merge").click();assert.equal(el("audio-video-speed-menu").hidden,true);
+  assert.equal(requests.audioExport.length,0);assert.equal(requests.preview.length,0);
+});
+
+test("Audio draft uses shared Media, preserves ordering and track selections, and exports only on demand",async()=>{
+  const {el,files,requests,window}=fixture();
+  for(const file of files)file.streams.push({type:"audio",codec:"aac",sampleRate:48000,channels:2,duration:9.25});
+  files[1].streams.push({type:"audio",codec:"aac",sampleRate:48000,channels:2,duration:8.5,language:"eng"});
+  el("empty-import-button").click();await tick();el("import-button").click();await tick();
+  el("nav-merge").click();el("merge-media-list").children[0].querySelector(".merge-add").click();
+  el("nav-audio").click();assert.equal(el("merge-workspace").hidden,true);assert.equal(el("audio-workspace").hidden,false);
+  for(const row of el("audio-media-list").children)row.querySelector(".merge-add").click();
+  assert.equal(el("audio-export").disabled,true);await audioTick();
+  assert.equal(el("audio-duration").textContent,"00:00:18.500");assert.equal(el("audio-export").disabled,false);
+  el("audio-track-select").value="1";el("audio-track-select").fire("change");await audioTick();
+  assert.equal(el("audio-duration").textContent,"00:00:17.750");
+  el("audio-left").click();el("audio-duplicate").click();await audioTick();
+  const ordered=requests.audioInspect.at(-1).clips.map(clip=>[clip.path,clip.track]);
+  assert.deepEqual(JSON.parse(JSON.stringify(ordered)),[["/media/two.mp4",1],["/media/two.mp4",1],["/media/one.mp4",0]]);
+  assert.equal(requests.audioExport.length,0);
+  el("audio-format").value="mp3";el("audio-format").fire("change");await audioTick();
+  assert.equal(el("audio-convert-fields").hidden,false);assert.equal(el("audio-bitrate").value,"192");
+  el("audio-bitrate").value="320";el("audio-bitrate").fire("change");await audioTick();
+  el("nav-trimmer").click();assert.equal(el("audio-workspace").hidden,true);assert.equal(el("editor").hidden,false);
+  el("nav-audio").click();await audioTick();assert.equal(el("audio-track").querySelectorAll(".merge-clip").length,3);
+  assert.equal(el("audio-bitrate").value,"320");assert.equal(requests.audioExport.length,0);
+  el("audio-export").click();await tick();
+  assert.equal(requests.audioExport.length,1);assert.equal(requests.audioExport[0].settings.bitrate,320);
+  assert.equal(requests.audioExport[0].settings.format,"mp3");
+  assert.deepEqual(JSON.parse(JSON.stringify(requests.audioExport[0].clips.map(clip=>[clip.path,clip.track]))),JSON.parse(JSON.stringify(ordered)));
+  assert.match(el("audio-message").textContent,/Audio converted/);
+  assert.equal(window.soleusAudioUsage(files[1].path),2);
+  el("audio-media-list").children[1].querySelector(".media-delete-button").click();
+  assert.match(el("media-delete-impact").textContent,/2 clips from the Audio timeline/);
+  el("media-delete-yes").click();await tick();assert.equal(el("audio-track").querySelectorAll(".merge-clip").length,1);
+  el("nav-merge").click();assert.equal(el("audio-workspace").hidden,true);assert.equal(el("merge-track").querySelectorAll(".merge-clip").length,1);
+});
+
+test("Audio preflight rejects silent clips until explicitly included and ignores superseded checks",async()=>{
+  const {el,files,window,requests}=fixture();
+  files[0].streams.push({type:"audio",codec:"aac",duration:9});
+  el("nav-audio").click();el("audio-import").click();await tick();el("audio-import").click();await tick();
+  const inspect=window.soleus.media.inspectAudio;let resolveOld;
+  window.soleus.media.inspectAudio=()=>new Promise(resolve=>{resolveOld=resolve;});
+  el("audio-media-list").children[0].querySelector(".merge-add").click();await audioTick();
+  window.soleus.media.inspectAudio=inspect;
+  el("audio-media-list").children[1].querySelector(".merge-add").click();await audioTick();
+  assert.equal(el("audio-export").disabled,true);resolveOld({ready:true,extension:".mp3",duration:99});await tick();
+  assert.equal(el("audio-export").disabled,true);
+  el("audio-format").value="mp3";el("audio-format").fire("change");await audioTick();
+  assert.equal(el("audio-silence-row").hidden,false);assert.equal(el("audio-export").disabled,true);
+  el("audio-silence").checked=true;el("audio-silence").fire("change");await audioTick();
+  assert.equal(el("audio-export").disabled,false);
+  let finish;window.soleus.media.extractAudio=request=>{requests.audioExport.push(request);return new Promise(resolve=>{finish=resolve;});};
+  el("audio-export").click();assert.equal(el("nav-merge").disabled,true);assert.equal(el("audio-clear").disabled,true);
+  requests.audioProgress({jobId:requests.audioExport[0].jobId,percent:30});assert.equal(el("audio-cancel").disabled,false);
+  el("audio-cancel").click();assert.equal(requests.audioCancel.length,1);finish({canceled:true});await tick();
+  assert.equal(el("nav-merge").disabled,false);assert.equal(el("audio-export").disabled,false);
 });

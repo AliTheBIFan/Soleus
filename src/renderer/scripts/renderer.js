@@ -101,7 +101,7 @@ function editorButtonLabel(button, icon, label = "") {
 document.querySelectorAll("[data-editor-icon]").forEach(element => {
   element.insertAdjacentHTML("afterbegin", soleusIcon(element.dataset.editorIcon) + " ");
 });
-document.querySelectorAll(".nav-icon").forEach((node, i) => { node.innerHTML = soleusIcon(["scissors", "crop", "merge"][i]); });
+document.querySelectorAll(".nav-icon").forEach((node, i) => { node.innerHTML = soleusIcon(["scissors", "crop", "merge", "waveform"][i]); });
 editorButtonLabel(importButton, "plus", "Import videos");
 editorButtonLabel(emptyImportButton, "plus", "Choose video");
 editor.querySelector(".source-icon").innerHTML = soleusIcon("film");
@@ -157,7 +157,7 @@ function selectEditorMedia(file) {
 function lockEditorSave(value) {
   isExporting = value;
   importButton.disabled = emptyImportButton.disabled = changeVideoButton.disabled = value;
-  for (const id of ["nav-trimmer", "nav-crop", "nav-merge"]) $(id).disabled = value;
+  for (const id of ["nav-trimmer", "nav-crop", "nav-merge", "nav-audio"]) $(id).disabled = value;
   updateRangeDisplay();
   renderMediaBin();
 }
@@ -184,12 +184,12 @@ let isExporting = false;
 let removeProgressListener = null;
 
 function formatTime(seconds, milliseconds = true) {
-  if (!Number.isFinite(seconds)) return "00:00:00";
-  const safe = Math.max(0, seconds);
+  const totalMs = Number.isFinite(seconds) ? Math.floor(Math.max(0, seconds) * 1000 + 1e-6) : 0;
+  const safe = Math.floor(totalMs / 1000);
   const hours = Math.floor(safe / 3600);
   const minutes = Math.floor((safe % 3600) / 60);
   const secs = Math.floor(safe % 60);
-  const ms = Math.floor(safe * 1000 + 1e-6) % 1000;
+  const ms = totalMs % 1000;
   const base = [hours, minutes, secs].map(value => String(value).padStart(2, "0")).join(":");
   return milliseconds ? `${base}.${String(ms).padStart(3, "0")}` : base;
 }
@@ -209,12 +209,13 @@ function readTime(prefix) {
 }
 
 function writeTime(prefix, seconds) {
-  const safe = Math.max(0, seconds);
+  const totalMs = Number.isFinite(seconds) ? Math.floor(Math.max(0, seconds) * 1000 + 1e-6) : 0;
+  const safe = Math.floor(totalMs / 1000);
   const values = {
     hours: Math.floor(safe / 3600),
     minutes: Math.floor((safe % 3600) / 60),
     seconds: Math.floor(safe % 60),
-    milliseconds: Math.floor(safe * 1000 + 1e-6) % 1000
+    milliseconds: totalMs % 1000
   };
   for (const unit of timeFields) timeInput(prefix, unit).value = String(values[unit]);
 }
@@ -285,7 +286,7 @@ function updateRangeDisplay() {
   timeValidation.textContent = "";
   timeValidation.classList.remove("visible");
   const length = range.end - range.start;
-  clipDuration.textContent = formatTime(length, false);
+  clipDuration.textContent = formatTime(length);
   syncRangeControls(range.start, range.end);
   const outputDuration = editMode === "keep" ? length : Math.max(0, durationSeconds - length);
   outputEstimate.textContent = currentFile?.size && outputDuration > 0
@@ -315,7 +316,7 @@ function mediaRowDetails(file) {
   return version + formatTime(Number(file.duration), false) + " · " + formatBytes(file.size);
 }
 function mediaEmptyMessage() {
-  return mediaLibrary.filter === "edited" ? "No edited videos yet. Apply Done in Trim or Crop, or Rotate a video to create a temporary version here." : "Import videos to start editing.";
+  return mediaLibrary.filter === "edited" ? "No edited videos yet. Use Done in Trim or Crop & Rotate to create a temporary edited video." : "Import videos to start editing.";
 }
 const deleteDialog = $("media-delete-dialog");
 let pendingDelete = null;
@@ -329,12 +330,14 @@ function makeMediaDeleteButton(file, disabled = false) {
   button.innerHTML = soleusIcon("trash"); button.disabled = disabled;
   button.addEventListener("click", event => {
     event.stopPropagation?.();
-    if (isExporting || importButton.disabled || (!$("merge-workspace").hidden && $("merge-import").disabled) || pendingDelete || !mediaLibrary.get(file.path)) return;
+    if (isExporting || importButton.disabled || (!$("merge-workspace").hidden && $("merge-import").disabled) || (!$("audio-workspace").hidden && $("audio-import").disabled) || pendingDelete || !mediaLibrary.get(file.path)) return;
     const count = window.soleusMergeUsage?.(file.path) || 0;
+    const audioCount = window.soleusAudioUsage?.(file.path) || 0;
     pendingDelete = {file, opener: button, count, busy: false};
     $("media-delete-name").textContent = file.name;
     $("media-delete-impact").textContent = (file.editKind ? "Only this temporary edited video will be deleted. Other versions stay unchanged." : "Only the media library entry will be removed. The original file on disk will not be deleted.") +
-      (count ? " This also removes " + count + " clip" + (count === 1 ? "" : "s") + " from the Merge timeline." : "");
+      (count ? " This also removes " + count + " clip" + (count === 1 ? "" : "s") + " from the Merge timeline." : "") +
+      (audioCount ? " This also removes " + audioCount + " clip" + (audioCount === 1 ? "" : "s") + " from the Audio timeline." : "");
     $("media-delete-error").hidden = true;
     deleteDialog.showModal();
     $("media-delete-no").focus();
@@ -366,7 +369,8 @@ $("media-delete-yes").addEventListener("click", async () => {
       catch { cleaned = false; }
     }
     const detail = "Removed " + file.name + " from Media." + (cleaned ? "" : " Temporary disk cleanup will retry when the app closes.");
-    if ($("merge-workspace").hidden) setMessage(detail, "success");
+    if (!$("audio-workspace").hidden) { $("audio-message").hidden = false; $("audio-message").dataset.error = "false"; $("audio-message").textContent = detail; }
+    else if ($("merge-workspace").hidden) setMessage(detail, "success");
     else $("merge-message").textContent = detail;
     pendingDelete = null;
     deleteDialog.close();
@@ -385,7 +389,7 @@ document.addEventListener("soleus:media-removed", event => {
   if (automaticCropSource?.source.path === file.path || automaticCropSource?.editedPath === file.path) automaticCropSource = null;
   if (selectionPreviewVideo.src === file.fileUrl) { stopRangePreview(); selectionPreviewVideo.removeAttribute("src"); selectionPreviewVideo.load(); }
   if (currentFile?.path === file.path) {
-    const wasMerge = !$("merge-workspace").hidden;
+    const wasMerge = !$("merge-workspace").hidden || !$("audio-workspace").hidden;
     currentFile = null;
     stopRangePreview();
     videoPreview.pause(); videoPreview.removeAttribute("src"); videoPreview.load();
@@ -907,6 +911,14 @@ document.addEventListener("fullscreenchange", () => {
 });
 
 muteButton.addEventListener("click", () => { videoPreview.muted = !videoPreview.muted; editorButtonLabel(muteButton, videoPreview.muted ? "mute" : "volume"); muteButton.setAttribute("aria-label",videoPreview.muted?"Unmute":"Mute"); muteButton.title=videoPreview.muted?"Unmute":"Mute"; });
+const selectionMute = $("selection-preview-mute");
+editorButtonLabel(selectionMute, "volume");
+selectionMute.addEventListener("click", () => {
+  selectionPreviewVideo.muted = !selectionPreviewVideo.muted;
+  editorButtonLabel(selectionMute, selectionPreviewVideo.muted ? "mute" : "volume");
+  selectionMute.title = selectionPreviewVideo.muted ? "Unmute" : "Mute";
+  selectionMute.setAttribute("aria-label", selectionMute.title);
+});
 let timelineScrubbing = false;
 function seekFromTimeline(event) { const rect = timelineTrack.getBoundingClientRect(); const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)); seekTo(ratio * durationSeconds); }
 timelineTrack.addEventListener("pointerdown", event => { if (event.target === startRange || event.target === endRange) return; timelineScrubbing = true; timelineTrack.setPointerCapture(event.pointerId); seekFromTimeline(event); });

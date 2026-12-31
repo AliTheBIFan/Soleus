@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const el = id => document.getElementById("merge-" + id);
-  const workspace = el("workspace"), nav = $("nav-merge"), navTrim = $("nav-trimmer"), navCrop = $("nav-crop");
+  const workspace = el("workspace"), nav = $("nav-merge"), navTrim = $("nav-trimmer"), navCrop = $("nav-crop"), navAudio = $("nav-audio");
   const player = el("video"), preview = el("preview"), track = el("track"), scroll = el("scroll"), menu = el("context-menu");
   let clips = [], selected = null, playingId = null, active = false;
   let busy = false, importing = false, plan = null, checkToken = 0, dragging = null;
@@ -624,7 +624,7 @@
   }
   el("import").addEventListener("click", async () => {
     if (busy || importing) return;
-    importing = true; el("import").disabled = true; navTrim.disabled = navCrop.disabled = true; renderMedia(); refreshExport();
+    importing = true; el("import").disabled = true; navTrim.disabled = navCrop.disabled = true; if(navAudio)navAudio.disabled=true; renderMedia(); refreshExport();
     message("Reading video files…");
     try {
       const result = await window.soleus.media.importMergeVideos();
@@ -635,10 +635,10 @@
       clearMediaInspection(); renderMedia(); renderInspector();
       message(result.errors.length ? result.errors.join(" · ") : result.files.length + " video(s) imported. Add them to the timeline.", !!result.errors.length);
     } catch (error) { message(error.message || "Could not import videos.", true); }
-    finally { importing = false; el("import").disabled = false; navTrim.disabled = navCrop.disabled = false; renderMedia(); refreshExport(); }
+    finally { importing = false; el("import").disabled = false; navTrim.disabled = navCrop.disabled = false; if(navAudio)navAudio.disabled=false; renderMedia(); refreshExport(); }
   });
   function lock(value) {
-    busy = value; navTrim.disabled = navCrop.disabled = value; el("import").disabled = value;
+    busy = value; navTrim.disabled = navCrop.disabled = value; if(navAudio)navAudio.disabled=value; el("import").disabled = value;
     renderMedia(); renderTrack(); refreshExport();
   }
   el("export").addEventListener("click", async () => {
@@ -686,7 +686,7 @@
     if (active || isExporting || importButton.disabled) return;
     active = true; stopRangePreview(); videoPreview.pause();
     editor.hidden = true; emptyState.hidden = true; $("message").hidden = true; workspace.hidden = false;
-    for (const button of [navTrim,navCrop]) { button.classList.remove("active"); button.removeAttribute("aria-current"); }
+    for (const button of [navTrim,navCrop,navAudio].filter(Boolean)) { button.classList.remove("active"); button.removeAttribute("aria-current"); }
     nav.classList.add("active"); nav.setAttribute("aria-current", "page");
     status.textContent = "Ready"; checkCompatibility(); renderMedia(); renderTrack();
     if (selected) loadClip(selected, 0, false);
@@ -699,6 +699,7 @@
     shouldPlay = false; player.pause(); player.removeAttribute("src"); player.load(); closeMenu(); clearDrag();
     workspace.hidden = true; $("message").hidden = false;
     nav.classList.remove("active"); nav.removeAttribute("aria-current");
+    if (event.currentTarget === navAudio) { status.textContent = "Ready"; return; }
     // The crop module owns Trim/Crop transitions. Restore the previous editor,
     // including an existing crop draft, before handing control back to it.
     if (!currentFile) { const first = mediaLibrary.list()[0] || mediaLibrary.list("imported")[0] || mediaLibrary.list("edited")[0]; if (first) renderFile(first); }
@@ -708,7 +709,7 @@
     status.textContent = currentFile ? "Video loaded" : "Ready";
   }
   nav.addEventListener("click", enter);
-  navTrim.addEventListener("click", leave, true); navCrop.addEventListener("click", leave, true);
+  navTrim.addEventListener("click", leave, true); navCrop.addEventListener("click", leave, true); navAudio?.addEventListener("click", leave, true);
   for (const [id,icon] of [["repair-silence","mute"],["repair-remove","trash"],["repair-convert","waveform"]]) {
     el(id).querySelector("strong").insertAdjacentHTML("afterbegin",soleusIcon(icon));
   }

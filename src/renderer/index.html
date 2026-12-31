@@ -22,6 +22,10 @@
     <script src="./scripts/merge-sequence.js" defer></script>
     <script src="./scripts/merge-inspector.js" defer></script>
     <script src="./scripts/merge.js" defer></script>
+    <link rel="stylesheet" href="./styles/audio-extractor.css" />
+    <script src="../shared/audio-formats.js" defer></script>
+    <script src="./scripts/audio-extractor.js" defer></script>
+    <script src="./scripts/playback-speed.js" defer></script>
   </head>
   <body>
     <main class="app-shell">
@@ -42,6 +46,7 @@
           <button id="nav-trimmer" class="nav-item active" type="button" aria-current="page"><span class="nav-icon">✂</span> Video Trimmer</button>
           <button id="nav-crop" class="nav-item" type="button"><span class="nav-icon">▣</span> Crop &amp; Rotate</button>
           <button id="nav-merge" class="nav-item" type="button"><span class="nav-icon">⇄</span> Merge and Fix</button>
+          <button id="nav-audio" class="nav-item" type="button"><span class="nav-icon">♫</span> Audio Extractor</button>
         </aside>
 
         <section class="content">
@@ -64,7 +69,7 @@
                 <section class="preview-card" id="preview-card" aria-label="Video preview">
 
   <div class="preview-stage"><video id="video-preview" preload="metadata" playsinline></video><div class="preview-placeholder" id="preview-placeholder"><span class="preview-empty-icon">▶</span><strong>Video preview</strong><small>Loading source…</small></div></div>
-  <div class="player-controls"><span id="playback-time">00:00:00.000 / 00:00:00.000</span><div class="player-buttons"><button class="player-button" id="step-back-button" type="button" title="Previous frame" aria-label="Previous frame">|◀</button><button class="player-button play-button" id="play-pause-button" type="button" aria-label="Play"><svg class="soleus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none"/></svg></button><button class="player-button" id="step-forward-button" type="button" title="Next frame" aria-label="Next frame">▶|</button></div><div class="player-status" id="player-status">Ready to preview</div><div class="player-right-controls"><button class="player-button" id="mute-button" type="button" title="Mute" aria-label="Mute">🔊</button><button class="player-button fullscreen-button" id="fullscreen-button" type="button" aria-label="Enter fullscreen" title="Enter fullscreen" aria-pressed="false">⛶</button></div></div>
+  <div class="player-controls"><span id="playback-time">00:00:00.000 / 00:00:00.000</span><div class="player-buttons"><button class="player-button" id="step-back-button" type="button" title="Previous frame" aria-label="Previous frame">|◀</button><button class="player-button play-button" id="play-pause-button" type="button" aria-label="Play"><svg class="soleus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none"/></svg></button><button class="player-button" id="step-forward-button" type="button" title="Next frame" aria-label="Next frame">▶|</button></div><div class="player-status" id="player-status">Ready to preview</div><div class="player-right-controls"><button class="player-button" id="mute-button" type="button" title="Mute" aria-label="Mute">🔊</button><div class="playback-speed" data-speed-player="video-preview"></div><button class="player-button fullscreen-button" id="fullscreen-button" type="button" aria-label="Enter fullscreen" title="Enter fullscreen" aria-pressed="false">⛶</button></div></div>
 </section>
               </section>
               <aside class="editor-panel editor-inspector-panel">
@@ -128,7 +133,7 @@
                     <label><input id="end-milliseconds" type="text" inputmode="numeric" maxlength="3" value="0" aria-label="End milliseconds" /><small>MS</small></label>
                   </div>
                 </div>
-                <div class="duration-box"><span>CLIP DURATION</span><strong id="clip-duration">00:00:00</strong></div>
+                <div class="duration-box"><span>CLIP DURATION</span><strong id="clip-duration">00:00:00.000</strong></div>
               </div>
 
               <p class="time-validation" id="time-validation" role="alert" aria-live="polite"></p>
@@ -205,6 +210,7 @@
                   </div>
                   <div class="merge-player-buttons merge-player-right">
                     <button type="button" class="merge-icon-button" id="merge-mute" title="Mute" aria-label="Mute">🔊</button>
+                    <div class="playback-speed" data-speed-player="merge-video"></div>
                     <button type="button" class="merge-icon-button" id="merge-fullscreen" title="Enter fullscreen" aria-label="Enter fullscreen" aria-pressed="false">⛶</button>
                   </div>
                 </div>
@@ -278,6 +284,83 @@
             </div>
           </section>
 
+          <section id="audio-workspace" class="merge-workspace audio-workspace" hidden aria-label="Audio Extractor">
+            <div class="merge-top">
+              <section class="editor-panel merge-media">
+                <div class="panel-heading"><span data-editor-icon="media">MEDIA</span><span id="audio-media-count">0 files</span></div>
+                <div class="merge-media-tools"><button class="secondary-button" id="audio-import" type="button" data-editor-icon="plus">Import videos</button></div>
+                <div class="shared-media-switch" role="group" aria-label="Media source">
+                  <button type="button" id="audio-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Videos</span><small>0</small></button>
+                  <button type="button" id="audio-media-edited" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Videos</span><small>0</small></button>
+                </div>
+                <div id="audio-media-list" class="merge-media-list"></div>
+              </section>
+              <section class="editor-panel merge-preview" id="audio-preview">
+                <div class="panel-heading"><span data-editor-icon="player">PLAYER</span><span id="audio-preview-label">Source preview</span></div>
+                <div class="merge-stage"><video id="audio-video" playsinline preload="metadata"></video><div id="audio-player-empty" class="merge-player-empty"><span data-editor-icon="waveform"></span><strong>Source preview</strong><small>Add videos to the audio timeline</small></div></div>
+                <div class="merge-transport">
+                  <span id="audio-time">00:00:00 / 00:00:00</span>
+                  <div class="merge-player-buttons">
+                    <button type="button" class="merge-icon-button" id="audio-prev" title="Previous clip" aria-label="Previous clip" data-editor-icon="stepBack"></button>
+                    <button type="button" class="merge-icon-button merge-play" id="audio-play" title="Play sequence" aria-label="Play sequence" data-editor-icon="play"></button>
+                    <button type="button" class="merge-icon-button" id="audio-next" title="Next clip" aria-label="Next clip" data-editor-icon="stepForward"></button>
+                  </div>
+                  <div class="merge-player-buttons merge-player-right">
+                    <button type="button" class="merge-icon-button" id="audio-mute" title="Mute" aria-label="Mute" data-editor-icon="volume"></button>
+                    <div class="playback-speed" data-speed-player="audio-video"></div>
+                    <button type="button" class="merge-icon-button" id="audio-fullscreen" title="Enter fullscreen" aria-label="Enter fullscreen" data-editor-icon="fullscreen" aria-pressed="false"></button>
+                  </div>
+                </div>
+                <input id="audio-seek" type="range" min="0" max="1000" value="0" aria-label="Seek through source video sequence"/>
+                <p class="audio-preview-note" id="audio-preview-note">Preview uses the source video; playback speed does not affect export.</p>
+              </section>
+              <aside class="editor-panel merge-inspector audio-inspector">
+                <div class="panel-heading"><span data-editor-icon="inspector">INSPECTOR</span><span>Audio output</span></div>
+                <div class="merge-inspector-body">
+                  <div class="merge-inspector-scroll" id="audio-inspector-scroll" tabindex="0">
+                    <section class="audio-track-info">
+                      <strong id="audio-clip-name">No clip selected</strong>
+                      <label for="audio-track-select">Audio track</label>
+                      <select id="audio-track-select" disabled><option>No clip selected</option></select>
+                      <small id="audio-track-detail">Select a timeline clip to choose its audio track.</small>
+                    </section>
+                    <div class="merge-inspector-divider"></div>
+                    <section class="audio-settings" aria-label="Audio output settings">
+                      <label for="audio-format">Output format</label>
+                      <select id="audio-format"><option value="original">Original quality · Stream copy</option></select>
+                      <div class="audio-convert-fields" id="audio-convert-fields" hidden>
+                        <label>Sample rate<select id="audio-rate"></select></label>
+                        <label>Channels<select id="audio-channels"><option value="2">Stereo (2)</option><option value="1">Mono (1)</option></select></label>
+                        <label id="audio-bitrate-row">Bitrate<select id="audio-bitrate"></select></label>
+                        <label id="audio-depth-row" hidden>Bit depth<select id="audio-depth"></select></label>
+                      </div>
+                      <label class="merge-normalize-row audio-silence" id="audio-silence-row" hidden><input type="checkbox" id="audio-silence"/><span><strong>Include silence</strong><small>Keep the duration of videos that have no audio.</small></span></label>
+                    </section>
+                    <div class="merge-mode-card" id="audio-mode-card" aria-live="polite"><strong id="audio-mode-title">Add videos</strong><small id="audio-mode-note">Original audio quality is preferred.</small></div>
+                    <div class="merge-summary audio-summary"><span>Total duration</span><strong id="audio-duration">00:00:00.000</strong><span>Estimated size</span><strong id="audio-estimated-size">—</strong><span>Output</span><strong id="audio-output">—</strong></div>
+                    <small id="audio-estimate-note" class="audio-estimate-note">Audio track durations, not video durations.</small>
+                  </div>
+                  <div class="merge-inspector-actions">
+                    <button id="audio-export" class="primary-button" type="button" disabled data-editor-icon="download">Export audio</button>
+                    <div id="audio-export-progress" class="merge-export-progress" hidden><div class="merge-progress-label"><span id="audio-progress-text">Preparing…</span><span id="audio-percent">0%</span></div><progress id="audio-progress" max="100" value="0"></progress><button id="audio-cancel" class="text-button" type="button">Cancel export</button></div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+            <section class="editor-panel merge-timeline">
+              <div class="merge-timeline-heading"><span id="audio-timeline-title" data-editor-icon="timeline">AUDIO TIMELINE</span><span id="audio-timeline-count">0 clips</span><div class="merge-timeline-actions">
+                <button class="merge-tool" type="button" id="audio-left" aria-label="Move selected clip left" title="Move left" data-editor-icon="moveLeft"></button>
+                <button class="merge-tool" type="button" id="audio-right" aria-label="Move selected clip right" title="Move right" data-editor-icon="moveRight"></button>
+                <button class="merge-tool" type="button" id="audio-duplicate" title="Duplicate selected clip" data-editor-icon="duplicate">Duplicate</button>
+                <button class="merge-tool" type="button" id="audio-remove" title="Remove selected clip" data-editor-icon="trash">Remove</button>
+                <button class="merge-tool" type="button" id="audio-clear" title="Clear timeline" data-editor-icon="clearTimeline">Clear</button>
+              </div></div>
+              <div class="merge-track-shell"><div class="merge-scroll" id="audio-scroll"><div class="merge-track" id="audio-track" role="list" aria-label="Ordered audio extraction clips" tabindex="0"></div></div></div>
+              <div class="merge-track-footer"><span>Drag to reorder · Audio is joined left to right</span><span>Original videos stay unchanged</span></div>
+            </section>
+            <p id="audio-message" class="merge-message" role="status" hidden></p>
+          </section>
+
           <p class="message" id="message" role="status">Ready when you are. Your source file is never modified.</p>
         </section>
       </section>
@@ -292,6 +375,7 @@
           <div class="selection-preview-controls">
             <button class="secondary-button" id="selection-preview-play" type="button">▶ Play</button>
             <span id="selection-preview-time">00:00:00.000 / 00:00:00.000</span>
+            <div class="selection-preview-right"><button type="button" class="secondary-button player-button" id="selection-preview-mute" title="Mute" aria-label="Mute">🔊</button><div class="playback-speed" data-speed-player="selection-preview-video"></div></div>
             <input id="selection-preview-seek" type="range" min="0" max="1000" value="0" aria-label="Seek within selected range" />
           </div>
         </div>

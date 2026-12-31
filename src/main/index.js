@@ -8,6 +8,7 @@ const { inspectCrop, cropVideo, cancelCrop } = require("./media/cropper");
 const { rotateVideo, cancelRotate } = require("./media/rotator");
 
 const { inspectMerge, mergeVideo, cancelMerge, MAX_CLIPS } = require("./media/merger");
+const { inspectAudio, extractAudio, cancelAudio, MAX_AUDIO_CLIPS } = require("./media/audio-extractor");
 
 const videoExtensions = ["mp4", "mkv", "mov", "avi", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "3gp"];
 const sessions = new Map();
@@ -74,6 +75,54 @@ function registerMediaHandlers() {
   });
   ipcMain.on("media:cancel-merge", (event, jobId) => {
     if (typeof jobId === "string") cancelMerge(event.sender.id + ":merge:" + jobId);
+  });
+
+  // Resolve every audio-extractor input against this window's Media
+  // catalogue. Renderer paths and encoder arguments are never trusted.
+  function audioClips(event, clips) {
+    if (!Array.isArray(clips) || clips.length < 1 || clips.length > MAX_AUDIO_CLIPS) {
+      throw new Error("Add between 1 and " + MAX_AUDIO_CLIPS + " video clips.");
+    }
+    return clips.map(clip => {
+      if (!clip || typeof clip.path !== "string" || !Number.isSafeInteger(clip.track) || clip.track < 0) {
+        throw new Error("Invalid audio extraction clip.");
+      }
+      return { path: session(event).get(clip.path).path, track: clip.track };
+    });
+  }
+  ipcMain.handle("media:inspect-audio", (event, clips, settings) => inspectAudio(audioClips(event, clips), settings));
+  ipcMain.handle("media:extract-audio", async (event, request) => {
+    if (!request || typeof request.jobId !== "string" || !request.jobId) throw new Error("Invalid audio extraction request.");
+    const clips = audioClips(event, request.clips);
+    const plan = await inspectAudio(clips, request.settings);
+    if (!plan.ready) throw new Error(plan.error);
+    if (event.sender.isDestroyed()) return { canceled: true };
+    const original = destination(session(event).get(clips[0].path));
+    const output = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: "Save extracted audio",
+      defaultPath: path.join(path.dirname(original), path.basename(original, path.extname(original)) + "_audio" + plan.extension),
+      filters: [{ name: "Audio (" + plan.extension.slice(1).toUpperCase() + ")", extensions: [plan.extension.slice(1)] }]
+    });
+    if (output.canceled || !output.filePath || event.sender.isDestroyed()) return { canceled: true };
+    // Re-authorize after the dialog. The engine checks fresh stream metadata
+    // and the output extension again before writing.
+    const authorized = audioClips(event, request.clips);
+    const id = event.sender.id + ":audio:" + request.jobId;
+    const abort = () => cancelAudio(id);
+    event.sender.once("destroyed", abort);
+    try {
+      const onProgress = percent => {
+        if (!event.sender.isDestroyed()) event.sender.send("media:audio-progress", { jobId: request.jobId, percent });
+      };
+      return { canceled: false, ...await extractAudio({
+        jobId: id, clips: authorized, settings: request.settings, outputPath: output.filePath, onProgress
+      }) };
+    } finally {
+      if (!event.sender.isDestroyed()) event.sender.removeListener("destroyed", abort);
+    }
+  });
+  ipcMain.on("media:cancel-audio", (event, jobId) => {
+    if (typeof jobId === "string") cancelAudio(event.sender.id + ":audio:" + jobId);
   });
 
   ipcMain.handle("media:trim", async (event, request) => {

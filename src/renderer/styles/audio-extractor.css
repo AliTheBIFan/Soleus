@@ -1,0 +1,42 @@
+/* Audio Extractor uses the same panels and timeline as Merge & Fix. */
+#audio-time { color:#c2b5d4;font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums; }
+#audio-seek { width:calc(100% - 22px);margin:5px 11px 8px;accent-color:#ad85fa;cursor:pointer; }
+#audio-preview:fullscreen #audio-seek { flex:none; }
+.audio-preview-note { color:#b5a6c7;font-size:11px;line-height:1.4;padding:0 12px 12px;margin:0; }
+.audio-media-label { min-width:0; }
+.audio-media-label small { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.audio-media-label small:last-child { color:#a993d2; }
+.audio-settings,.audio-track-info { display:grid;gap:7px;min-width:0; }
+.audio-track-info > strong { overflow-wrap:anywhere;font-size:13px; }
+.audio-settings label,.audio-track-info label { font-size:12px;color:#d8cae8;font-weight:600; }
+.audio-settings select,.audio-track-info select { width:100%;min-width:0;padding:8px 6px;border:1px solid #53406d;border-radius:6px;background:#21182e;color:#f5effc;font:inherit;font-size:12px; }
+.audio-settings select:focus-visible,.audio-track-info select:focus-visible { outline:2px solid #b697ff;outline-offset:1px; }
+.audio-settings select:disabled,.audio-track-info select:disabled { opacity:.56; }
+.audio-convert-fields { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 7px; }
+.audio-convert-fields label { display:grid;gap:5px;min-width:0; }
+.audio-track-info small,.audio-estimate-note { color:#bdb1ce;font-size:11px;line-height:1.45;overflow-wrap:anywhere; }
+.audio-silence { padding:7px 0; }
+.audio-summary { grid-template-columns:minmax(0,1fr) minmax(0,auto); }
+.audio-summary strong { text-align:right;overflow-wrap:anywhere;font-size:12px; }
+#audio-output { color:#e2caff; }
+#audio-export { width:100%;padding:11px 7px; }
+#audio-timeline-title { font-size:12px;font-weight:800;letter-spacing:.8px; }
+#audio-timeline-count { color:#b0a0c5;font-size:11px; }
+.audio-workspace .merge-clip small { white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.audio-workspace .merge-clip .audio-no-track { color:#efc38b; }
+.audio-workspace .merge-mode-card[data-state="convert"] { border-color:#6e58a0;background:#2a2141; }
+.audio-workspace .merge-clip:focus-visible { outline:2px solid #bd9dff;outline-offset:2px; }
+/* Preview-only speed controls are shared by all players. */
+.playback-speed { position:relative;display:inline-flex;flex:none;align-items:center; }
+.speed-button { min-width:36px;min-height:29px;border:1px solid #55416f;background:#261c36;border-radius:6px;padding:4px 6px;color:#e9ddff;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;cursor:pointer; }
+.speed-button:hover,.speed-button[aria-expanded="true"] { background:#3a2855;border-color:#a989e8; }
+.speed-menu[hidden] { display:none!important; }
+.speed-menu { position:absolute;right:0;bottom:calc(100% + 8px);z-index:50;width:172px;padding:10px;background:#20182e;border:1px solid #74599a;border-radius:9px;box-shadow:0 8px 28px #0009;display:grid;gap:8px;text-align:left; }
+.speed-menu > strong { color:#eae0fa;font-size:12px; }
+.speed-options { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px; }
+.speed-options button { background:#2a203c;border:1px solid #47365e;border-radius:5px;min-height:29px;color:#e5d6fa;font-size:11px;cursor:pointer; }
+.speed-options button:hover,.speed-options button[aria-pressed="true"] { background:#62418d;border-color:#ac8aee;color:white; }
+.speed-options button:focus-visible,.speed-button:focus-visible { outline:2px solid #c4a7ff;outline-offset:2px; }
+.selection-preview-right { display:flex;align-items:center;gap:6px;justify-self:end; }
+.selection-preview-controls { grid-template-columns:auto minmax(0,1fr) auto;gap:10px; }
+.selection-preview-controls #selection-preview-seek { grid-column:1/-1;width:100%; }
