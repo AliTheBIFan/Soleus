@@ -92,7 +92,7 @@ document.querySelectorAll("[data-editor-icon]").forEach(element => {
   element.insertAdjacentHTML("afterbegin", soleusIcon(element.dataset.editorIcon) + " ");
 });
 document.querySelectorAll(".nav-icon").forEach((node, i) => { node.innerHTML = soleusIcon(["scissors", "crop", "merge"][i]); });
-editorButtonLabel(importButton, "plus", "Import video");
+editorButtonLabel(importButton, "plus", "Import videos");
 editorButtonLabel(emptyImportButton, "plus", "Choose video");
 editor.querySelector(".source-icon").innerHTML = soleusIcon("film");
 editorButtonLabel(detailsButton, "details", "Details");
@@ -120,12 +120,48 @@ let selectionPreviewEnd = 0;
 const FRAME_STEP = 1 / 30;
 
 let currentFile = null;
-window.soleusEditDraft = null;
+const mediaLibrary = window.soleusMediaLibrary;
 const trimDoneButton = document.createElement("button");
-trimDoneButton.type = "button"; trimDoneButton.className = "secondary-button"; editorButtonLabel(trimDoneButton, "check", "Done · Continue to Crop");
+trimDoneButton.id = "trim-done";
+trimDoneButton.type = "button"; trimDoneButton.className = "secondary-button";
+editorButtonLabel(trimDoneButton, "check", "Done");
 exportButton.before(trimDoneButton);
-trimDoneButton.addEventListener("click", () => { const range = readRange(); if (!range || !currentFile || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.trim = { start: range.start, end: range.end, mode: editMode }; $("nav-crop").click(); setMessage("Trim selection saved. Set the crop and export both edits."); });
-let importedFiles = [];
+const savedTrim = new Map();
+const trimSettingsByPath = new Map();
+const trimKey = (file, range, mode) => JSON.stringify([file?.path, file?.revision, range.start, range.end, mode]);
+let automaticCropSource = null;
+function savedTrimForCurrentRange() { const range = readRange(); return range && currentFile ? savedTrim.get(trimKey(currentFile, range, editMode)) : null; }
+function selectEditorMedia(file) {
+  automaticCropSource = null;
+  if (currentFile !== file) renderFile(file);
+  setMessage("Previewing " + file.name + ".", "success");
+}
+function lockEditorSave(value) {
+  isExporting = value;
+  importButton.disabled = emptyImportButton.disabled = changeVideoButton.disabled = value;
+  for (const id of ["nav-trimmer", "nav-crop", "nav-merge"]) $(id).disabled = value;
+  updateRangeDisplay();
+}
+trimDoneButton.addEventListener("click", async () => {
+  const range = readRange();
+  if (!range || !currentFile || isExporting || trimDoneButton.disabled) return;
+  const source = currentFile;
+  const key = trimKey(source, range, editMode);
+  const existing = savedTrim.get(key);
+  if (existing) { setMessage("Already saved in Edited Videos: " + existing.name, "success"); return; }
+  lockEditorSave(true);
+  trimDoneButton.setAttribute("aria-busy", "true");
+  editorButtonLabel(trimDoneButton, "check", "Saving…");
+  setMessage("Creating a temporary trimmed video…");
+  try {
+    const file = mediaLibrary.addEdit(await window.soleus.media.createEditPreview({
+      kind: "trim", inputPath: source.path, start: range.start, end: range.end, mode: editMode
+    }));
+    savedTrim.set(key, file);
+    setMessage("Saved to Edited Videos: " + file.name + ". Select it in Crop, Trim or Merge.", "success");
+  } catch (error) { setMessage(error.message || "Could not save the trim edit.", "error"); }
+  finally { trimDoneButton.setAttribute("aria-busy", "false"); lockEditorSave(false); }
+});
 let durationSeconds = 0;
 let activeJobId = null;
 let isExporting = false;
@@ -226,7 +262,6 @@ function readRange() {
 function updateRangeDisplay() {
   const range = readRange();
   trimDoneButton.disabled = isExporting || !range;
-  const hasCrop = window.soleusEditDraft?.path === currentFile?.path && !!window.soleusEditDraft?.crop;
   if (!range) {
     const validation = validateRange();
     clipDuration.textContent = "Invalid range";
@@ -246,37 +281,61 @@ function updateRangeDisplay() {
   outputEstimate.textContent = currentFile?.size && outputDuration > 0
     ? `~${formatBytes(currentFile.size * outputDuration / durationSeconds)}`
     : "No output remains";
-  editorButtonLabel(exportButton, "download", hasCrop ? "Export Trim + Crop" : editMode === "keep" ? "Export kept section" : "Export with selection removed");
+  editorButtonLabel(exportButton, "download", editMode === "keep" ? "Export kept section" : "Export with selection removed");
   exportButton.disabled = isExporting || outputDuration <= 0;
+  trimDoneButton.disabled = isExporting || outputDuration <= .02 || (editMode === "keep" && range.start === 0 && durationSeconds - range.end < .002);
+  const saved = savedTrim.has(trimKey(currentFile, range, editMode));
+  editorButtonLabel(trimDoneButton, "check", saved ? "Done · Saved" : "Done");
+  trimDoneButton.classList.toggle("crop-done-saved", saved);
 }
 
+function syncMediaFilter(prefix) {
+  for (const kind of ["imported", "edited"]) {
+    const button = $(prefix + "-" + kind);
+    button.setAttribute("aria-pressed", String(mediaLibrary.filter === kind));
+    button.querySelector("small").textContent = String(mediaLibrary.list(kind).length);
+  }
+}
+function bindMediaFilter(prefix) {
+  for (const kind of ["imported", "edited"]) $(prefix + "-" + kind).addEventListener("click", () => mediaLibrary.setFilter(kind));
+}
+function mediaRowDetails(file) {
+  const version = file.editVersion ? (file.editKind === "crop" ? "Crop " : "Trim ") + file.editVersion + " · " : "";
+  return version + formatTime(Number(file.duration), false) + " · " + formatBytes(file.size);
+}
+function mediaEmptyMessage() {
+  return mediaLibrary.filter === "edited" ? "No edited videos yet. Apply Done in Trim or Crop to save a temporary version here." : "Import videos to start editing.";
+}
 function renderMediaBin() {
+  const oldScroll = mediaLibrary.scrollPosition();
   mediaBinList.replaceChildren();
-  mediaCount.textContent = importedFiles.length + (importedFiles.length === 1 ? " file" : " files");
-  mediaBin.hidden = importedFiles.length === 0;
-  importedFiles.forEach(file => {
+  syncMediaFilter("editor-media");
+  const files = mediaLibrary.list();
+  mediaCount.textContent = files.length + (files.length === 1 ? " file" : " files");
+  mediaBin.hidden = false;
+  if (!files.length) {
+    const empty = document.createElement("p"); empty.className = "shared-media-empty";
+    empty.textContent = mediaEmptyMessage(); mediaBinList.append(empty);
+  }
+  files.forEach(file => {
     const item = document.createElement("button");
     item.type = "button";
-    item.className = "media-bin-item" + (currentFile && currentFile.path === file.path ? " active" : "");
-    item.title = file.path;
+    item.className = "media-bin-item" + (currentFile?.path === file.path ? " active" : "");
+    item.title = file.name + (file.editKind ? " · Temporary " + file.editKind + " edit" : "\n" + file.path);
     item.setAttribute("aria-pressed", String(currentFile?.path === file.path));
-    const name = document.createElement("strong");
-    name.textContent = file.name;
-    const details = document.createElement("small");
-    details.textContent = formatTime(Number(file.duration), false) + " · " + formatBytes(file.size);
-    const info = document.createElement("span");
-    info.className = "media-bin-info";
+    const name = document.createElement("strong"); name.textContent = file.name;
+    const details = document.createElement("small"); details.textContent = mediaRowDetails(file);
+    const info = document.createElement("span"); info.className = "media-bin-info";
     info.append(name, details);
     item.append(window.soleusEditorThumbnails(file), info);
-    item.addEventListener("click", () => {
-      if (isExporting) return;
-      renderFile(file);
-      renderMediaBin();
-      setMessage("Previewing " + file.name + ".", "success");
-    });
+    item.addEventListener("click", () => { if (!isExporting && !importButton.disabled) selectEditorMedia(file); });
     mediaBinList.append(item);
   });
+  mediaBinList.scrollTop = oldScroll;
 }
+mediaBinList.addEventListener("scroll", () => { if (!editor.hidden) mediaLibrary.setScrollPosition(mediaBinList.scrollTop); });
+bindMediaFilter("editor-media");
+mediaLibrary.subscribe(renderMediaBin);
 
 function renderInspectorDetails(file) {
   const panel = $("inspector-details");
@@ -315,8 +374,16 @@ function renderInspectorDetails(file) {
 }
 
 function renderFile(file) {
-  if (currentFile?.path !== file.path) window.soleusEditDraft = null;
+  if (currentFile) {
+    trimSettingsByPath.set(currentFile.path, {
+      revision: currentFile.revision, mode: editMode,
+      times: Object.fromEntries(["start", "end"].flatMap(prefix => timeFields.map(unit => [prefix + "-" + unit, timeInput(prefix, unit).value])))
+    });
+  }
   currentFile = file;
+  editMode = "keep";
+  editModeInputs.forEach(input => { input.checked = input.value === "keep"; });
+  timelineTrack.classList.remove("remove-mode");
   renderInspectorDetails(file);
   durationSeconds = Number(file.duration);
   stopRangePreview();
@@ -345,6 +412,13 @@ function renderFile(file) {
   endRange.value = "1000";
   writeTime("start", 0);
   writeTime("end", durationSeconds);
+  const previous = trimSettingsByPath.get(file.path);
+  if (previous && previous.revision === file.revision) {
+    editMode = previous.mode;
+    editModeInputs.forEach(input => { input.checked = input.value === editMode; });
+    timelineTrack.classList.toggle("remove-mode", editMode === "remove");
+    Object.entries(previous.times).forEach(([id, value]) => { $(id).value = value; });
+  }
   emptyState.hidden = true;
   editor.hidden = false;
   updateRangeDisplay();
@@ -390,22 +464,16 @@ async function chooseVideo() {
   status.textContent = "Inspecting…";
   setMessage("Choose a video. FFprobe is reading its streams…");
   try {
-    const result = await window.soleus.media.selectAndProbeVideo();
+    const result = await window.soleus.media.importMergeVideos();
     if (result.canceled) {
       setMessage("No file selected.");
       status.textContent = currentFile ? "Video loaded" : "Ready";
       return;
     }
-    if (!Number.isFinite(Number(result.file.duration)) || Number(result.file.duration) <= 0) {
-      throw new Error("This file does not report a usable duration, so it cannot be trimmed yet.");
-    }
-    const existingIndex = importedFiles.findIndex(file => file.path === result.file.path);
-    if (existingIndex === -1) importedFiles.push(result.file);
-    else importedFiles[existingIndex] = result.file;
-    if (!currentFile) renderFile(result.file);
-    else renderMediaBin();
-    status.textContent = "Video loaded";
-    setMessage(existingIndex === -1 ? (currentFile.path === result.file.path ? "Video imported and ready in Preview." : "Video added to Media Bin. Select it there to preview.") : "This video is already in the Media Bin; its details were refreshed.", "success");
+    mediaLibrary.import(result.files);
+    if (!currentFile && result.files.length) renderFile(result.files[0]);
+    status.textContent = currentFile ? "Video loaded" : "Ready";
+    setMessage(result.errors.length ? result.errors.join(" · ") : result.files.length + " video(s) available in Imported Videos.", result.errors.length ? "error" : "success");
   } catch (error) {
     status.textContent = "Error";
     setMessage(error.message || "Could not inspect this video.", "error");
@@ -481,8 +549,7 @@ async function exportTrim() {
       start: range.start,
       end: range.end,
       duration: durationSeconds,
-      mode: editMode,
-      crop: window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft.crop : null
+      mode: editMode
     });
     if (result.canceled) {
       status.textContent = "Ready";
@@ -765,3 +832,5 @@ exportButton.addEventListener("click", exportTrim);
 cancelButton.addEventListener("click", cancelExport);
 cancelButton.hidden = true;
 
+
+renderMediaBin();

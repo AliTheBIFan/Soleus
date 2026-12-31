@@ -56,6 +56,7 @@ function runFfmpeg(args, jobId, onProgress, progressStart, progressWeight, total
 function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = "keep", crop = null, onProgress }) {
   return new Promise(async (resolve, reject) => {
     let tempDirectory = null;
+    let outputMayBeOwned = false;
     const cleanup = () => {
       if (tempDirectory) {
         try { fs.rmSync(tempDirectory, { recursive: true, force: true }); } catch {}
@@ -64,7 +65,7 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
     };
     const fail = error => {
       activeJobs.delete(jobId);
-      try { if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath); } catch {}
+      try { if (outputMayBeOwned && fs.existsSync(outputPath)) fs.unlinkSync(outputPath); } catch {}
       cleanup();
       reject(error);
     };
@@ -77,6 +78,7 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
       if (!fs.existsSync(inputPath) || !fs.statSync(inputPath).isFile()) throw new Error("The source video could not be found.");
       if (fs.existsSync(outputPath)) throw new Error("The output file already exists. Choose a different name.");
 
+      outputMayBeOwned = true;
       activeJobs.set(jobId, { child: null, outputPath, cancelRequested: false });
       let workingInputPath = inputPath;
       if (crop) {

@@ -10,6 +10,7 @@
     <title>Soleus — Video Toolbox</title>
     <link rel="stylesheet" href="./styles/main.css" />
     <script src="./scripts/media-thumbnails.js" defer></script>
+    <script src="./scripts/media-library.js" defer></script>
     <script src="./scripts/renderer.js" defer></script>
     <script src="./scripts/crop.js" defer></script>
     <link rel="stylesheet" href="./styles/merge.css" />
@@ -63,7 +64,7 @@
             <div class="editor-top-grid">
               <aside class="editor-panel editor-media-panel">
                 <div class="panel-heading"><span data-editor-icon="media">MEDIA</span><span id="media-count">0 files</span></div>
-                <section class="media-bin" id="media-bin" aria-label="Imported media" hidden><div class="media-bin-heading"><button class="secondary-button media-import-button" id="import-button" type="button">Import video</button></div><div class="media-bin-list" id="media-bin-list"></div></section>
+                <section class="media-bin" id="media-bin" aria-label="Session media"><div class="media-bin-heading"><button class="secondary-button media-import-button" id="import-button" type="button">Import videos</button></div><div class="shared-media-switch" role="group" aria-label="Media source"><button type="button" id="editor-media-imported" aria-pressed="true"><span>Imported Videos</span><small>0</small></button><button type="button" id="editor-media-edited" title="Temporary edits for this session; export to keep them" aria-pressed="false"><span>Edited Videos</span><small>0</small></button></div><div class="media-bin-list" id="media-bin-list"></div></section>
               </aside>
               <section class="editor-panel editor-preview-panel">
                 <div class="panel-heading"><span data-editor-icon="player">PLAYER</span><span id="editor-preview-label">Video preview</span></div>
@@ -185,7 +186,7 @@
             <div class="merge-top">
               <section class="editor-panel merge-media">
                 <div class="panel-heading"><span>MEDIA</span><span id="merge-media-count">0 files</span></div>
-                <div class="merge-media-tools"><button class="secondary-button" id="merge-import" type="button">＋ Import videos</button></div>
+                <div class="merge-media-tools"><button class="secondary-button" id="merge-import" type="button">＋ Import videos</button></div><div class="shared-media-switch" role="group" aria-label="Media source"><button type="button" id="merge-media-imported" aria-pressed="true"><span>Imported Videos</span><small>0</small></button><button type="button" id="merge-media-edited" title="Temporary edits for this session; export to keep them" aria-pressed="false"><span>Edited Videos</span><small>0</small></button></div>
                 <div id="merge-media-list" class="merge-media-list"></div>
               </section>
               <section class="editor-panel merge-preview" id="merge-preview">

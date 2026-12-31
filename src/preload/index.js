@@ -8,7 +8,6 @@ contextBridge.exposeInMainWorld("soleus", {
     node: process.versions.node
   },
   media: {
-    selectAndProbeVideo: () => ipcRenderer.invoke("media:select-and-probe"),
     importMergeVideos: () => ipcRenderer.invoke("media:merge-import"),
     inspectMerge: (clips, audioRepair=null) => ipcRenderer.invoke("media:inspect-merge", clips,audioRepair),
     mergeVideos: request => ipcRenderer.invoke("media:merge", request),
@@ -19,7 +18,7 @@ contextBridge.exposeInMainWorld("soleus", {
       return () => ipcRenderer.removeListener("media:merge-progress", listener);
     },
     inspectCrop: inputPath => ipcRenderer.invoke("media:inspect-crop", inputPath),
-    createCropPreview: request => ipcRenderer.invoke("media:crop-preview", request),
+    createEditPreview: request => ipcRenderer.invoke("media:edit-preview", request),
     cropVideo: request => ipcRenderer.invoke("media:crop", request),
     cancelCrop: jobId => ipcRenderer.send("media:cancel-crop", jobId),
     trimVideo: request => ipcRenderer.invoke("media:trim", request),

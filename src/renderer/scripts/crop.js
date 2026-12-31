@@ -92,7 +92,7 @@
   const cropDone = $("crop-done");
   let cropSaved = false;
   function markCropChanged() { cropSaved = false; editorButtonLabel(cropDone, "crop", "Done"); cropDone.classList.remove("crop-done-saved"); }
-  window.soleusEditDraft = null;
+  const savedCrops = new Map();
   const compatibility = $("crop-compatibility");
   const hint = $("crop-hint");
   const presets = [...panel.querySelectorAll("[data-ratio]")];
@@ -136,15 +136,26 @@
     emptyState.querySelector(".supported").textContent = active
       ? "H.264 / HEVC · MP4 · MOV · M4V · MKV"
       : "MP4 · MKV · MOV · AVI · WEBM · and more";
-    if (currentFile && window.soleusEditDraft?.path === currentFile.path) {
-      const desiredPreview = active ? currentFile.fileUrl : (window.soleusEditDraft.previewFileUrl || currentFile.fileUrl);
-      if (videoPreview.src !== desiredPreview) {
-        videoPreview.pause();
-        videoPreview.src = desiredPreview;
-        videoPreview.load();
+    // Automatically carry a completed Crop into Trim (as a real media
+    // file), without switching the shared Media filter. Returning to Crop
+    // restores the source frame, so the original crop can be enlarged.
+    if (!active && cropSaved && currentFile) {
+      const saved = savedCrops.get(currentFile.path);
+      if (saved) {
+        automaticCropSource = { source: currentFile, editedPath: saved.file.path };
+        renderFile(saved.file);
       }
+    } else if (active && savedTrimForCurrentRange()) {
+      const edited = savedTrimForCurrentRange();
+      automaticCropSource = null;
+      renderFile(edited);
+    } else if (active && automaticCropSource?.editedPath === currentFile?.path) {
+      const { source } = automaticCropSource;
+      automaticCropSource = null;
+      renderFile(source);
     }
-    if (active && currentFile) inspectSource();
+    if (active && currentFile && sourcePath !== currentFile.path) inspectSource();
+    else if (active && currentFile) sync();
     else updateOverlay();
     setMessage(active ? "Crop uses bitstream display boundaries; the source stays unchanged." : "Your source file is never modified.");
   }
@@ -199,7 +210,7 @@
     });
     const validFields = valid(readFields());
     cropExport.disabled = isExporting || !validFields || isFull(rect);
-    cropDone.disabled = isExporting || !valid(rect);
+    cropDone.disabled = isExporting || !validFields || isFull(rect);
     cropResolution.textContent = validFields ? (fillMode === "crop" ? rect.width + " × " + rect.height : info.width + " × " + info.height) : "—";
     cropResolution.title = validFields ? cropResolution.textContent + " pixels" : "";
     hint.textContent = !info?.supported ? "" : !validFields ? "Use even pixel values within the source frame (minimum 2 × 2)." :
@@ -227,11 +238,13 @@
   }
   async function inspectSource() {
     if (!currentFile || mode !== "crop") return;
-    if (sourcePath === currentFile.path && info?.supported) { sync(); return; }
+    if (sourcePath === currentFile.path) { sync(); return; }
     const request = ++token;
     sourcePath = currentFile.path;
     info = rect = null;
     clearPreset();
+    markCropChanged();
+    fillMode = "crop"; fillPosition = "keep";
     Object.values(fields).forEach(f => f.value = "");
     compatibility.dataset.state = "checking";
     compatibility.textContent = "Checking codec and frame geometry…";
@@ -249,7 +262,17 @@
         fields.y.max = info.height - 2;
         fields.width.max = info.width;
         fields.height.max = info.height;
-        reset();
+        const saved = savedCrops.get(sourcePath);
+        if (saved && saved.revision === currentFile?.revision && valid(saved.rect)) {
+          fillMode = saved.fill; fillPosition = saved.position;
+          lockedRatio = saved.ratio;
+          selectPreset(saved.preset);
+          setRect(saved.rect);
+          cropSaved = true;
+          editorButtonLabel(cropDone, "check", "Done");
+          cropDone.classList.add("crop-done-saved");
+          sync();
+        } else reset();
       } else sync();
     } catch (error) {
       if (request !== token) return;
@@ -322,32 +345,40 @@
   });
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, () => { drag = null; });
   cropDone.addEventListener("click", async () => {
-    if (!currentFile || !valid(rect) || isExporting || cropDone.disabled) return;
+    if (!currentFile || !valid(readFields()) || isExporting || cropDone.disabled) return;
     const source = currentFile;
     const crop = editSpec();
-    cropDone.disabled = true;
-    window.soleusCropApplying = true;
-    setMessage("Creating a temporary cropped preview…");
-    try {
-      const preview = crop
-        ? await window.soleus.media.createCropPreview({ inputPath: source.path, rect: crop })
-        : { fileUrl: null, width: info.width, height: info.height };
-      if (currentFile?.path !== source.path) throw new Error("The selected source video changed while creating the preview.");
-      window.soleusEditDraft = window.soleusEditDraft?.path === source.path ? window.soleusEditDraft : { path: source.path };
-      window.soleusEditDraft.crop = crop;
-      window.soleusEditDraft.previewFileUrl = preview.fileUrl;
-      document.dispatchEvent(new CustomEvent("soleus:crop-applied", {
-        detail: { path: source.path, crop, previewFileUrl: preview.fileUrl, width: preview.width, height: preview.height }
-      }));
+    if (!crop) return;
+    if (cropSaved) { setMessage("Already saved in Edited Videos.", "success"); return; }
+    const existing = savedCrops.get(source.path);
+    if (existing?.revision === source.revision && existing && JSON.stringify(existing.spec) === JSON.stringify(crop)) {
       cropSaved = true;
       editorButtonLabel(cropDone, "check", "Done");
       cropDone.classList.add("crop-done-saved");
-      setMessage("Crop saved. The temporary cropped preview is ready for Trim or Merge; you can keep adjusting the crop here.", "success");
+      setMessage("Already saved in Edited Videos.", "success");
+      return;
+    }
+    const savedSettings = { spec: crop, rect: { ...rect }, fill: fillMode, position: fillPosition,
+      ratio: lockedRatio, preset: presets.find(button => button.classList.contains("selected"))?.dataset.ratio || "free" };
+    lockEditorSave(true);
+    sync();
+    cropDone.setAttribute("aria-busy", "true");
+    editorButtonLabel(cropDone, "crop", "Saving…");
+    setMessage("Creating a temporary cropped video…");
+    try {
+      const file = mediaLibrary.addEdit(await window.soleus.media.createEditPreview({ kind: "crop", inputPath: source.path, rect: crop }));
+      savedCrops.set(source.path, { ...savedSettings, revision: source.revision, file });
+      cropSaved = true;
+      editorButtonLabel(cropDone, "check", "Done");
+      cropDone.classList.add("crop-done-saved");
+      setMessage("Saved to Edited Videos: " + file.name + ". You can continue adjusting the crop here.", "success");
     } catch (error) {
-      setMessage(error.message || "Could not create the cropped preview.", "error");
+      markCropChanged();
+      setMessage(error.message || "Could not create the cropped video.", "error");
     } finally {
-      window.soleusCropApplying = false;
-      if (mode === "crop") sync();
+      cropDone.setAttribute("aria-busy", "false");
+      lockEditorSave(false);
+      sync();
     }
   });
   navCrop.addEventListener("click", () => setMode("crop"));
@@ -372,7 +403,6 @@
 
   cropExport.addEventListener("click", async () => {
     if (mode !== "crop" || isExporting || importButton.disabled || !valid(readFields()) || isFull(rect)) return;
-    if (window.soleusEditDraft?.path === currentFile.path && window.soleusEditDraft.trim) { setMode("trim"); setMessage("A trim edit is pending. Export both edits from Video Trim."); return; }
     isExporting = true;
     activeJobId = crypto.randomUUID();
     importButton.disabled = changeVideoButton.disabled = navCrop.disabled = navTrim.disabled = true;

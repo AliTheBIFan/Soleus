@@ -3,8 +3,7 @@
   const el = id => document.getElementById("merge-" + id);
   const workspace = el("workspace"), nav = $("nav-merge"), navTrim = $("nav-trimmer"), navCrop = $("nav-crop");
   const player = el("video"), preview = el("preview"), track = el("track"), scroll = el("scroll"), menu = el("context-menu");
-  const cropVersions = new Map(), thumbnails = new Map(), thumbQueue = [];
-  let thumbsRunning = 0, clips = [], selected = null, playingId = null, active = false;
+  let clips = [], selected = null, playingId = null, active = false;
   let busy = false, importing = false, plan = null, checkToken = 0, dragging = null;
   let jobId = null, pendingSeek = 0, shouldPlay = false, playbackGeneration = 0;
   let cancelRequested = false, inspectTimer = null;
@@ -26,91 +25,35 @@
     return element;
   };
   const validMedia = file => Number.isFinite(Number(file.duration)) && Number(file.duration) > 0 && file.streams.some(s => s.type === "video");
-  function snapshot(file) {
-    const version = cropVersions.get(file.path);
-    if (!version?.crop || !version.previewFileUrl) return { file, url: file.fileUrl, previewFileUrl: null };
-    return { file, url: version.previewFileUrl, previewFileUrl: version.previewFileUrl, crop: version };
-  }
-  const requestClip = clip => ({ path: clip.file.path, previewFileUrl: clip.previewFileUrl });
+  function snapshot(file) { return { file, url: file.fileUrl }; }
+  const requestClip = clip => ({ path: clip.file.path });
   const requestClips = () => clips.map(requestClip);
-  document.addEventListener("soleus:crop-applied", event => {
-    cropVersions.set(event.detail.path, event.detail);
-    if (active) renderMedia();
-  });
-
-  // Generate genuine thumbnails from the user's video, not placeholder stock images.
-  function makeThumb(url) {
-    return new Promise(resolve => {
-      const video = document.createElement("video");
-      video.muted = true; video.preload = "auto";
-      let finished = false;
-      const done = data => {
-        if (finished) return;
-        finished = true; clearTimeout(timer);
-        video.removeAttribute("src"); video.load(); resolve(data);
-      };
-      const timer = setTimeout(() => done(null), 7000);
-      video.addEventListener("error", () => done(null), { once: true });
-      video.addEventListener("loadeddata", () => {
-        try {
-          const canvas = document.createElement("canvas");
-          canvas.width = 160; canvas.height = 90;
-          const ctx = canvas.getContext("2d");
-          const w = video.videoWidth, h = video.videoHeight;
-          if (!w || !h) return done(null);
-          const scale = Math.max(160 / w, 90 / h);
-          ctx.drawImage(video, (160 - w * scale) / 2, (90 - h * scale) / 2, w * scale, h * scale);
-          done(canvas.toDataURL("image/jpeg", .74));
-        } catch { done(null); }
-      }, { once: true });
-      video.src = url;
-    });
-  }
-  function pumpThumbs() {
-    while (thumbsRunning < 2 && thumbQueue.length) {
-      const url = thumbQueue.shift();
-      thumbsRunning++;
-      makeThumb(url).then(value => {
-        thumbnails.set(url, value);
-        document.querySelectorAll(".merge-thumb").forEach(thumb => {
-          if (thumb.dataset.url === url && value) {
-            const image = node("img"); image.src = value; image.alt = ""; image.draggable = false;
-            thumb.replaceChildren(image);
-          }
-        });
-      }).finally(() => { thumbsRunning--; pumpThumbs(); });
-    }
-  }
-  function thumbnail(url) {
-    const thumb = node("div", "merge-thumb", "▶");
-    thumb.dataset.url = url;
-    const cached = thumbnails.get(url);
-    if (typeof cached === "string") {
-      const image = node("img"); image.src = cached; image.alt = ""; image.draggable = false; thumb.replaceChildren(image);
-    } else if (!thumbnails.has(url)) {
-      thumbnails.set(url, undefined); thumbQueue.push(url); pumpThumbs();
-    }
+  const thumbnail = (url, file) => {
+    const thumb = window.soleusEditorThumbnails(file || { fileUrl: url });
+    thumb.classList.add("merge-thumb");
     return thumb;
-  }
+  };
   function renderMedia() {
-    const files = importedFiles.filter(validMedia);
+    const files = mediaLibrary.list().filter(validMedia);
+    syncMediaFilter("merge-media");
+    const oldScroll = mediaLibrary.scrollPosition();
     text("media-count", files.length + (files.length === 1 ? " file" : " files"));
     el("media-list").replaceChildren();
     if (!files.length) {
-      el("media-list").append(node("p", "merge-empty-media", "Import videos, then drag them onto the timeline."));
+      el("media-list").append(node("p", "shared-media-empty", mediaEmptyMessage()));
       return;
     }
     for (const file of files) {
       const version = snapshot(file);
       const row = node("div", "merge-media-row");
-      row.draggable = !busy; row.title = file.path;
+      row.draggable = !busy; row.title = file.name;
       row.dataset.mediaUrl = version.url;
       row.classList.toggle("inspected", mediaInspection?.clip.url === version.url);
       const label = node("button", "merge-media-info");
       label.type = "button";
       label.setAttribute("aria-label", "Inspect " + file.name);
       label.disabled = busy;
-      label.append(node("strong", "", file.name), node("small", "", clock(file.duration) + (version.crop ? " · Cropped" : "")));
+      label.append(node("strong", "", file.name), node("small", "shared-media-row-sub", mediaRowDetails(file)));
       const add = node("button", "merge-add", "+");
       add.type = "button"; add.title = "Add " + file.name + " to timeline"; add.setAttribute("aria-label", add.title); add.disabled = busy;
       add.addEventListener("click", () => addClip(file));
@@ -118,9 +61,13 @@
       row.addEventListener("dblclick", event => { if (!event.target.closest(".merge-add")) addClip(file); });
       row.addEventListener("dragstart", event => startDrag(event, { kind: "media", path: file.path }));
       row.addEventListener("dragend", clearDrag);
-      row.append(thumbnail(version.url), label, add); el("media-list").append(row);
+      row.append(thumbnail(version.url, file), label, add); el("media-list").append(row);
     }
+    el("media-list").scrollTop = oldScroll;
   }
+  el("media-list").addEventListener("scroll", () => { if (active) mediaLibrary.setScrollPosition(el("media-list").scrollTop); });
+  bindMediaFilter("merge-media");
+  mediaLibrary.subscribe(renderMedia);
   function startDrag(event, item) {
     if (busy) { event.preventDefault(); return; }
     dragging = item;
@@ -155,7 +102,7 @@
     const destination = insertion(event), item = dragging;
     clearDrag();
     if (item.kind === "media") {
-      const file = importedFiles.find(file => file.path === item.path);
+      const file = mediaLibrary.get(item.path);
       if (file) addClip(file, destination);
     } else {
       moveClip(item.id, sequence.dropDestination(clips, item.id, destination));
@@ -216,7 +163,7 @@
       card.title = clip.file.name + " · " + clock(clip.file.duration) + (clip.crop ? " · Cropped" : "");
       const top = node("div", "merge-clip-time");
       top.append(node("span", "", clock(running)), node("span", "", String(index + 1).padStart(2,"0")));
-      card.append(top, thumbnail(clip.url), node("strong", "", clip.file.name), node("small", "", clock(clip.file.duration) + (clip.crop ? " · Cropped" : "")));
+      card.append(top, thumbnail(clip.url, clip.file), node("strong", "", clip.file.name), node("small", "", clock(clip.file.duration) + (clip.crop ? " · Cropped" : "")));
       card.addEventListener("click", () => selectClip(clip.id));
       card.addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); selectClip(clip.id); } });
       card.addEventListener("contextmenu", event => { event.preventDefault(); if (!busy) { selectClip(clip.id); openMenu(event.clientX, event.clientY); } });
@@ -662,13 +609,10 @@
     try {
       const result = await window.soleus.media.importMergeVideos();
       if (result.canceled) { message("Import canceled."); return; }
-      for (const file of result.files) {
-        const index = importedFiles.findIndex(item => item.path === file.path);
-        if (index < 0) importedFiles.push(file); else importedFiles[index] = file;
-      }
+      mediaLibrary.import(result.files);
       // Re-imported files may have changed on disk. Recheck any affected clips.
       if (result.files.some(file => clips.some(clip => clip.file.path === file.path))) checkCompatibility();
-      clearMediaInspection(); renderMedia(); renderMediaBin(); renderInspector();
+      clearMediaInspection(); renderMedia(); renderInspector();
       message(result.errors.length ? result.errors.join(" · ") : result.files.length + " video(s) imported. Add them to the timeline.", !!result.errors.length);
     } catch (error) { message(error.message || "Could not import videos.", true); }
     finally { importing = false; el("import").disabled = false; navTrim.disabled = navCrop.disabled = false; refreshExport(); }
@@ -720,8 +664,6 @@
 
   function enter() {
     if (active || isExporting || importButton.disabled) return;
-    if (window.soleusCropApplying) { setMessage("Wait until the crop preview is ready."); return; }
-    if (window.soleusEditDraft?.path && window.soleusEditDraft.previewFileUrl && !cropVersions.has(window.soleusEditDraft.path)) cropVersions.set(window.soleusEditDraft.path, window.soleusEditDraft);
     active = true; stopRangePreview(); videoPreview.pause();
     editor.hidden = true; emptyState.hidden = true; $("message").hidden = true; workspace.hidden = false;
     for (const button of [navTrim,navCrop]) { button.classList.remove("active"); button.removeAttribute("aria-current"); }
@@ -742,8 +684,9 @@
     nav.classList.remove("active"); nav.removeAttribute("aria-current");
     // The crop module owns Trim/Crop transitions. Restore the previous editor,
     // including an existing crop draft, before handing control back to it.
-    if (!currentFile && importedFiles.length) renderFile(importedFiles[0]);
+    if (!currentFile) { const first = mediaLibrary.list()[0] || mediaLibrary.list("imported")[0] || mediaLibrary.list("edited")[0]; if (first) renderFile(first); }
     editor.hidden = !currentFile; emptyState.hidden = !!currentFile;
+    renderMediaBin();
     const crop = event.currentTarget === navCrop;
     event.currentTarget.classList.add("active"); event.currentTarget.setAttribute("aria-current","page");
     document.querySelector(".page-heading h2").textContent = crop ? "Video Crop" : "Video Trimmer";

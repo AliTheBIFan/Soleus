@@ -74,11 +74,13 @@ function fixture(benignDifferences=false,trackFix=false) {
     mediaSources[index].streams.push({codec_type:"audio",codec_name:codec,profile:codec==="aac"?"LC":null,channels,
       channel_layout:channels===1?"mono":"stereo",sample_rate:String(sampleRate),time_base:"1/"+sampleRate,extradata_hash:codec==="aac"?"asc":null,extradata_size:codec==="aac"?5:0,extradata:codec==="aac"?"\n00000000: 1190 56e5 00                             ..V..\n":undefined,duration:"10"});
   }
+  const mediaLibrary=require("../src/renderer/scripts/media-library")();mediaLibrary.import(importedFiles);
   const requests=[],exports=[],timers=new Map();let timerId=0,exportResult={canceled:true};
-  const window={soleusMergeSequence:sequence,soleusMergeInspector:inspector,addEventListener(){},
+  const window={soleusEditorThumbnails:()=>new Element("span"),soleusMergeSequence:sequence,soleusMergeInspector:inspector,addEventListener(){},
     soleus:{media:{inspectMerge:(clips,repair)=>new Promise((resolve,reject)=>requests.push({clips,repair,resolve,reject})),onMergeProgress:()=>()=>{},mergeVideos:async request=>{exports.push(request);return exportResult;}}}};
   const context={
-    window,document:doc,$:id=>doc.getElementById(id),importedFiles,crypto,
+    window,document:doc,$:id=>doc.getElementById(id),importedFiles,mediaLibrary,crypto,
+    syncMediaFilter(){},bindMediaFilter(){},mediaEmptyMessage(){return "Empty";},mediaRowDetails:file=>file.name,
     editor:new Element(),emptyState:new Element(),status:new Element(),videoPreview:new Element("video"),
     isExporting:false,importButton:new Element("button"),currentFile:importedFiles[0],
     stopRangePreview(){},renderFile(){},renderMediaBin(){},soleusIcon:()=>"",formatTime:t=>String(t),formatBytes:b=>b+" B",

@@ -66,7 +66,7 @@
       thumb.textContent = "▶";
       if (!file?.fileUrl) return thumb;
       // A changed size/duration after a re-import requests a fresh image.
-      const key = JSON.stringify([file.fileUrl, file.size, file.duration]);
+      const key = JSON.stringify([file.fileUrl, file.size, file.duration, file.revision]);
       if (cache.has(key)) {
         const data = cache.get(key);
         cache.delete(key); cache.set(key, data);

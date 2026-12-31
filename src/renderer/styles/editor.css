@@ -279,3 +279,29 @@
   #editor .player-controls { padding-inline:5px; }
   #editor .editor-timeline-panel .trim-card > .time-fields { gap:8px; }
 }
+
+/* Identical media filters across the three workspaces. Counts indicate
+   available videos even when the other filter is selected. */
+.shared-media-switch {
+  display:grid;grid-template-columns:1fr 1fr;gap:4px;
+  padding:3px;border:1px solid #382c48;background:#100d18;border-radius:7px;
+  flex:none;
+}
+.merge-media > .shared-media-switch { margin:0 10px 10px; }
+.shared-media-switch button {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  min-width:0;min-height:36px;padding:5px 3px;border:1px solid transparent;border-radius:5px;
+  background:transparent;color:#ae9fc7;font-size:10px;line-height:1.25;text-align:center;cursor:pointer;
+}
+.shared-media-switch button[aria-pressed="true"] { background:#382650;border-color:#7659a3;color:#f1e8ff; }
+.shared-media-switch button:hover { color:#fff;background:#2d2141; }
+.shared-media-switch small { color:inherit;font-size:10px;font-variant-numeric:tabular-nums; }
+.shared-media-empty { text-align:center;color:#a99abc;font-size:11px;line-height:1.6;padding:20px 6px;margin:0; }
+.shared-media-row-sub { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.merge-media-list .media-bin-thumb {
+  display:flex;align-items:center;justify-content:center;height:38px;width:100%;
+  overflow:hidden;border-radius:4px;color:#bda9e8;background:linear-gradient(140deg,#3c2b59,#181321);
+}
+.merge-media-list .media-bin-thumb img { width:100%;height:100%;object-fit:cover;display:block; }
+#editor #trim-done.crop-done-saved { border-color:#55505f;background:#393641;color:#e2dfea; }
+#editor #trim-done.crop-done-saved:hover:not(:disabled) { background:#45414d; }
