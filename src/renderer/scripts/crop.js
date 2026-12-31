@@ -19,8 +19,9 @@
         <label>Width<input id="crop-width" type="number" min="2" step="2" inputmode="numeric"></label>
         <label>Height<input id="crop-height" type="number" min="2" step="2" inputmode="numeric"></label>
       </div>
-      <div class="crop-label-row"><span>Aspect presets</span><div class="crop-tool-buttons"><button id="crop-symmetry" class="crop-magnet" type="button" aria-label="Symmetric resize" aria-expanded="false" title="Symmetric resize">${soleusIcon("symmetry")}</button><button id="crop-magnet" class="crop-magnet" type="button" aria-label="Snap to center" title="Snap to center (on)" aria-pressed="true">${soleusIcon("magnet")}</button></div></div>
-      <div id="crop-symmetry-menu" class="crop-symmetry-menu" hidden><button type="button" data-symmetry="horizontal">Horizontal</button><button type="button" data-symmetry="vertical">Vertical</button><button type="button" data-symmetry="both">Both</button><button type="button" data-symmetry="off">Off</button></div><div id="crop-presets" class="crop-presets">
+      <div class="crop-label-row"><span>Aspect presets</span><div class="crop-tool-buttons"><button id="crop-symmetry" class="crop-magnet" type="button" aria-label="Symmetric resize" aria-expanded="false" aria-pressed="false" title="Symmetric resize: off">${soleusIcon("symmetry")}</button><button id="crop-magnet" class="crop-magnet" type="button" aria-label="Snap to center" title="Snap to center (on)" aria-pressed="true">${soleusIcon("magnet")}</button>
+        <div id="crop-symmetry-menu" class="crop-symmetry-menu" hidden><button type="button" data-symmetry="horizontal" aria-pressed="false">Horizontal</button><button type="button" data-symmetry="vertical" aria-pressed="false">Vertical</button><button type="button" data-symmetry="both" aria-pressed="false">Both</button><button type="button" data-symmetry="off" aria-pressed="true">Off</button></div>
+      </div></div><div id="crop-presets" class="crop-presets">
         <button type="button" data-ratio="source">Original</button>
         <button type="button" data-ratio="free" class="selected" aria-pressed="true">Free</button>
         <button type="button" data-ratio="16:9">16:9</button>
@@ -59,7 +60,6 @@
         <span class="crop-fill-name">Fill · White</span><small>Re-encode video</small>
       </button>
     </div><div id="crop-fill-position" class="crop-fill-position" hidden><span>Fill positioning</span><div class="crop-fill-position-options"><button type="button" data-fill-position="keep" class="selected" aria-pressed="true">Keep selection</button><button type="button" data-fill-position="center" aria-pressed="false">Center image</button></div><small>Center image distributes the filled area evenly around the frame.</small></div></fieldset>
-    <button id="crop-apply-to" class="secondary-button crop-apply-to" type="button" disabled>${soleusIcon("duplicate")} Apply to…</button>
     <p id="crop-hint" class="crop-hint" aria-live="polite"></p>
     <div class="crop-notice"><strong>No re-encode · Display crop</strong><p>Changes the visible frame in the encoded video. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p></div>
     <section class="crop-rotate-tools" aria-label="Video rotation">
@@ -81,7 +81,7 @@
   const cropActions = document.createElement("div");
   cropActions.className = "crop-actions";
   cropActions.hidden = true;
-  cropActions.innerHTML = `<div class="crop-output"><span>Visible output</span><strong id="crop-resolution">—</strong><small id="crop-source-size">—</small><small id="crop-encoding-status" data-state="copy">No re-encode · Display crop</small></div><button id="crop-done" class="secondary-button" type="button" disabled>${soleusIcon("crop")} Done</button><button id="crop-export" class="primary-button crop-export" type="button" disabled>${soleusIcon("download")} Export cropped video</button>`;
+  cropActions.innerHTML = `<button id="crop-apply-to" class="secondary-button crop-apply-to" type="button" disabled>${soleusIcon("duplicate")} Apply to…</button><div class="crop-output"><span>Visible output</span><strong id="crop-resolution">—</strong><small id="crop-source-size">—</small><small id="crop-encoding-status" data-state="copy">No re-encode · Display crop</small></div><button id="crop-done" class="secondary-button" type="button" disabled>${soleusIcon("crop")} Done</button><button id="crop-export" class="primary-button crop-export" type="button" disabled>${soleusIcon("download")} Export video</button>`;
   actionHost.insertBefore(cropActions, progressCard);
   const overlay = document.createElement("div");
   overlay.className = "crop-overlay";
@@ -115,8 +115,34 @@
   let symmetryMode = "off";
   const symmetryButton = $("crop-symmetry");
   const symmetryMenu = $("crop-symmetry-menu");
-  symmetryButton.addEventListener("click", () => { symmetryMenu.hidden = !symmetryMenu.hidden; symmetryButton.setAttribute("aria-expanded", String(!symmetryMenu.hidden)); });
-  symmetryMenu.addEventListener("click", event => { const button = event.target.closest("[data-symmetry]"); if (!button || isExporting) return; symmetryMode = button.dataset.symmetry; symmetryButton.dataset.mode = symmetryMode; symmetryButton.title = "Symmetric resize: " + symmetryMode; symmetryMenu.hidden = true; symmetryButton.setAttribute("aria-expanded", "false"); });
+  function syncSymmetryMenu() {
+    symmetryButton.dataset.mode = symmetryMode;
+    symmetryButton.setAttribute("aria-pressed", String(symmetryMode !== "off"));
+    symmetryButton.title = "Symmetric resize: " + symmetryMode;
+    symmetryMenu.querySelectorAll("[data-symmetry]").forEach(button => {
+      button.setAttribute("aria-pressed", String(button.dataset.symmetry === symmetryMode));
+      button.classList.toggle("selected", button.dataset.symmetry === symmetryMode);
+    });
+  }
+  symmetryButton.addEventListener("click", () => {
+    if (isExporting) return;
+    symmetryMenu.hidden = !symmetryMenu.hidden;
+    symmetryButton.setAttribute("aria-expanded", String(!symmetryMenu.hidden));
+  });
+  symmetryMenu.addEventListener("click", event => {
+    const button = event.target.closest("[data-symmetry]");
+    if (!button || isExporting) return;
+    symmetryMode = button.dataset.symmetry;
+    syncSymmetryMenu();
+    symmetryMenu.hidden = true;
+    symmetryButton.setAttribute("aria-expanded", "false");
+  });
+  document.addEventListener("pointerdown", event => {
+    if (symmetryMenu.hidden || symmetryMenu.contains(event.target) || symmetryButton.contains(event.target)) return;
+    symmetryMenu.hidden = true;
+    symmetryButton.setAttribute("aria-expanded", "false");
+  });
+  syncSymmetryMenu();
   function clearGuides() {
     if (drag) drag.guides = {};
     guides.x.hidden = guides.y.hidden = true;
@@ -249,10 +275,14 @@
       button.disabled = info.width < a * 2 || info.height < b * 2;
     });
     const validFields = valid(readFields());
-    cropExport.disabled = isExporting || !validFields || isFull(rect);
-    cropDone.disabled = isExporting || !validFields || isFull(rect);
+    const hasCrop = !!rect && !isFull(rect);
+    cropExport.disabled = isExporting || !currentFile || (hasCrop && !validFields);
+    editorButtonLabel(cropExport, "download", hasCrop ? "Export cropped video" : "Export video");
+    cropDone.disabled = isExporting || !validFields || !hasCrop;
     batchButton.disabled = cropDone.disabled;
-    cropResolution.textContent = validFields ? (fillMode === "crop" ? rect.width + " × " + rect.height : info.width + " × " + info.height) : "—";
+    cropResolution.textContent = info?.supported
+      ? (hasCrop && validFields ? rect.width + " × " + rect.height : info.width + " × " + info.height)
+      : "—";
     cropResolution.title = validFields ? cropResolution.textContent + " pixels" : "";
     hint.textContent = !info?.supported ? "" : !validFields ? "Use even pixel values within the source frame (minimum 2 × 2)." :
       !previewReady() ? "Preview unavailable or loading. You can still enter exact coordinates." :
@@ -530,45 +560,49 @@
     progressPercent.hidden = false;
     progressFill.style.width = "0%";
     progressPercent.textContent = "0%";
-    progressTitle.textContent = "Choose a save location…";
-    cancelButton.hidden = true;
+    progressTitle.textContent = "Applying rotation to preview…";
+    cancelButton.hidden = false;
+    cancelButton.disabled = false;
     status.textContent = "Rotating…";
     setMessage(scope === "frame"
-      ? "Selected-frame rotation requires video re-encoding. Audio will be copied."
-      : "Trying a metadata-only rotation first. If the container cannot preserve it, Soleus will re-encode the video.");
+      ? "Rotating the selected frame in a temporary preview. The source stays unchanged; export only when you choose."
+      : "Rotating the entire video in a temporary preview. The source stays unchanged; export only when you choose.");
     let cancelRequested = false;
-    const onCancel = () => { cancelRequested = true; window.soleus.media.cancelRotate(activeJobId); };
+    const onCancel = () => {
+      if (cancelRequested || !activeJobId) return;
+      cancelRequested = true;
+      cancelButton.disabled = true;
+      window.soleus.media.cancelEditPreview(activeJobId);
+    };
     cancelButton.addEventListener("click", onCancel);
     const unsubscribe = window.soleus.media.onTrimProgress(payload => {
       if (payload.jobId !== activeJobId || cancelRequested) return;
       progressFill.style.width = payload.percent + "%";
       progressPercent.textContent = payload.percent + "%";
-      progressTitle.textContent = payload.percent >= 97 ? "Verifying rotated output…" :
-        scope === "frame" ? "Re-encoding selected frame · Copying audio" : "Rotating video…";
+      progressTitle.textContent = payload.percent >= 97 ? "Verifying rotated preview…" :
+        scope === "frame" ? "Rotating selected frame · Copying audio" : "Rotating entire video…";
       cancelButton.hidden = payload.percent >= 97;
     });
     try {
-      const result = await window.soleus.media.rotateVideo({
-        jobId: activeJobId, inputPath: source.path, scope, direction,
+      const file = await window.soleus.media.createEditPreview({
+        jobId: activeJobId, kind: "rotate", inputPath: source.path, scope, direction,
         rect: selected ? { x:selected.x, y:selected.y, width:selected.width, height:selected.height } : undefined
       });
-      if (result.canceled) {
-        status.textContent = "Ready";
-        setMessage("Rotation canceled before export.");
-        progressCard.hidden = true;
-        return;
-      }
+      if (cancelRequested) throw new Error("Rotation canceled.");
+      mediaLibrary.addEdit(file);
+      mediaLibrary.setFilter("edited");
+      renderFile(file);
       progressCard.classList.add("completed");
       progressFill.style.width = "100%";
       progressPercent.hidden = true;
-      progressTitle.textContent = "✓ Rotation complete";
-      status.textContent = "Rotation complete";
-      const encoding = result.reencoded ? "Video re-encoded; audio copied." : "Metadata-only rotation; no re-encoding.";
-      setMessage("Saved " + result.outputPath + " · " + result.width + " × " + result.height + " · " + formatBytes(result.size) + ". " + encoding, "success");
+      progressTitle.textContent = "✓ Rotation applied to preview";
+      status.textContent = "Rotation applied";
+      const encoding = file.rotationReencoded ? "Video re-encoded; audio copied." : "Metadata-only rotation; no re-encoding.";
+      setMessage("Rotation applied to the preview and added to Edited Videos. Continue editing, or click Export video when ready. " + encoding, "success");
     } catch (error) {
       status.textContent = cancelRequested ? "Rotation canceled" : "Rotation failed";
       progressTitle.textContent = status.textContent;
-      setMessage(cancelRequested ? "Rotation canceled. No incomplete output was published." : error.message, cancelRequested ? "" : "error");
+      setMessage(cancelRequested ? "Rotation canceled. The current video and original source are unchanged." : error.message || "Rotation failed.", cancelRequested ? "" : "error");
     } finally {
       unsubscribe();
       cancelButton.removeEventListener("click", onCancel);
@@ -586,7 +620,9 @@
     }
   }
   cropExport.addEventListener("click", async () => {
-    if (mode !== "crop" || isExporting || importButton.disabled || !valid(readFields()) || isFull(rect)) return;
+    if (mode !== "crop" || !currentFile || isExporting || importButton.disabled) return;
+    const hasCrop = !!rect && !isFull(rect);
+    if (hasCrop && !valid(readFields())) return;
     isExporting = true;
     activeJobId = crypto.randomUUID();
     importButton.disabled = changeVideoButton.disabled = navCrop.disabled = navTrim.disabled = true;
@@ -598,7 +634,7 @@
     progressPercent.textContent = "0%";
     progressTitle.textContent = "Choose a save location…";
     cancelButton.hidden = true;
-    status.textContent = "Cropping…";
+    status.textContent = "Exporting…";
     let cancelRequested = false;
     const onCancel = () => { cancelRequested = true; };
     cancelButton.addEventListener("click", onCancel);
@@ -606,27 +642,33 @@
       if (payload.jobId !== activeJobId || cancelRequested) return;
       progressFill.style.width = payload.percent + "%";
       progressPercent.textContent = payload.percent + "%";
-      progressTitle.textContent = payload.percent >= 96 ? "Verifying output…" : fillMode === "crop" ? "Copying streams · No re-encode" : "Encoding video · Copying audio";
+      progressTitle.textContent = payload.percent >= 96 ? "Verifying output…" :
+        hasCrop ? (fillMode === "crop" ? "Copying cropped streams · No re-encode" : "Encoding cropped video · Copying audio") : "Preparing video for export…";
       cancelButton.hidden = payload.percent >= 96;
     });
     try {
-      const result = await window.soleus.media.cropVideo({ jobId: activeJobId, inputPath: currentFile.path, rect: editSpec() });
+      const result = hasCrop
+        ? await window.soleus.media.cropVideo({ jobId: activeJobId, inputPath: currentFile.path, rect: editSpec() })
+        : await window.soleus.media.exportVideo({ jobId: activeJobId, inputPath: currentFile.path });
       if (result.canceled) {
         status.textContent = "Ready";
-        setMessage("Crop canceled before export.");
+        setMessage("Export canceled. The current edit remains available.", "success");
         progressCard.hidden = true;
         return;
       }
       progressCard.classList.add("completed");
       progressFill.style.width = "100%";
       progressPercent.hidden = true;
-      progressTitle.textContent = "✓ Crop complete";
-      status.textContent = "Crop complete";
-      setMessage("Saved " + result.outputPath + " · " + result.width + " × " + result.height + " · " + formatBytes(result.size) + (fillMode === "crop" ? ". Streams copied; no re-encoding." : ". Video re-encoded; audio copied."), "success");
+      progressTitle.textContent = "✓ Export complete";
+      status.textContent = "Export complete";
+      const detail = hasCrop
+        ? " · " + result.width + " × " + result.height + " · " + formatBytes(result.size) + (fillMode === "crop" ? " · Streams copied; no re-encoding." : " · Video re-encoded; audio copied.")
+        : " · " + formatBytes(result.size) + " · Current edited video copied without re-encoding.";
+      setMessage("Saved " + result.outputPath + detail, "success");
     } catch (error) {
-      status.textContent = cancelRequested ? "Crop canceled" : "Crop failed";
+      status.textContent = cancelRequested ? "Export canceled" : "Export failed";
       progressTitle.textContent = status.textContent;
-      setMessage(cancelRequested ? "Crop canceled. No incomplete output was published." : error.message, cancelRequested ? "" : "error");
+      setMessage(cancelRequested ? "Export canceled. Your current edit is unchanged." : error.message || "Export failed.", cancelRequested ? "" : "error");
     } finally {
       unsubscribe();
       cancelButton.removeEventListener("click", onCancel);

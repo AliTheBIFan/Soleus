@@ -276,12 +276,69 @@ function updateRangeDisplay() {
     selectedRangePreview.replaceChildren();
     selectedRangePreview.dataset.path = selectedPath;
     if (currentFile) {
-      const thumb = window.soleusEditorThumbnails(currentFile);
-      thumb.classList.add("selected-range-thumb");
-      selectedRangePreview.append(thumb);
+      const player = document.createElement("span");
+      player.className = "selected-range-player";
+      const preview = document.createElement("video");
+      preview.className = "selected-range-video";
+      preview.muted = true;
+      preview.playsInline = true;
+      preview.preload = "metadata";
+      preview.src = currentFile.fileUrl;
+      preview.setAttribute("aria-label", "Video preview of the selected range");
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "selected-range-play";
+      toggle.setAttribute("aria-label", "Play selected range preview");
+      toggle.innerHTML = soleusIcon("play");
+      preview.addEventListener("loadedmetadata", () => {
+        const selected = readRange();
+        if (selected) preview.currentTime = selected.start;
+      });
+      preview.addEventListener("timeupdate", () => {
+        const selected = readRange();
+        if (selected && preview.currentTime >= selected.end - 0.04) {
+          preview.pause();
+          preview.currentTime = selected.start;
+        }
+      });
+      preview.addEventListener("play", () => {
+        const selected = readRange();
+        if (selected && (preview.currentTime < selected.start || preview.currentTime >= selected.end - 0.04)) preview.currentTime = selected.start;
+        toggle.innerHTML = soleusIcon("pause");
+        toggle.setAttribute("aria-label", "Pause selected range preview");
+      });
+      preview.addEventListener("pause", () => {
+        toggle.innerHTML = soleusIcon("play");
+        toggle.setAttribute("aria-label", "Play selected range preview");
+      });
+      toggle.addEventListener("click", async event => {
+        event.stopPropagation?.();
+        const selected = readRange();
+        if (!selected) return;
+        if (!preview.paused) { preview.pause(); return; }
+        if (preview.currentTime < selected.start || preview.currentTime >= selected.end - 0.04) {
+          preview.currentTime = selected.start;
+          if (preview.readyState >= 1) await new Promise(resolve => preview.addEventListener("seeked", resolve, { once:true }));
+        }
+        try { await preview.play(); } catch (error) { setMessage(error.message || "Selected-range preview could not play.", "error"); }
+      });
+      player.append(preview, toggle);
+      selectedRangePreview.append(player);
     }
   }
   const range = readRange();
+  const rangeVideo = selectedRangePreview?.querySelector("video");
+  if (rangeVideo) {
+    if (!range) rangeVideo.pause();
+    else {
+      const key = range.start + ":" + range.end;
+      if (rangeVideo.dataset.range !== key) {
+        rangeVideo.dataset.range = key;
+        rangeVideo.pause();
+        if (rangeVideo.readyState >= 1) rangeVideo.currentTime = range.start;
+      }
+    }
+  }
   trimDoneButton.disabled = isExporting || !range;
   if (!range) {
     const validation = validateRange();
@@ -321,11 +378,12 @@ function bindMediaFilter(prefix) {
   for (const kind of ["imported", "edited"]) $(prefix + "-" + kind).addEventListener("click", () => mediaLibrary.setFilter(kind));
 }
 function mediaRowDetails(file) {
-  const version = file.editVersion ? (file.editKind === "crop" ? "Crop " : "Trim ") + file.editVersion + " · " : "";
+  const labels = { crop: "Crop", trim: "Trim", rotate: "Rotate" };
+  const version = file.editVersion ? (labels[file.editKind] || "Edit") + " " + file.editVersion + " · " : "";
   return version + formatTime(Number(file.duration), false) + " · " + formatBytes(file.size);
 }
 function mediaEmptyMessage() {
-  return mediaLibrary.filter === "edited" ? "No edited videos yet. Apply Done in Trim or Crop to save a temporary version here." : "Import videos to start editing.";
+  return mediaLibrary.filter === "edited" ? "No edited videos yet. Apply Done in Trim or Crop, or Rotate a video to create a temporary version here." : "Import videos to start editing.";
 }
 const deleteDialog = $("media-delete-dialog");
 let pendingDelete = null;
