@@ -284,45 +284,22 @@ function updateRangeDisplay() {
       preview.playsInline = true;
       preview.preload = "metadata";
       preview.src = currentFile.fileUrl;
-      preview.setAttribute("aria-label", "Video preview of the selected range");
-      const toggle = document.createElement("button");
-      toggle.type = "button";
-      toggle.className = "selected-range-play";
-      toggle.setAttribute("aria-label", "Play selected range preview");
-      toggle.innerHTML = soleusIcon("play");
+      preview.setAttribute("aria-label", "Frame preview at the start of the selected range");
       preview.addEventListener("loadedmetadata", () => {
         const selected = readRange();
         if (selected) preview.currentTime = selected.start;
       });
-      preview.addEventListener("timeupdate", () => {
-        const selected = readRange();
-        if (selected && preview.currentTime >= selected.end - 0.04) {
-          preview.pause();
-          preview.currentTime = selected.start;
-        }
-      });
-      preview.addEventListener("play", () => {
-        const selected = readRange();
-        if (selected && (preview.currentTime < selected.start || preview.currentTime >= selected.end - 0.04)) preview.currentTime = selected.start;
-        toggle.innerHTML = soleusIcon("pause");
-        toggle.setAttribute("aria-label", "Pause selected range preview");
-      });
-      preview.addEventListener("pause", () => {
-        toggle.innerHTML = soleusIcon("play");
-        toggle.setAttribute("aria-label", "Play selected range preview");
-      });
-      toggle.addEventListener("click", async event => {
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "selected-range-play";
+      open.setAttribute("aria-label", "Open full-size selected range preview");
+      open.title = "Preview the selected range";
+      open.innerHTML = soleusIcon("play") + " Preview range";
+      open.addEventListener("click", event => {
         event.stopPropagation?.();
-        const selected = readRange();
-        if (!selected) return;
-        if (!preview.paused) { preview.pause(); return; }
-        if (preview.currentTime < selected.start || preview.currentTime >= selected.end - 0.04) {
-          preview.currentTime = selected.start;
-          if (preview.readyState >= 1) await new Promise(resolve => preview.addEventListener("seeked", resolve, { once:true }));
-        }
-        try { await preview.play(); } catch (error) { setMessage(error.message || "Selected-range preview could not play.", "error"); }
+        openSelectionPreview();
       });
-      player.append(preview, toggle);
+      player.append(preview, open);
       selectedRangePreview.append(player);
     }
   }

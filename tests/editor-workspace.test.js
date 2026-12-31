@@ -165,7 +165,11 @@ test("Media, Trim export payload and Crop Done/Export keep their existing behavi
   el("inspector-details-button").click();assert.equal(el("inspector-details").hidden,false);
   vm.runInContext("setRange(2,7)",context);
   assert.equal(el("selected-range-preview").querySelector("video").tagName,"VIDEO");
-  assert.ok(el("selected-range-preview").querySelector(".selected-range-play"));
+  const rangePreviewButton=el("selected-range-preview").querySelector(".selected-range-play");
+  assert.ok(rangePreviewButton);
+  rangePreviewButton.click();
+  assert.equal(el("selection-preview-overlay").hidden,false);
+  el("close-selection-preview").click();
   el("export-button").click();await tick();
   assert.equal(requests.trim.length,1);
   assert.equal(requests.trim[0].inputPath,"/media/two.mp4");
@@ -286,6 +290,15 @@ test("Import from Merge is shared; failed Done leaves library unchanged and unlo
   assert.equal(window.soleusMediaLibrary.list("edited").length,1);
 });
 
+test("Legacy Rotate IPC is a temporary edit path and never opens an export dialog", async () => {
+  const source=fs.readFileSync(path.join(__dirname,"../src/main/index.js"),"utf8");
+  const start=source.indexOf('ipcMain.handle("media:rotate"');
+  const end=source.indexOf('ipcMain.on("media:cancel-rotate"',start);
+  assert.ok(start>=0 && end>start,"legacy rotation IPC handler must exist");
+  const handler=source.slice(start,end);
+  assert.match(handler,/createEdit\(\{ \.\.\.request, kind: "rotate" \}/);
+  assert.doesNotMatch(handler,/showSaveDialog/);
+});
 test("Rotate applies a temporary preview edit without exporting; Export video is a separate explicit action",async()=>{
   const {el,document,window,requests}=fixture();
   el("empty-import-button").click();await tick();
