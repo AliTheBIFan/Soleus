@@ -139,7 +139,7 @@ async function rotateVideo({ jobId, inputPath, outputPath, scope, direction, rec
     try { await fsp.rm(tempPath, { force: true }); } catch {}
     const filter = physicalRotationFilter(targetRotation);
     const inputArgs = ["-hide_banner","-nostdin","-y"];
-    if (filter) inputArgs.push("-noautorotate");
+    inputArgs.push("-noautorotate");
     inputArgs.push("-i",inputPath,"-map","0","-map_metadata","0","-map_chapters","0",
       "-c","copy","-c:v:0","libx264","-preset","medium","-crf","18","-pix_fmt","yuv420p");
     if (filter) inputArgs.push("-vf",filter);
