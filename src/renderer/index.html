@@ -39,8 +39,8 @@
         <aside class="sidebar">
           <p class="side-label">WORKSPACE</p>
           <button id="nav-trimmer" class="nav-item active" type="button" aria-current="page"><span class="nav-icon">✂</span> Video Trimmer</button>
-          <button id="nav-crop" class="nav-item" type="button"><span class="nav-icon">▣</span> Crop</button>
-          <button id="nav-merge" class="nav-item" type="button"><span class="nav-icon">⇄</span> Merge</button>
+          <button id="nav-crop" class="nav-item" type="button"><span class="nav-icon">▣</span> Crop &amp; Rotate</button>
+          <button id="nav-merge" class="nav-item" type="button"><span class="nav-icon">⇄</span> Merge and Fix</button>
         </aside>
 
         <section class="content">
@@ -268,7 +268,7 @@
               </div>
               <div class="merge-track-footer"><span>Drag clips to reorder · Right-click for more actions</span><span>Clips play from left to right</span></div>
             </section>
-            <p id="merge-message" class="merge-message" role="status">Drag from Media or click ＋ to add a clip.</p>
+            <p id="merge-message" class="merge-message" role="status" hidden></p>
             <div class="merge-context-menu" id="merge-context-menu" hidden role="menu">
               <button type="button" data-action="duplicate" role="menuitem"><span class="merge-menu-action">Duplicate</span><kbd>Ctrl+D</kbd></button>
               <button type="button" data-action="left" role="menuitem">← Move left</button>
@@ -295,7 +295,7 @@
           </div>
         </div>
       </section>
-      <footer><span>Soleus · Early development build</span><span id="runtime-info">Loading runtime…</span></footer>
+      
     </main>
     <dialog class="media-delete-dialog" id="media-delete-dialog" aria-labelledby="media-delete-title">
       <div class="media-delete-heading"><span class="media-delete-symbol" data-editor-icon="trash"></span><h2 id="media-delete-title">Delete video?</h2></div>
