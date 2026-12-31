@@ -1,0 +1,156 @@
+const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const fsp = require("node:fs/promises");
+const path = require("node:path");
+const { getMediaBinary } = require("./binaries");
+const { probeVideo } = require("./probe");
+
+const activeJobs = new Map();
+const supportedExtensions = new Set([".mp4", ".mov", ".m4v", ".mkv"]);
+function normalizeRotation(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return ((Math.round(n / 90) * 90) % 360 + 360) % 360;
+}
+function streamRotation(stream) {
+  const display = stream.side_data_list?.find(item => item.side_data_type === "Display Matrix");
+  return normalizeRotation(display?.rotation ?? stream.tags?.rotate ?? 0);
+}
+function run(args, job, onProgress, duration) {
+  return new Promise((resolve, reject) => {
+    if (job.canceled) return reject(new Error("Rotation canceled."));
+    const child = spawn(getMediaBinary("ffmpeg"), args, { windowsHide: true });
+    job.child = child;
+    let stderr = "", pending = "", settled = false;
+    const timer = setTimeout(() => { if (!settled) { job.timedOut = true; child.kill(); } }, 2147483000);
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", chunk => {
+      pending += chunk;
+      const lines = pending.split(/\r?\n/); pending = lines.pop() || "";
+      for (const line of lines) if (line.startsWith("out_time_us=") && duration > 0) {
+        const seconds = Number(line.slice(12)) / 1e6;
+        if (Number.isFinite(seconds)) onProgress(Math.max(0, Math.min(95, Math.round(seconds / duration * 95))));
+      }
+    });
+    child.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-7000); });
+    child.once("error", error => {
+      settled = true; clearTimeout(timer);
+      reject(new Error("Could not start FFmpeg: " + error.message));
+    });
+    child.once("close", code => {
+      settled = true; clearTimeout(timer);
+      if (job.child === child) job.child = null;
+      if (job.canceled) return reject(new Error("Rotation canceled."));
+      if (job.timedOut) return reject(new Error("FFmpeg timed out while rotating the video."));
+      if (code !== 0) return reject(new Error(stderr.trim() || "FFmpeg could not rotate this video."));
+      resolve();
+    });
+  });
+}
+function muxerArgs(outputPath) {
+  return path.extname(outputPath).toLowerCase() === ".m4v" ? ["-f", "mp4"] : [];
+}
+async function publish(tempPath, outputPath) {
+  if (!fs.existsSync(tempPath) || fs.statSync(tempPath).size <= 0) throw new Error("FFmpeg did not create a valid output file.");
+  try { await fsp.link(tempPath, outputPath); }
+  catch (error) {
+    if (!["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "ENOSYS"].includes(error.code)) throw error;
+    await fsp.copyFile(tempPath, outputPath, fs.constants.COPYFILE_EXCL);
+  }
+  return fs.statSync(outputPath).size;
+}
+function validateRect(rect, stream) {
+  const { x, y, width, height } = rect || {};
+  if (![x,y,width,height].every(n => Number.isSafeInteger(n) && n >= 0 && n % 2 === 0) ||
+      width < 2 || height < 2 || x + width > stream.width || y + height > stream.height) {
+    throw new Error("The selected frame is invalid or outside the source video.");
+  }
+  return { x, y, width, height };
+}
+async function rotateVideo({ jobId, inputPath, outputPath, scope, direction, rect, onProgress = () => {} }) {
+  if (typeof jobId !== "string" || activeJobs.has(jobId)) throw new Error("Invalid or duplicate rotation job.");
+  if (!supportedExtensions.has(path.extname(inputPath).toLowerCase()) ||
+      path.extname(outputPath).toLowerCase() !== path.extname(inputPath).toLowerCase()) {
+    throw new Error("Rotation currently supports MP4, MOV, M4V and MKV files. Keep the original file extension.");
+  }
+  if (!["whole", "frame"].includes(scope) || !["left", "right"].includes(direction)) throw new Error("Choose a valid rotation target and direction.");
+  if (path.resolve(inputPath) === path.resolve(outputPath) || fs.existsSync(outputPath)) throw new Error("Choose a new output file. Existing files are never overwritten.");
+  const job = { child: null, canceled: false, timedOut: false };
+  activeJobs.set(jobId, job);
+  let tempDir;
+  try {
+    tempDir = await fsp.mkdtemp(path.join(path.dirname(outputPath), ".soleus-rotate-"));
+    const tempPath = path.join(tempDir, "rotated" + path.extname(outputPath));
+    const degrees = direction === "right" ? 90 : 270;
+    const filter = degrees === 90 ? "transpose=clock" : "transpose=cclock";
+    onProgress(0);
+    const metadata = await probeVideo(inputPath);
+    const videos = (metadata.streams || []).filter(stream => stream.codec_type === "video" && !stream.disposition?.attached_pic);
+    if (videos.length !== 1) throw new Error("Rotation requires exactly one regular video stream.");
+    const stream = videos[0];
+    const duration = Number(metadata.format?.duration) || 0;
+    if (scope === "frame") {
+      const area = validateRect(rect, stream);
+      const videoFilter = "crop=" + area.width + ":" + area.height + ":" + area.x + ":" + area.y + "," + filter;
+      await run(["-hide_banner","-nostdin","-y","-i",inputPath,"-map","0:v:0","-map","0:a?","-map_metadata","0","-map_chapters","0",
+        "-vf",videoFilter,"-c:v","libx264","-preset","medium","-crf","18","-pix_fmt","yuv420p","-c:a","copy",
+        "-metadata:s:v:0","rotate=0","-progress","pipe:1","-nostats",...muxerArgs(tempPath),tempPath], job, onProgress, duration);
+      if (job.canceled) throw new Error("Rotation canceled.");
+      onProgress(97);
+      const verified = await probeVideo(tempPath);
+      const out = (verified.streams || []).find(item => item.codec_type === "video");
+      if (!out || out.width !== area.height || out.height !== area.width) throw new Error("Rotated frame verification failed.");
+      const size = await publish(tempPath, outputPath);
+      onProgress(100);
+      return { outputPath, size, width: out.width, height: out.height, reencoded: true, scope };
+    }
+    const targetRotation = (streamRotation(stream) + degrees) % 360;
+    let metadataOnly = false;
+    try {
+      await run(["-hide_banner","-nostdin","-y","-i",inputPath,"-map","0","-map_metadata","0","-map_chapters","0",
+        "-c","copy","-metadata:s:v:0","rotate=" + targetRotation,"-progress","pipe:1","-nostats",...muxerArgs(tempPath),tempPath],
+        job, onProgress, duration);
+      if (!job.canceled) {
+        const check = await probeVideo(tempPath);
+        const out = (check.streams || []).find(item => item.codec_type === "video");
+        metadataOnly = !!out && streamRotation(out) === targetRotation;
+      }
+    } catch (error) {
+      if (job.canceled) throw error;
+      try { await fsp.rm(tempPath, { force: true }); } catch {}
+    }
+    if (job.canceled) throw new Error("Rotation canceled.");
+    if (metadataOnly) {
+      onProgress(97);
+      const size = await publish(tempPath, outputPath);
+      onProgress(100);
+      return { outputPath, size, width: stream.width, height: stream.height, reencoded: false, scope };
+    }
+    try { await fsp.rm(tempPath, { force: true }); } catch {}
+    await run(["-hide_banner","-nostdin","-y","-i",inputPath,"-map","0","-map_metadata","0","-map_chapters","0",
+      "-c","copy","-c:v:0","libx264","-preset","medium","-crf","18","-pix_fmt","yuv420p",
+      "-vf",filter,"-metadata:s:v:0","rotate=0","-progress","pipe:1","-nostats",...muxerArgs(tempPath),tempPath],
+      job, onProgress, duration);
+    if (job.canceled) throw new Error("Rotation canceled.");
+    onProgress(97);
+    const verified = await probeVideo(tempPath);
+    const out = (verified.streams || []).find(item => item.codec_type === "video");
+    if (!out || out.width !== stream.height || out.height !== stream.width || streamRotation(out) !== 0) {
+      throw new Error("Rotated video verification failed.");
+    }
+    const size = await publish(tempPath, outputPath);
+    onProgress(100);
+    return { outputPath, size, width: out.width, height: out.height, reencoded: true, scope };
+  } finally {
+    activeJobs.delete(jobId);
+    if (tempDir) { try { await fsp.rm(tempDir, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 }); } catch {} }
+  }
+}
+function cancelRotate(jobId) {
+  const job = activeJobs.get(jobId);
+  if (!job) return;
+  job.canceled = true;
+  if (job.child) job.child.kill();
+}
+module.exports = { rotateVideo, cancelRotate };

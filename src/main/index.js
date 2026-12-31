@@ -5,6 +5,7 @@ const os = require("node:os");
 const { MediaSession } = require("./media/session-media");
 const { trimVideo, splitVideo, cancelTrim } = require("./media/trimmer");
 const { inspectCrop, cropVideo, cancelCrop } = require("./media/cropper");
+const { rotateVideo, cancelRotate } = require("./media/rotator");
 
 const { inspectMerge, mergeVideo, cancelMerge, MAX_CLIPS } = require("./media/merger");
 
@@ -175,6 +176,34 @@ function registerMediaHandlers() {
     return { canceled: false, ...result };
   });
 
+  ipcMain.handle("media:rotate", async (event, request) => {
+    if (!request || typeof request.jobId !== "string" || !["whole", "frame"].includes(request.scope) ||
+        !["left", "right"].includes(request.direction)) throw new Error("Invalid rotation request.");
+    const file = session(event).get(request.inputPath);
+    const extension = path.extname(file.path);
+    const baseName = path.basename(file.path, extension);
+    const suffix = request.scope === "whole" ? "rotated" : "frame_rotated";
+    const output = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: request.scope === "whole" ? "Rotate entire video" : "Rotate selected frame",
+      defaultPath: path.join(path.dirname(destination(file)), baseName + "_" + suffix + extension),
+      filters: [{ name: "Original format", extensions: [extension.slice(1)] }]
+    });
+    if (output.canceled || !output.filePath) return { canceled: true };
+    const id = event.sender.id + ":rotate:" + request.jobId;
+    const abort = () => cancelRotate(id);
+    event.sender.once("destroyed", abort);
+    try {
+      const result = await rotateVideo({
+        jobId: id, inputPath: file.path, outputPath: output.filePath,
+        scope: request.scope, direction: request.direction, rect: request.rect,
+        onProgress: percent => { if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent }); }
+      });
+      return { canceled: false, ...result };
+    } finally { if (!event.sender.isDestroyed()) event.sender.removeListener("destroyed", abort); }
+  });
+  ipcMain.on("media:cancel-rotate", (event, jobId) => {
+    if (typeof jobId === "string") cancelRotate(event.sender.id + ":rotate:" + jobId);
+  });
   ipcMain.on("media:cancel-crop", (event, jobId) => {
     if (typeof jobId === "string") cancelCrop(event.sender.id + ":" + jobId);
   });

@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld("soleus", {
     cleanupRemovedMedia: inputPath => ipcRenderer.invoke("media:cleanup-removed", inputPath),
     createEditPreview: request => ipcRenderer.invoke("media:edit-preview", request),
     cropVideo: request => ipcRenderer.invoke("media:crop", request),
+    rotateVideo: request => ipcRenderer.invoke("media:rotate", request),
+    cancelRotate: jobId => ipcRenderer.send("media:cancel-rotate", jobId),
     cancelCrop: jobId => ipcRenderer.send("media:cancel-crop", jobId),
     trimVideo: request => ipcRenderer.invoke("media:trim", request),
     splitVideo: request => ipcRenderer.invoke("media:split", request),
