@@ -745,4 +745,6 @@ button.nav-item:not(.active):hover { background:#21182f; color:#eee7ff; }
 .crop-panel #crop-done:disabled { opacity:.5; }
 .crop-panel #crop-done.crop-done-saved { border-color:#55505f; background:#393641; color:#e2dfea; box-shadow:none; }
 .crop-panel #crop-done.crop-done-saved:hover { background:#45414d; }
-\n/* Compact trim time fields beside duration */\n#editor .time-fields{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}#editor .time-group{flex:0 1 auto;min-width:0}#editor .duration-box{margin-left:auto;flex:0 0 auto}\n
+
+/* Compact trim time fields beside duration */
+#editor .time-fields{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}#editor .time-group{flex:0 1 auto;min-width:0}#editor .duration-box{margin-left:auto;flex:0 0 auto}
