@@ -150,9 +150,42 @@ function registerMediaHandlers() {
   });
 
   ipcMain.handle("media:inspect-crop", (event, inputPath) => inspectCrop(session(event).get(inputPath).path));
-  ipcMain.handle("media:edit-preview", (event, request) => session(event).createEdit(request));
+  ipcMain.handle("media:edit-preview", (event, request) => session(event).createEdit(request, percent => {
+    if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request?.jobId, percent });
+  }));
+  ipcMain.on("media:cancel-edit-preview", (event, jobId) => {
+    if (typeof jobId === "string") cancelRotate(event.sender.id + ":edit:" + jobId);
+  });
   ipcMain.handle("media:remove", (event, inputPath) => session(event).remove(inputPath));
   ipcMain.handle("media:cleanup-removed", (event, inputPath) => session(event).cleanupRemoved(inputPath));
+
+
+  ipcMain.handle("media:export-edit", async (event, request) => {
+    if (!request || typeof request.jobId !== "string" || typeof request.inputPath !== "string") {
+      throw new Error("Invalid video export request.");
+    }
+    const file = session(event).get(request.inputPath);
+    const extension = path.extname(file.path);
+    if (!extension) throw new Error("The source video has no file extension.");
+    const original = file.originalPath || file.path;
+    const baseName = path.basename(original, path.extname(original));
+    const output = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: "Export edited video",
+      defaultPath: path.join(path.dirname(original), baseName + "_edited" + extension),
+      filters: [{ name: "Original format", extensions: [extension.slice(1)] }]
+    });
+    if (output.canceled || !output.filePath) return { canceled: true };
+    if (path.resolve(output.filePath) === path.resolve(file.path)) {
+      throw new Error("Choose a different output file. The current edit must not be overwritten.");
+    }
+    await fs.copyFile(file.path, output.filePath, require("node:fs").constants.COPYFILE_EXCL);
+    const stats = await fs.stat(output.filePath);
+    if (!stats.size) {
+      await fs.rm(output.filePath, { force: true });
+      throw new Error("The exported video is empty.");
+    }
+    return { canceled: false, outputPath: output.filePath, size: stats.size };
+  });
 
   ipcMain.handle("media:crop", async (event, request) => {
     if (!request || typeof request.jobId !== "string" || !request.rect) throw new Error("Invalid crop request.");
