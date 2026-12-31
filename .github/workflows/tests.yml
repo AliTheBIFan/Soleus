@@ -24,7 +24,11 @@ jobs:
           sudo apt-get install -y ffmpeg
           ffmpeg -version
           ffprobe -version
-      - name: Run test suite
+      - name: Run Merge audio tests independently
+        env:
+          SOLEUS_FFMPEG_DIR: /usr/bin
+        run: npm run test:merge-audio
+      - name: Run full test suite
         env:
           SOLEUS_FFMPEG_DIR: /usr/bin
         run: npm test

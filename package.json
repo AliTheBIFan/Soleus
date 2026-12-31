@@ -6,7 +6,8 @@
   "main": "src/main/index.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test --test-concurrency=1"
+    "test": "node --test --test-concurrency=1",
+    "test:merge-audio": "node --test --test-concurrency=1 tests/merge-audio.test.js"
   },
   "devDependencies": {
     "electron": "^35.0.0"
