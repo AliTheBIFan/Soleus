@@ -23,7 +23,7 @@ function run(args, job, onProgress, duration) {
     const child = spawn(getMediaBinary("ffmpeg"), args, { windowsHide: true });
     job.child = child;
     let stderr = "", pending = "", settled = false;
-    const timer = setTimeout(() => { if (!settled) { job.timedOut = true; child.kill(); } }, 2147483000);
+    const timer = setTimeout(() => { if (!settled) { job.timedOut = true; child.kill(); } }, 21600000);
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", chunk => {
