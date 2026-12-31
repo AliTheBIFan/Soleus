@@ -309,7 +309,7 @@ test("Rotate applies a temporary preview edit without exporting; Export video is
   el("rotate-frame-left").click();await tick();
   assert.equal(requests.preview.length,2);
   assert.equal(requests.preview[1].scope,"frame");
-  assert.deepEqual(requests.preview[1].rect,{x:0,y:420,width:1080,height:1080});
+  assert.equal(JSON.stringify(requests.preview[1].rect),JSON.stringify({x:0,y:420,width:1080,height:1080}));
   assert.equal(requests.export.length,1);
   assert.equal(window.soleusMediaLibrary.list("edited").length,2);
   assert.equal(el("video-preview").src,"file:///tmp/one_rotate_1_rotate_2.mp4");
