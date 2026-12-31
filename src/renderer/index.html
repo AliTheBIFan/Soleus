@@ -12,6 +12,7 @@
     <script src="./scripts/media-thumbnails.js" defer></script>
     <script src="./scripts/media-library.js" defer></script>
     <script src="./scripts/renderer.js" defer></script>
+    <script src="./scripts/crop-layout.js" defer></script>
     <script src="./scripts/crop.js" defer></script>
     <link rel="stylesheet" href="./styles/merge.css" />
     <link rel="stylesheet" href="./styles/editor.css" />
@@ -41,17 +42,6 @@
         </aside>
 
         <section class="content">
-          <div class="page-heading">
-            <div>
-              <p class="eyebrow">EDIT WITHOUT RE-ENCODING</p>
-              <h2>Video Trimmer</h2>
-              <p class="subheading">Cut a section from your video while keeping its original streams.</p>
-            </div>
-
-          </div>
-
-
-
           <section class="empty-state" id="empty-state">
             <div class="empty-icon">▶</div>
             <h3>Start with a video</h3>
@@ -64,7 +54,7 @@
             <div class="editor-top-grid">
               <aside class="editor-panel editor-media-panel">
                 <div class="panel-heading"><span data-editor-icon="media">MEDIA</span><span id="media-count">0 files</span></div>
-                <section class="media-bin" id="media-bin" aria-label="Session media"><div class="media-bin-heading"><button class="secondary-button media-import-button" id="import-button" type="button">Import videos</button></div><div class="shared-media-switch" role="group" aria-label="Media source"><button type="button" id="editor-media-imported" aria-pressed="true"><span>Imported Videos</span><small>0</small></button><button type="button" id="editor-media-edited" title="Temporary edits for this session; export to keep them" aria-pressed="false"><span>Edited Videos</span><small>0</small></button></div><div class="media-bin-list" id="media-bin-list"></div></section>
+                <section class="media-bin" id="media-bin" aria-label="Session media"><div class="media-bin-heading"><button class="secondary-button media-import-button" id="import-button" type="button">Import videos</button></div><div class="shared-media-switch" role="group" aria-label="Media source"><button type="button" id="editor-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Videos</span><small>0</small></button><button type="button" id="editor-media-edited" title="Temporary edits for this session; export to keep them" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Videos</span><small>0</small></button></div><div class="media-bin-list" id="media-bin-list"></div></section>
               </aside>
               <section class="editor-panel editor-preview-panel">
                 <div class="panel-heading"><span data-editor-icon="player">PLAYER</span><span id="editor-preview-label">Video preview</span></div>
@@ -186,7 +176,7 @@
             <div class="merge-top">
               <section class="editor-panel merge-media">
                 <div class="panel-heading"><span>MEDIA</span><span id="merge-media-count">0 files</span></div>
-                <div class="merge-media-tools"><button class="secondary-button" id="merge-import" type="button">＋ Import videos</button></div><div class="shared-media-switch" role="group" aria-label="Media source"><button type="button" id="merge-media-imported" aria-pressed="true"><span>Imported Videos</span><small>0</small></button><button type="button" id="merge-media-edited" title="Temporary edits for this session; export to keep them" aria-pressed="false"><span>Edited Videos</span><small>0</small></button></div>
+                <div class="merge-media-tools"><button class="secondary-button" id="merge-import" type="button">＋ Import videos</button></div><div class="shared-media-switch" role="group" aria-label="Media source"><button type="button" id="merge-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Videos</span><small>0</small></button><button type="button" id="merge-media-edited" title="Temporary edits for this session; export to keep them" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Videos</span><small>0</small></button></div>
                 <div id="merge-media-list" class="merge-media-list"></div>
               </section>
               <section class="editor-panel merge-preview" id="merge-preview">
@@ -294,5 +284,22 @@
       </section>
       <footer><span>Soleus · Early development build</span><span id="runtime-info">Loading runtime…</span></footer>
     </main>
+    <dialog class="crop-batch-dialog" id="crop-batch-dialog" aria-labelledby="crop-batch-title">
+      <header class="crop-batch-header">
+        <div><h2 id="crop-batch-title">Apply crop to videos</h2><p id="crop-batch-spec"></p></div>
+        <button type="button" id="crop-batch-close" class="secondary-button" title="Close" aria-label="Close">×</button>
+      </header>
+      <div class="shared-media-switch" role="group" aria-label="Choose media source">
+        <button type="button" id="crop-batch-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Videos</span><small>0</small></button>
+        <button type="button" id="crop-batch-edited" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Videos</span><small>0</small></button>
+      </div>
+      <div class="crop-batch-toolbar"><span id="crop-batch-count" aria-live="polite">0 selected</span><button type="button" class="text-button" id="crop-batch-select-all">Select compatible</button></div>
+      <div class="crop-batch-list" id="crop-batch-list" aria-label="Videos to crop"></div>
+      <p id="crop-batch-status" role="status">Select the videos to receive this crop. Results are saved to Edited Videos.</p>
+      <footer class="crop-batch-footer">
+        <button type="button" class="secondary-button" id="crop-batch-cancel">Cancel</button>
+        <button type="button" class="primary-button" id="crop-batch-apply" disabled>Apply crop</button>
+      </footer>
+    </dialog>
   </body>
 </html>

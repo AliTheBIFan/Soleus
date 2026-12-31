@@ -67,3 +67,37 @@ test("real session edits are separately authorized, have real metadata, merge an
     assert.deepEqual(await fs.readFile(source), originalBytes);
   } finally { await session.close(); await other.close(); await fs.rm(dir, {recursive:true,force:true}); }
 });
+
+test("batch crop coordinates are identical on differently-sized original and edited files; incompatible files are excluded", async () => {
+  const { cropIssue } = require("../src/renderer/scripts/crop-layout");
+  const { inspectCrop } = require("../src/main/media/cropper");
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soleus-batch-test-"));
+  const session = new MediaSession(3);
+  try {
+    const sources = [];
+    for (const [name, size] of [["wide","160x120"],["large","192x144"],["small","48x48"]]) {
+      const file = path.join(dir, name+".mp4");
+      ffmpeg(["-f","lavfi","-i","testsrc2=size="+size+":rate=5:duration=1","-c:v","libx264","-g","5","-bf","0","-pix_fmt","yuv420p",file]);
+      sources.push(await session.import(file));
+    }
+    const edited = await session.createEdit({kind:"crop",inputPath:sources[1].path,rect:{x:4,y:6,width:180,height:130}});
+    const spec = {x:20,y:10,width:80,height:60,fill:"crop",center:false};
+    const selected = [sources[0], edited, sources[2]];
+    const originalBytes = await Promise.all(sources.map(file=>fs.readFile(file.path)));
+    const results = [];
+    for (const file of selected) {
+      const reason = cropIssue(spec, await inspectCrop(file.path));
+      if (reason) { assert.equal(file.path,sources[2].path); assert.match(reason,/does not fit/); continue; }
+      const result = await session.createEdit({kind:"crop",inputPath:file.path,rect:spec});
+      results.push(result);
+      const expected = ffmpeg(["-i",file.path,"-map","0:v","-vf","crop=80:60:20:10","-f","framemd5","-"]).toString()
+        .split(/\r?\n/).filter(line=>/^\d+,/.test(line)).map(line=>line.split(",").pop().trim());
+      assert.deepEqual(frameHashes(result.path),expected);
+      assert.equal(result.streams[0].width,80);assert.equal(result.streams[0].height,60);
+    }
+    assert.equal(results.length,2);
+    assert.equal(results[0].sourcePath,sources[0].path);
+    assert.equal(results[1].sourcePath,edited.path);
+    for (const [idx,file] of sources.entries()) assert.deepEqual(await fs.readFile(file.path),originalBytes[idx]);
+  } finally { await session.close(); await fs.rm(dir,{recursive:true,force:true}); }
+});

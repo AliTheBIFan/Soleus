@@ -19,10 +19,10 @@
         <label>Width<input id="crop-width" type="number" min="2" step="2" inputmode="numeric"></label>
         <label>Height<input id="crop-height" type="number" min="2" step="2" inputmode="numeric"></label>
       </div>
-      <div class="crop-label-row"><span>Aspect presets</span></div>
+      <div class="crop-label-row"><span>Aspect presets</span><button id="crop-magnet" class="crop-magnet" type="button" aria-label="Snap to center" title="Snap to center (on)" aria-pressed="true">${soleusIcon("magnet")}</button></div>
       <div id="crop-presets" class="crop-presets">
         <button type="button" data-ratio="source">Original</button>
-        <button type="button" data-ratio="free">Free</button>
+        <button type="button" data-ratio="free" class="selected" aria-pressed="true">Free</button>
         <button type="button" data-ratio="16:9">16:9</button>
         <button type="button" data-ratio="9:16">9:16</button>
         <button type="button" data-ratio="1:1">1:1</button>
@@ -59,6 +59,7 @@
         <span class="crop-fill-name">Fill · White</span><small>Re-encode video</small>
       </button>
     </div><div id="crop-fill-position" class="crop-fill-position" hidden><span>Fill positioning</span><div class="crop-fill-position-options"><button type="button" data-fill-position="keep" class="selected" aria-pressed="true">Keep selection</button><button type="button" data-fill-position="center" aria-pressed="false">Center image</button></div><small>Center image distributes the filled area evenly around the frame.</small></div></fieldset>
+    <button id="crop-apply-to" class="secondary-button crop-apply-to" type="button" disabled>${soleusIcon("duplicate")} Apply to…</button>
     <p id="crop-hint" class="crop-hint" aria-live="polite"></p>
     <div class="crop-notice"><strong>No re-encode · Display crop</strong><p>Changes the visible frame in the encoded video. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p></div>
   `;
@@ -73,7 +74,7 @@
   const overlay = document.createElement("div");
   overlay.className = "crop-overlay";
   overlay.hidden = true;
-  overlay.innerHTML = '<div class="crop-rect" id="crop-rect" aria-hidden="true"><div class="crop-grid"></div><span class="crop-handle nw" data-handle="nw"></span><span class="crop-handle ne" data-handle="ne"></span><span class="crop-handle sw" data-handle="sw"></span><span class="crop-handle se" data-handle="se"></span><span class="crop-edge n" data-handle="n"></span><span class="crop-edge s" data-handle="s"></span><span class="crop-edge e" data-handle="e"></span><span class="crop-edge w" data-handle="w"></span></div>';
+  overlay.innerHTML = '<div class="crop-rect" id="crop-rect" aria-hidden="true"><div class="crop-grid"></div><span class="crop-handle nw" data-handle="nw"></span><span class="crop-handle ne" data-handle="ne"></span><span class="crop-handle sw" data-handle="sw"></span><span class="crop-handle se" data-handle="se"></span><span class="crop-edge n" data-handle="n"></span><span class="crop-edge s" data-handle="s"></span><span class="crop-edge e" data-handle="e"></span><span class="crop-edge w" data-handle="w"></span></div><div class="crop-center-guide vertical" id="crop-center-x" aria-hidden="true" hidden></div><div class="crop-center-guide horizontal" id="crop-center-y" aria-hidden="true" hidden></div>';
   const shadeClip = document.createElement("div");
   shadeClip.className = "crop-shade-clip";
   shadeClip.hidden = true;
@@ -90,6 +91,22 @@
   const controls = $("crop-controls");
   const cropExport = $("crop-export");
   const cropDone = $("crop-done");
+  const magnet = $("crop-magnet");
+  const batchButton = $("crop-apply-to");
+  const guides = { x: $("crop-center-x"), y: $("crop-center-y") };
+  const layout = window.soleusCropLayout;
+  let snapEnabled = true;
+  function clearGuides() {
+    if (drag) drag.guides = {};
+    guides.x.hidden = guides.y.hidden = true;
+  }
+  magnet.addEventListener("click", () => {
+    if (isExporting) return;
+    snapEnabled = !snapEnabled;
+    magnet.setAttribute("aria-pressed", String(snapEnabled));
+    magnet.title = "Snap to center (" + (snapEnabled ? "on" : "off") + ")";
+    clearGuides();
+  });
   let cropSaved = false;
   function markCropChanged() { cropSaved = false; editorButtonLabel(cropDone, "crop", "Done"); cropDone.classList.remove("crop-done-saved"); }
   const savedCrops = new Map();
@@ -108,7 +125,7 @@
   const fillButtons = [...panel.querySelectorAll("[data-fill]")];
   function editSpec() { return isFull(rect) ? null : { ...rect, fill: fillMode, center: fillMode !== "crop" && fillPosition === "center" }; }
   let mode = "trim", info = null, rect = null, sourcePath = null, token = 0, drag = null, lockedRatio = null;
-  function selectPreset(name) { presets.forEach(button => button.classList.toggle("selected", button.dataset.ratio === name)); box.classList.toggle("ratio-locked", lockedRatio !== null); }
+  function selectPreset(name) { presets.forEach(button => { const selected = button.dataset.ratio === name; button.classList.toggle("selected", selected); button.setAttribute("aria-pressed", String(selected)); }); box.classList.toggle("ratio-locked", lockedRatio !== null); }
   function unlockRatio() { lockedRatio = null; selectPreset("free"); }
 
   function setMode(next) {
@@ -126,10 +143,7 @@
     streamOptionsPanel.hidden = true;
     streamOptionsButton.setAttribute("aria-expanded", "false");
     stopRangePreview();
-    document.querySelector(".page-heading h2").textContent = active ? "Video Crop" : "Video Trimmer";
-    document.querySelector(".page-heading .subheading").textContent = active
-      ? "Adjust the visible frame while preserving the original encoded streams."
-      : "Cut a section from your video while keeping its original streams.";
+    drag = null; clearGuides();
     emptyState.querySelector("p").textContent = active
       ? "Choose an H.264 or HEVC video to check compatibility and crop its visible frame."
       : "Choose a local video to inspect it and set your trim points.";
@@ -175,6 +189,8 @@
   }
   function updateOverlay() {
     overlay.hidden = mode !== "crop" || !valid(rect) || !valid(readFields()) || !previewReady();
+    guides.x.hidden = overlay.hidden || !snapEnabled || !drag?.guides?.x;
+    guides.y.hidden = overlay.hidden || !snapEnabled || !drag?.guides?.y;
     shadeClip.hidden = overlay.hidden;
     if (overlay.hidden) return;
     const v = videoPreview.getBoundingClientRect(), s = stage.getBoundingClientRect();
@@ -211,6 +227,7 @@
     const validFields = valid(readFields());
     cropExport.disabled = isExporting || !validFields || isFull(rect);
     cropDone.disabled = isExporting || !validFields || isFull(rect);
+    batchButton.disabled = cropDone.disabled;
     cropResolution.textContent = validFields ? (fillMode === "crop" ? rect.width + " × " + rect.height : info.width + " × " + info.height) : "—";
     cropResolution.title = validFields ? cropResolution.textContent + " pixels" : "";
     hint.textContent = !info?.supported ? "" : !validFields ? "Use even pixel values within the source frame (minimum 2 × 2)." :
@@ -228,12 +245,12 @@
     sync();
   }
   function clearPreset() { unlockRatio(); }
-  function reset() {
+  function reset(lockOriginal = false) {
     if (!info?.supported) return;
     const gcd = (a,b) => b ? gcd(b,a%b) : a;
     const divisor = gcd(info.width, info.height);
-    lockedRatio = [info.width/divisor, info.height/divisor];
-    selectPreset("source");
+    lockedRatio = lockOriginal ? [info.width/divisor, info.height/divisor] : null;
+    selectPreset(lockOriginal ? "source" : "free");
     setRect({ x: 0, y: 0, width: info.width, height: info.height });
   }
   async function inspectSource() {
@@ -294,7 +311,7 @@
   }
   presets.forEach(button => button.addEventListener("click", () => {
     if (!info?.supported || isExporting) return;
-    if (button.dataset.ratio === "source") return reset();
+    if (button.dataset.ratio === "source") return reset(true);
     if (button.dataset.ratio === "free") { unlockRatio(); return; }
     const [a, b] = button.dataset.ratio.split(":").map(Number);
     // Exact preset ratio while respecting 4:2:0's even coordinates and dimensions.
@@ -305,13 +322,13 @@
     selectPreset(button.dataset.ratio);
     setRect({ x: snap((info.width - width) / 2), y: snap((info.height - height) / 2), width, height });
   }));
-  $("crop-reset").addEventListener("click", reset);
+  $("crop-reset").addEventListener("click", () => reset());
   box.addEventListener("pointerdown", event => {
-    if (isExporting || !valid(rect) || event.button !== 0) return;
+    if (isExporting || !valid(rect) || !valid(readFields()) || event.button !== 0 || drag) return;
     if (lockedRatio && event.target.classList.contains("crop-edge")) return;
     event.preventDefault();
     box.setPointerCapture(event.pointerId);
-    drag = { start: { ...rect }, x: event.clientX, y: event.clientY, handle: event.target.dataset.handle || "move", pointerId: event.pointerId };
+    drag = { start: { ...rect }, x: event.clientX, y: event.clientY, handle: event.target.dataset.handle || "move", pointerId: event.pointerId, guides: {} };
   });
   box.addEventListener("pointermove", event => {
     if (!drag || drag.pointerId !== event.pointerId || isExporting) return;
@@ -321,8 +338,13 @@
     const dy = snap((event.clientY - drag.y) * info.height / bounds.height);
     let { x, y, width, height } = r;
     if (h === "move") {
-      x = clamp(r.x + dx, 0, info.width - width);
-      y = clamp(r.y + dy, 0, info.height - height);
+      const result = layout.centerDrag({
+        x: r.x + (event.clientX - drag.x) * info.width / bounds.width,
+        y: r.y + (event.clientY - drag.y) * info.height / bounds.height,
+        width, height
+      }, info, bounds, snapEnabled, drag.guides);
+      drag.guides = result.guides;
+      ({ x, y } = result.rect);
     } else if (lockedRatio) {
       const [a,b] = lockedRatio;
       const west = h.includes("w"), north = h.includes("n");
@@ -343,35 +365,248 @@
     }
     setRect({ x, y, width, height });
   });
-  for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, () => { drag = null; });
+  for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(event, e => { if (!drag || drag.pointerId === e.pointerId) { drag = null; clearGuides(); } });
+  function cropSettings() {
+    return {
+      spec: editSpec(), rect: { ...rect }, fill: fillMode, position: fillPosition,
+      ratio: lockedRatio ? [...lockedRatio] : null,
+      preset: presets.find(button => button.classList.contains("selected"))?.dataset.ratio || "free"
+    };
+  }
+  function showCropSaved() {
+    cropSaved = true;
+    editorButtonLabel(cropDone, "check", "Done");
+    cropDone.classList.add("crop-done-saved");
+  }
+  // Every result is still made by the existing verified single-file crop path.
+  // Sharing this helper also avoids producing a redundant version on Done
+  // immediately after a batch has saved the current source.
+  async function saveCropVersion(source, settings) {
+    const existing = savedCrops.get(source.path);
+    if (existing && existing.revision === source.revision && JSON.stringify(existing.spec) === JSON.stringify(settings.spec)) {
+      savedCrops.set(source.path, { ...settings, revision: source.revision, file: existing.file });
+      return { file: existing.file, reused: true };
+    }
+    const file = mediaLibrary.addEdit(await window.soleus.media.createEditPreview({
+      kind: "crop", inputPath: source.path, rect: settings.spec
+    }));
+    savedCrops.set(source.path, { ...settings, revision: source.revision, file });
+    return { file, reused: false };
+  }
+
+  const batchDialog = $("crop-batch-dialog");
+  const batchList = $("crop-batch-list");
+  const batchApply = $("crop-batch-apply");
+  const batchCancel = $("crop-batch-cancel");
+  const batchClose = $("crop-batch-close");
+  const batchSelectAll = $("crop-batch-select-all");
+  const batchStatus = $("crop-batch-status");
+  const categories = ["imported", "edited"];
+  let batch = null;
+  const probeSlots = [Promise.resolve(), Promise.resolve()];
+
+  function batchEntries(state) { return state.entries.filter(entry => entry.category === state.category); }
+  function updateBatch(state) {
+    if (batch !== state) return;
+    const choosing = state.phase === "select";
+    const running = state.phase === "running";
+    const available = batchEntries(state).filter(entry => entry.status === "ready");
+    for (const [entry, row] of state.rows) {
+      row.checkbox.checked = state.selected.has(entry.file.path);
+      row.checkbox.disabled = !choosing || entry.status !== "ready";
+      row.label.classList.toggle("selected", row.checkbox.checked);
+      row.label.dataset.state = entry.status;
+      row.note.textContent = entry.note;
+      row.note.title = entry.note;
+    }
+    for (const category of categories) {
+      const button = $("crop-batch-" + category);
+      const entries = state.entries.filter(entry => entry.category === category);
+      const selected = entries.filter(entry => state.selected.has(entry.file.path)).length;
+      button.setAttribute("aria-pressed", String(state.category === category));
+      button.querySelector("small").textContent = selected + " / " + entries.length;
+    }
+    const allSelected = available.length > 0 && available.every(entry => state.selected.has(entry.file.path));
+    batchSelectAll.textContent = allSelected ? "Clear selection in tab" : batchEntries(state).some(entry => entry.status === "checking") ? "Select ready" : "Select compatible";
+    batchSelectAll.disabled = !choosing || available.length === 0;
+    $("crop-batch-count").textContent = state.selected.size + " selected across both tabs";
+    batchApply.disabled = !choosing || state.selected.size === 0;
+    batchApply.hidden = state.phase === "complete";
+    batchApply.textContent = running ? "Applying…" : "Apply to " + state.selected.size + " video" + (state.selected.size === 1 ? "" : "s");
+    batchCancel.textContent = running ? "Stop after current" : choosing ? "Cancel" : "Close";
+    batchCancel.disabled = running && state.stop;
+    batchClose.disabled = running;
+  }
+  function renderBatch(state) {
+    batchList.replaceChildren();
+    state.rows.clear();
+    const entries = batchEntries(state);
+    if (!entries.length) {
+      const empty = document.createElement("p"); empty.className = "shared-media-empty";
+      empty.textContent = "No videos in this category."; batchList.append(empty);
+    }
+    for (const entry of entries) {
+      const file = entry.file;
+      const label = document.createElement("label"); label.className = "crop-batch-row"; label.title = file.name;
+      const checkbox = document.createElement("input"); checkbox.type = "checkbox";
+      checkbox.setAttribute("aria-label", "Select " + file.name);
+      const info = document.createElement("span"); info.className = "crop-batch-info";
+      const name = document.createElement("strong"); name.textContent = file.name;
+      const details = document.createElement("small"); details.textContent = mediaRowDetails(file);
+      const note = document.createElement("small"); note.className = "crop-batch-row-note";
+      info.append(name, details, note);
+      label.append(window.soleusEditorThumbnails(file), info, checkbox);
+      checkbox.addEventListener("change", () => {
+        if (batch !== state || state.phase !== "select" || entry.status !== "ready") return;
+        if (checkbox.checked) state.selected.add(file.path);
+        else state.selected.delete(file.path);
+        updateBatch(state);
+      });
+      batchList.append(label);
+      state.rows.set(entry, { label, checkbox, note });
+    }
+    updateBatch(state);
+  }
+  // Two probes at a time; never launch one process per video all at once.
+  // Closing/reopening or starting Apply invalidates pending results.
+  async function checkBatch(state) {
+    let index = 0;
+    async function worker() {
+      while (batch === state && state.phase === "select" && index < state.entries.length) {
+        const entry = state.entries[index++];
+        try {
+          const geometry = entry.file.path === currentFile?.path ? info : await window.soleus.media.inspectCrop(entry.file.path);
+          if (batch !== state || state.phase !== "select") return;
+          const issue = layout.cropIssue(state.settings.spec, geometry);
+          entry.status = issue ? "blocked" : "ready";
+          entry.note = issue || (geometry.width + " × " + geometry.height + " · Ready");
+        } catch (error) {
+          if (batch !== state || state.phase !== "select") return;
+          entry.status = "blocked"; entry.note = error.message || "Could not inspect this video.";
+        }
+        updateBatch(state);
+      }
+    }
+    const tasks = probeSlots.map((previous, slot) => {
+      const task = previous.then(worker);
+      probeSlots[slot] = task.catch(() => {});
+      return task;
+    });
+    await Promise.all(tasks);
+    if (batch === state && state.phase === "select") {
+      batchStatus.textContent = "Select compatible videos. Results will be saved to Edited Videos; sources stay unchanged.";
+    }
+  }
+  function openBatch() {
+    if (!currentFile || isExporting || batchButton.disabled || batchDialog.open || !valid(readFields()) || !editSpec()) return;
+    const settings = cropSettings();
+    const state = {
+      settings, category: mediaLibrary.filter, selected: new Set(), rows: new Map(),
+      phase: "select", stop: false,
+      entries: categories.flatMap(category => mediaLibrary.list(category).map(file => ({
+        category, file, status: "checking", note: "Checking crop compatibility…"
+      })))
+    };
+    batch = state;
+    const { x, y, width, height, fill, center } = settings.spec;
+    const operation = fill === "crop" ? "Remove · No re-encode" : (fill === "black" ? "Fill black" : "Fill white") + (center ? " · Center image" : " · Keep selection") + " · Video re-encode";
+    $("crop-batch-spec").textContent = "X " + x + " · Y " + y + " · " + width + " × " + height + " px | " + operation;
+    batchStatus.textContent = "Checking compatibility. Select videos from either tab.";
+    drag = null; clearGuides();
+    renderBatch(state);
+    batchDialog.showModal();
+    void checkBatch(state);
+  }
+  function closeBatch() {
+    if (!batch || batch.phase === "running") return;
+    batch = null;
+    batchDialog.close();
+    batchButton.focus();
+  }
+  batchButton.addEventListener("click", openBatch);
+  batchClose.addEventListener("click", closeBatch);
+  batchDialog.addEventListener("cancel", event => { event.preventDefault(); closeBatch(); });
+  batchDialog.addEventListener("close", () => { if (batch?.phase !== "running" && !batchDialog.open) batch = null; });
+  for (const category of categories) $("crop-batch-" + category).addEventListener("click", () => {
+    if (!batch || batch.category === category) return;
+    batch.category = category; renderBatch(batch);
+    batchList.scrollTop = 0;
+  });
+  batchSelectAll.addEventListener("click", () => {
+    if (!batch || batch.phase !== "select") return;
+    const entries = batchEntries(batch).filter(entry => entry.status === "ready");
+    const clear = entries.every(entry => batch.selected.has(entry.file.path));
+    for (const entry of entries) {
+      if (clear) batch.selected.delete(entry.file.path); else batch.selected.add(entry.file.path);
+    }
+    updateBatch(batch);
+  });
+  batchCancel.addEventListener("click", () => {
+    if (batch?.phase !== "running") return closeBatch();
+    batch.stop = true;
+    batchStatus.textContent = "Stopping after the current video finishes…";
+    updateBatch(batch);
+  });
+  batchApply.addEventListener("click", async () => {
+    const state = batch;
+    if (!state || state.phase !== "select" || isExporting || !state.selected.size) return;
+    const selected = state.entries.filter(entry => state.selected.has(entry.file.path) && entry.status === "ready");
+    if (!selected.length) return;
+    state.phase = "running";
+    for (const entry of state.entries) if (entry.status === "checking") { entry.status = "skipped"; entry.note = "Not checked"; }
+    for (const entry of selected) { entry.status = "queued"; entry.note = "Waiting…"; }
+    lockEditorSave(true);
+    sync();
+    updateBatch(state);
+    let saved = 0, reused = 0, failed = 0, stopped = 0;
+    try {
+      for (const [index, entry] of selected.entries()) {
+        if (state.stop) {
+          entry.status = "skipped"; entry.note = "Not processed"; stopped++;
+          updateBatch(state);
+          continue;
+        }
+        entry.status = "running"; entry.note = "Applying crop…";
+        batchStatus.textContent = "Processing " + (index + 1) + " / " + selected.length + ": " + entry.file.name;
+        updateBatch(state);
+        try {
+          const result = await saveCropVersion(entry.file, state.settings);
+          entry.status = "saved";
+          entry.note = result.reused ? "Already in Edited Videos" : "Saved to Edited Videos";
+          if (result.reused) reused++; else saved++;
+          if (currentFile?.path === entry.file.path) showCropSaved();
+        } catch (error) {
+          failed++;
+          entry.status = "blocked"; entry.note = error.message || "Crop failed.";
+        }
+        updateBatch(state);
+      }
+    } finally {
+      state.phase = "complete";
+      lockEditorSave(false);
+      sync();
+      const summary = saved + " saved · " + reused + " already saved · " + failed + " failed" + (stopped ? " · " + stopped + " not processed" : "");
+      batchStatus.textContent = summary;
+      setMessage(summary + ". Results are in Edited Videos.", failed ? "error" : "success");
+      updateBatch(state);
+    }
+  });
+
   cropDone.addEventListener("click", async () => {
     if (!currentFile || !valid(readFields()) || isExporting || cropDone.disabled) return;
     const source = currentFile;
-    const crop = editSpec();
-    if (!crop) return;
+    const settings = cropSettings();
+    if (!settings.spec) return;
     if (cropSaved) { setMessage("Already saved in Edited Videos.", "success"); return; }
-    const existing = savedCrops.get(source.path);
-    if (existing?.revision === source.revision && existing && JSON.stringify(existing.spec) === JSON.stringify(crop)) {
-      cropSaved = true;
-      editorButtonLabel(cropDone, "check", "Done");
-      cropDone.classList.add("crop-done-saved");
-      setMessage("Already saved in Edited Videos.", "success");
-      return;
-    }
-    const savedSettings = { spec: crop, rect: { ...rect }, fill: fillMode, position: fillPosition,
-      ratio: lockedRatio, preset: presets.find(button => button.classList.contains("selected"))?.dataset.ratio || "free" };
     lockEditorSave(true);
     sync();
     cropDone.setAttribute("aria-busy", "true");
     editorButtonLabel(cropDone, "crop", "Saving…");
     setMessage("Creating a temporary cropped video…");
     try {
-      const file = mediaLibrary.addEdit(await window.soleus.media.createEditPreview({ kind: "crop", inputPath: source.path, rect: crop }));
-      savedCrops.set(source.path, { ...savedSettings, revision: source.revision, file });
-      cropSaved = true;
-      editorButtonLabel(cropDone, "check", "Done");
-      cropDone.classList.add("crop-done-saved");
-      setMessage("Saved to Edited Videos: " + file.name + ". You can continue adjusting the crop here.", "success");
+      const result = await saveCropVersion(source, settings);
+      showCropSaved();
+      setMessage((result.reused ? "Already in Edited Videos: " : "Saved to Edited Videos: ") + result.file.name + ". You can continue adjusting the crop here.", "success");
     } catch (error) {
       markCropChanged();
       setMessage(error.message || "Could not create the cropped video.", "error");
@@ -387,7 +622,7 @@
     token++;
     sourcePath = null;
     info = rect = null;
-    drag = null;
+    drag = null; clearGuides();
     if (mode === "crop") inspectSource();
   });
   new ResizeObserver(updateOverlay).observe(stage);

@@ -668,9 +668,6 @@
     editor.hidden = true; emptyState.hidden = true; $("message").hidden = true; workspace.hidden = false;
     for (const button of [navTrim,navCrop]) { button.classList.remove("active"); button.removeAttribute("aria-current"); }
     nav.classList.add("active"); nav.setAttribute("aria-current", "page");
-    document.querySelector(".page-heading h2").textContent = "Video Merge";
-    document.querySelector(".page-heading .eyebrow").textContent = "SEQUENCE EDITOR";
-    document.querySelector(".page-heading .subheading").textContent = "Arrange clips in any order and export a single video.";
     status.textContent = "Ready"; checkCompatibility(); renderMedia(); renderTrack();
     if (selected) loadClip(selected, 0, false);
   }
@@ -687,11 +684,7 @@
     if (!currentFile) { const first = mediaLibrary.list()[0] || mediaLibrary.list("imported")[0] || mediaLibrary.list("edited")[0]; if (first) renderFile(first); }
     editor.hidden = !currentFile; emptyState.hidden = !!currentFile;
     renderMediaBin();
-    const crop = event.currentTarget === navCrop;
     event.currentTarget.classList.add("active"); event.currentTarget.setAttribute("aria-current","page");
-    document.querySelector(".page-heading h2").textContent = crop ? "Video Crop" : "Video Trimmer";
-    document.querySelector(".page-heading .eyebrow").textContent = "EDIT WITHOUT RE-ENCODING";
-    document.querySelector(".page-heading .subheading").textContent = crop ? "Adjust the visible frame while preserving the original encoded streams." : "Cut a section from your video while keeping its original streams.";
     status.textContent = currentFile ? "Video loaded" : "Ready";
   }
   nav.addEventListener("click", enter);

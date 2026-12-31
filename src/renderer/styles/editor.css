@@ -305,3 +305,52 @@
 .merge-media-list .media-bin-thumb img { width:100%;height:100%;object-fit:cover;display:block; }
 #editor #trim-done.crop-done-saved { border-color:#55505f;background:#393641;color:#e2dfea; }
 #editor #trim-done.crop-done-saved:hover:not(:disabled) { background:#45414d; }
+
+/* Media category icons and independent Crop center guides. */
+.shared-media-switch .media-tab-icon { display:grid;place-items:center;color:#b697ff; }
+.shared-media-switch .media-tab-icon .soleus-icon { width:17px;height:17px; }
+#editor .crop-label-row .crop-magnet {
+  display:grid;place-items:center;width:29px;height:28px;padding:3px;
+  border:1px solid #4b3b64;border-radius:6px;background:#181221;color:#847696;cursor:pointer;
+}
+#editor .crop-label-row .crop-magnet[aria-pressed="true"] { color:#c9b2ff;background:#39245a;border-color:#9d77f4; }
+#editor .crop-label-row .crop-magnet .soleus-icon { width:17px;height:17px; }
+#editor .crop-apply-to { width:100%;justify-content:center;min-height:34px; }
+.crop-center-guide { position:absolute;z-index:2;background:#39a8ff;pointer-events:none;box-shadow:0 0 2px #083a64; }
+.crop-center-guide.vertical { top:0;bottom:0;left:50%;width:1px;transform:translateX(-50%); }
+.crop-center-guide.horizontal { left:0;right:0;top:50%;height:1px;transform:translateY(-50%); }
+.crop-center-guide[hidden] { display:none!important; }
+
+/* Native modal: keyboard focus is confined to the selection while the
+   editor is inert. The list scrolls, leaving all actions always visible. */
+.crop-batch-dialog {
+  width:min(540px,calc(100vw - 32px));max-height:calc(100vh - 32px);margin:auto;padding:18px;
+  border:1px solid #584373;border-radius:15px;background:#171120;color:#f1eaff;
+  box-shadow:0 18px 65px #0009;overflow:auto;
+}
+.crop-batch-dialog:not([open]) { display:none; }
+.crop-batch-dialog[open] { display:flex;flex-direction:column;gap:12px; }
+.crop-batch-dialog::backdrop { background:#0b0714c9; }
+.crop-batch-header { display:flex;justify-content:space-between;align-items:flex-start;gap:12px; }
+.crop-batch-header h2 { font-size:18px;margin:0 0 6px; }
+#crop-batch-spec { font-size:11px;line-height:1.6;color:#b9a8d2;margin:0;overflow-wrap:anywhere; }
+#crop-batch-close { flex:none;width:31px;height:31px;padding:3px;font-size:20px;line-height:1; }
+.crop-batch-toolbar { display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#b9a8d2; }
+.crop-batch-list { display:flex;flex-direction:column;gap:7px;min-height:80px;max-height:min(310px,38vh);overflow:auto;overscroll-behavior:contain;padding:2px; }
+.crop-batch-row { display:grid;grid-template-columns:68px minmax(0,1fr) 22px;gap:10px;align-items:center;padding:8px;border:1px solid #382c48;border-radius:8px;background:#211a2d;cursor:pointer; }
+.crop-batch-row.selected { border-color:#8765c5;background:#382650; }
+.crop-batch-row[data-state="blocked"] { border-color:#513945; }
+.crop-batch-row .media-bin-thumb { display:grid;place-items:center;width:68px;height:42px;overflow:hidden;border-radius:5px;background:linear-gradient(145deg,#3c2b59,#181321);color:#bda9e8; }
+.crop-batch-row .media-bin-thumb img { width:100%;height:100%;object-fit:cover;display:block; }
+.crop-batch-info { min-width:0;display:grid;gap:3px; }
+.crop-batch-info strong { font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.crop-batch-info small { font-size:10px;color:#b8a7d1;line-height:1.4;overflow-wrap:anywhere; }
+.crop-batch-row-note { color:#ab9ac5!important; }
+.crop-batch-row[data-state="blocked"] .crop-batch-row-note { color:#ffb6c1!important; }
+.crop-batch-row[data-state="saved"] .crop-batch-row-note { color:#abddb8!important; }
+.crop-batch-row input { width:16px;height:16px;accent-color:#aa83ff;justify-self:center;cursor:pointer; }
+.crop-batch-row input:disabled { opacity:.5;cursor:default; }
+#crop-batch-status { font-size:11px;color:#c3b4d8;margin:0;line-height:1.5;overflow-wrap:anywhere; }
+.crop-batch-footer { display:flex;gap:9px;align-items:center;margin:0;padding:0;border:0;flex:none; }
+.crop-batch-footer button { flex:1; }
+.crop-batch-dialog button:disabled { opacity:.45;cursor:default; }

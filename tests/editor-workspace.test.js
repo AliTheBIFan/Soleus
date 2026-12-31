@@ -48,11 +48,13 @@ function fixture(){
     click(){if(!this.disabled)this.fire("click");}
     contains(node){for(let parent=node;parent;parent=parent.parent)if(parent===this)return true;return false;}
     focus(){}
+    showModal(){this.open=true;this.setAttribute("open","");}
+    close(){this.open=false;this.removeAttribute("open");this.fire("close");}
     pause(){this.paused=true;}
     async play(){this.paused=false;this.fire("play");}
     load(){if(this.id==="video-preview"&&this.src){const f=windowRef?.soleusMediaLibrary?.list("edited").concat(windowRef.soleusMediaLibrary.list("imported")).find(file=>file.fileUrl===this.src);if(f){this.videoWidth=f.streams[0].width;this.videoHeight=f.streams[0].height;}}}
     setPointerCapture(){}
-    getBoundingClientRect(){return {left:0,top:0,width:600,height:360,right:600,bottom:360};}
+    getBoundingClientRect(){const width=this.classList.contains("crop-overlay")?Number.parseFloat(this.style.width)||600:600;const height=this.classList.contains("crop-overlay")?Number.parseFloat(this.style.height)||360:360;return {left:0,top:0,width,height,right:width,bottom:height};}
     matches(selector){
       const attrs=[...selector.matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)];
       selector=selector.replace(/\[[^\]]+\]/g,"");
@@ -119,8 +121,8 @@ function fixture(){
   }}};
   windowRef=window;
   const context=vm.createContext({document,window,crypto,CustomEvent:class{constructor(type,options={}){this.type=type;Object.assign(this,options);}},ResizeObserver:class{observe(){}},setTimeout,clearTimeout,setInterval,clearInterval});
-  for(const script of ["media-library.js","renderer.js","crop.js","merge.js"])vm.runInContext(fs.readFileSync(path.join(root,"scripts",script),"utf8"),context,{filename:script});
-  return {el,document,window,context,requests};
+  for(const script of ["media-library.js","renderer.js","crop-layout.js","crop.js","merge.js"])vm.runInContext(fs.readFileSync(path.join(root,"scripts",script),"utf8"),context,{filename:script});
+  return {el,document,window,context,requests,files};
 }
 
 test("Trim/Crop visual panels retain all existing controls and place export actions outside the Inspector scrolling body",()=>{
@@ -268,4 +270,144 @@ test("Import from Merge is shared; failed Done leaves library unchanged and unlo
   assert.equal(window.soleusMediaLibrary.list("edited").length,1);
   el("crop-done").click();await tick();
   assert.equal(window.soleusMediaLibrary.list("edited").length,1);
+});
+
+test("Media category icons are consistent, page headings are removed and Crop defaults to Free", async () => {
+  const { el, document } = fixture();
+  assert.equal(document.querySelector(".page-heading"), null);
+  for (const prefix of ["editor-media", "merge-media", "crop-batch"]) {
+    for (const category of ["imported", "edited"]) {
+      const button = el(prefix + "-" + category);
+      assert.ok(button.querySelector(".media-tab-icon").querySelector("svg"), prefix + category);
+    }
+  }
+  el("empty-import-button").click(); await tick();
+  el("nav-crop").click(); await tick();
+  const free = document.querySelector('[data-ratio="free"]');
+  assert.equal(free.getAttribute("aria-pressed"), "true");
+  assert.equal(el("crop-rect").classList.contains("ratio-locked"), false);
+  document.querySelector('[data-ratio="source"]').click();
+  assert.equal(el("crop-rect").classList.contains("ratio-locked"), true);
+  el("crop-reset").click();
+  assert.equal(free.getAttribute("aria-pressed"), "true");
+  el("nav-merge").click(); el("nav-trimmer").click();
+  assert.equal(document.querySelector(".page-heading"), null);
+});
+
+test("Moving a crop shows independent center guides, snaps, releases, and respects the magnet toggle", async () => {
+  const { el, document } = fixture();
+  el("empty-import-button").click(); await tick();
+  el("nav-crop").click(); await tick();
+  const set = (id, value) => { el(id).value = String(value); el(id).fire("input"); };
+  set("crop-width", 960); set("crop-height", 540);
+  const box = el("crop-rect");
+  const overlay = box.closest(".crop-overlay");
+  const size = overlay.getBoundingClientRect();
+  const move = (x, y) => box.fire("pointermove", {pointerId:1,clientX:x * size.width / 1920,clientY:y * size.height / 1080});
+  box.fire("pointerdown",{button:0,pointerId:1,clientX:0,clientY:0});
+  move(470,100);
+  assert.equal(el("crop-x").value,"480");
+  assert.equal(el("crop-center-x").hidden,false);
+  assert.equal(el("crop-center-y").hidden,true);
+  move(470,264);
+  assert.equal(el("crop-y").value,"270");
+  assert.equal(el("crop-center-y").hidden,false);
+  move(650,450);
+  assert.equal(el("crop-center-x").hidden,true);
+  assert.equal(el("crop-center-y").hidden,true);
+  move(470,264);
+  box.fire("pointerup",{pointerId:1});
+  assert.equal(el("crop-center-x").hidden,true);
+  assert.equal(el("crop-center-y").hidden,true);
+  el("crop-magnet").click();
+  assert.equal(el("crop-magnet").getAttribute("aria-pressed"),"false");
+  set("crop-x",0);set("crop-y",0);
+  box.fire("pointerdown",{button:0,pointerId:1,clientX:0,clientY:0});
+  move(470,264);
+  assert.equal(el("crop-x").value,"470");
+  assert.equal(el("crop-y").value,"264");
+  assert.equal(el("crop-center-x").hidden,true);
+  assert.equal(el("crop-center-y").hidden,true);
+  box.fire("pointercancel",{pointerId:1});
+});
+
+test("Apply to selects across both categories, blocks incompatible targets, copies exact crop settings and reports partial failures", async () => {
+  const {el,document,window,files,requests}=fixture();
+  el("empty-import-button").click(); await tick(); el("import-button").click(); await tick();
+  const bad={...files[1],path:"/media/small.mp4",fileUrl:"file:///media/small.mp4",name:"small.mp4",streams:[{...files[1].streams[0],width:320,height:240}]};
+  window.soleusMediaLibrary.import([bad]);
+  const trimmed={...files[0],path:"/tmp/one_trimmed_1.mp4",fileUrl:"file:///tmp/one_trimmed_1.mp4",name:"one_trimmed_1.mp4",editKind:"trim",editVersion:1};
+  window.soleusMediaLibrary.addEdit(trimmed);
+  el("nav-crop").click(); await tick();
+  document.querySelector('[data-ratio="1:1"]').click();
+  document.querySelector('[data-fill="black"]').click();
+  document.querySelector('[data-fill-position="center"]').click();
+  el("crop-apply-to").click(); await tick();
+  assert.equal(el("crop-batch-dialog").open,true);
+  const rows=()=>el("crop-batch-list").children;
+  assert.equal(rows().length,3);
+  const small=rows()[2].querySelector("input");
+  assert.equal(small.disabled,true);
+  assert.match(rows()[2].textContent,/does not fit/);
+  el("crop-batch-select-all").click();
+  assert.equal(rows()[0].querySelector("input").checked,true);
+  assert.equal(rows()[1].querySelector("input").checked,true);
+  assert.equal(small.checked,false);
+  el("crop-batch-edited").click();
+  const editedInput=rows()[0].querySelector("input");
+  editedInput.checked=true;editedInput.fire("change");
+  assert.match(el("crop-batch-count").textContent,/3 selected/);
+  el("crop-batch-imported").click();
+  assert.equal(rows()[0].querySelector("input").checked,true);
+  assert.equal(window.soleusMediaLibrary.filter,"imported");
+  const create=window.soleus.media.createEditPreview;
+  window.soleus.media.createEditPreview=async request=>{
+    if(request.inputPath===files[1].path){requests.preview.push(request);throw Error("Fixture input failed");}
+    return create(request);
+  };
+  el("crop-batch-apply").click();await tick();await tick();
+  assert.equal(requests.preview.length,3);
+  assert.deepEqual(requests.preview.map(r=>r.inputPath),[files[0].path,files[1].path,trimmed.path]);
+  for(const request of requests.preview){
+    assert.equal(request.rect.x,420);assert.equal(request.rect.y,0);
+    assert.equal(request.rect.width,1080);assert.equal(request.rect.height,1080);
+    assert.equal(request.rect.fill,"black");assert.equal(request.rect.center,true);
+  }
+  assert.match(el("crop-batch-status").textContent,/2 saved.*1 failed/);
+  assert.match(rows()[1].textContent,/Fixture input failed/);
+  assert.equal(window.soleusMediaLibrary.list("edited").length,3);
+  assert.equal(el("crop-done").classList.contains("crop-done-saved"),true);
+  el("crop-batch-cancel").click();
+  assert.equal(el("crop-batch-dialog").open,false);
+  assert.equal(el("nav-merge").disabled,false);
+  el("crop-done").click(); await tick();
+  assert.equal(requests.preview.length,3); // no duplicate from Done after batch
+  el("nav-merge").click();el("merge-media-edited").click();
+  assert.equal(el("merge-media-list").children.length,3);
+});
+
+test("Apply to can stop after the active video and preserves completed results without touching unprocessed clips",async()=>{
+  const {el,document,window,requests}=fixture();
+  el("empty-import-button").click();await tick();el("import-button").click();await tick();
+  el("nav-crop").click();await tick();
+  document.querySelector('[data-ratio="1:1"]').click();
+  el("crop-apply-to").click();await tick();
+  el("crop-batch-select-all").click();
+  const create=window.soleus.media.createEditPreview;
+  let finish;
+  window.soleus.media.createEditPreview=request=>new Promise(resolve=>{finish=()=>resolve(create(request));});
+  el("crop-batch-apply").click();await tick();
+  assert.equal(el("crop-batch-close").disabled,true);
+  assert.equal(el("nav-merge").disabled,true);
+  el("crop-batch-dialog").fire("cancel");
+  assert.equal(el("crop-batch-dialog").open,true);
+  el("crop-batch-cancel").click();
+  assert.match(el("crop-batch-status").textContent,/Stopping after/);
+  finish();await tick();await tick();
+  assert.equal(requests.preview.length,1);
+  assert.equal(window.soleusMediaLibrary.list("edited").length,1);
+  assert.match(el("crop-batch-status").textContent,/1 saved.*1 not processed/);
+  el("crop-batch-close").click();
+  assert.equal(el("crop-batch-dialog").open,false);
+  assert.equal(el("nav-merge").disabled,false);
 });
