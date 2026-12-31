@@ -436,3 +436,31 @@
 #editor .crop-rotate-group button { min-width:68px;padding:6px 8px;font-size:10px; }
 #editor .crop-rotate-group button .soleus-icon { width:13px;height:13px; }
 #editor .crop-rotate-note { margin:0;color:#b9accb;font-size:9px;line-height:1.5; }
+
+/* Editor contrast and typography refinement. */
+#editor { --editor-bg:#191425;--editor-inset:#090810;--editor-card:#241b33;--editor-border:#49395f;--editor-muted:#b4a8c4; }
+#editor .editor-panel { background:#191425;border-color:#49395f;box-shadow:0 5px 18px #0003; }
+#editor .panel-heading { background:#21192e;color:#f0e8fb;border-bottom-color:#49395f; }
+#editor .panel-heading > span:first-child { color:#eee5fb;font-size:12px; }
+#editor .panel-heading > span:last-child:not(:first-child) { color:#b6a8c9;font-size:11px; }
+#editor .media-bin-item,#editor .crop-batch-row { background:#241b33;border-color:#4b3a62; }
+#editor .media-bin-item:hover:not(:disabled),#editor .crop-batch-row:hover { background:#302342;border-color:#9473c9; }
+#editor .media-bin-item.active,#editor .crop-batch-row.selected { background:#3a2852;border-color:#b18bea;box-shadow:inset 0 0 0 1px #b18bea30; }
+#editor .secondary-button { background:#2a203a;border-color:#70588f;color:#f1e8ff; }
+#editor .secondary-button:hover:not(:disabled) { background:#3a2a51;border-color:#ad8be0; }
+#editor .source-details span,#editor .media-bin-info small,#editor .crop-batch-info small { color:#c2b5d4;font-size:11px; }
+#editor .media-bin-info strong,#editor .crop-batch-info strong { color:#f4edfc;font-size:12px; }
+#editor .section-title,#editor .crop-label-row,#editor .distance-field { color:#e0d5ef;font-size:12px; }
+#editor .time-code label,#editor .duration-box,#editor .crop-rotate-group > strong { font-size:11px; }
+#editor .time-code input,#editor .distance-field input { font-size:13px; }
+#editor .preview-stage { background:#08070d; }
+#editor .preview-placeholder { color:#eee5fb; }
+#editor .preview-placeholder small { color:#b8adc8; }
+#editor .player-controls { background:linear-gradient(180deg,#1b1527,#100d18);border-top-color:#49395f; }
+#editor .player-button { background:#2a203a;border-color:#604a7d;color:#eee4fc; }
+#editor .player-button:hover { background:#3b2b53;border-color:#a17bd7; }
+#editor .crop-panel,#editor .crop-rotate-tools,#editor .distance-preview { background:#21192e;border-color:#514066; }
+#editor .crop-fill-option,#editor .crop-fill-position { background:#241b33;border-color:#514066;color:#eee5fb; }
+#editor .crop-fill-option.selected,#editor .crop-fill-position-options button.selected { background:#493363;border-color:#bd9cf0;color:#fff; }
+#editor .crop-fill-option small,#editor .crop-fill-position small,#editor .crop-rotate-note { color:#c0b4d2; }
+#editor input:not([type="range"]),#editor select,#editor textarea { background:#171120;color:#f4effb;border-color:#66517f; }

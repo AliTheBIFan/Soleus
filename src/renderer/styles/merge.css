@@ -184,3 +184,24 @@
 .merge-preview:fullscreen .merge-stage video { width:100%;height:100%;max-height:100%;object-fit:contain; }
 .merge-preview:fullscreen .merge-transport { flex:none;padding:10px 16px 4px; }
 .merge-preview:fullscreen #merge-seek { flex:none; }
+
+/* Merge contrast and typography refinement, aligned with the editor palette. */
+.merge-workspace { --merge-muted:#b4a8c4;color:#f5effc; }
+.merge-top > .editor-panel { background:#191425;border-color:#49395f;box-shadow:0 5px 18px #0003; }
+.merge-top .panel-heading { background:#21192e;border-bottom:1px solid #49395f; }
+.merge-top .panel-heading span:first-child { color:#eee5fb;font-size:12px; }
+.merge-top .panel-heading span:last-child:not(:first-child) { color:#b6a8c9;font-size:11px; }
+.merge-media-row,.merge-clip { background:#241b33;border-color:#4b3a62; }
+.merge-media-row:hover,.merge-clip:hover { background:#302342;border-color:#9473c9; }
+.merge-media-row strong,.merge-clip strong { color:#f5effc;font-size:12px; }
+.merge-media-row small,.merge-clip small { color:#c2b5d4;font-size:11px; }
+.merge-stage,.merge-player-empty { background:#08070d; }
+.merge-player-empty { color:#eee5fb; }
+.merge-player-empty small { color:#b8adc8;font-size:12px; }
+.merge-icon-button,.merge-tool { color:#eee4fc;font-size:13px; }
+.merge-icon-button:hover,.merge-tool:hover { background:#3a2a51;border-color:#8d70b7; }
+.merge-add { background:#3a2a51;border-color:#8466ae;color:#f1e8ff; }
+.merge-mode-card { background:#2a203a;border-color:#604a79;color:#f0e8fa;font-size:12px; }
+.merge-mode-card small,.merge-normalize-row small { color:#c2b5d4;font-size:11px; }
+.merge-clip-details,.merge-summary,.merge-normalize-row { font-size:13px; }
+.merge-clip-details small { color:#bdb1ce;font-size:12px; }
