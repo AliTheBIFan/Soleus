@@ -53,7 +53,7 @@
   gap:6px;overflow:auto;scrollbar-color:#604880 #201929;
 }
 #editor .media-bin-item {
-  display:grid;grid-template-columns:64px minmax(0,1fr);grid-template-rows:auto;
+  display:grid;grid-template-columns:minmax(0,1fr) 24px;grid-template-rows:auto;
   align-items:center;gap:8px;min-width:0;padding:6px;
   background:#211a2d;border:1px solid #382c48;border-radius:7px;color:#e9ddff;
 }
@@ -275,7 +275,7 @@
 /* Same sizing strategy as Merge at the application's 960px minimum width. */
 @media(max-width:1050px){
   #editor .editor-top-grid { grid-template-columns:minmax(175px,.8fr) minmax(290px,1.4fr) minmax(215px,.94fr);gap:8px; }
-  #editor .media-bin-item { grid-template-columns:48px minmax(0,1fr);gap:5px; }
+  #editor .media-bin-item { gap:5px; }
   #editor .player-controls { padding-inline:5px; }
   #editor .editor-timeline-panel .trim-card > .time-fields { gap:8px; }
 }
@@ -354,3 +354,50 @@
 .crop-batch-footer { display:flex;gap:9px;align-items:center;margin:0;padding:0;border:0;flex:none; }
 .crop-batch-footer button { flex:1; }
 .crop-batch-dialog button:disabled { opacity:.45;cursor:default; }
+
+/* Shared Media removal: a separate accessible button, not part of selection. */
+#editor .media-bin-select {
+  display:grid;grid-template-columns:minmax(36px,48px) minmax(0,1fr);align-items:center;gap:7px;
+  min-width:0;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;
+}
+#editor .media-bin-select:focus-visible,.media-delete-button:focus-visible { outline:2px solid #b99aff;outline-offset:2px; }
+.media-delete-button {
+  display:grid;place-items:center;width:24px;height:26px;border:1px solid transparent;
+  border-radius:5px;padding:0;background:transparent;color:#a99bbf;cursor:pointer;transition:color .15s,background .15s,border-color .15s;
+}
+.media-delete-button .soleus-icon {width:15px;height:15px;}
+.media-delete-button:hover:not(:disabled),.media-delete-button:focus-visible:not(:disabled) {color:#ff737e;background:#54232d;border-color:#a64a56;}
+.media-delete-button:disabled {opacity:.4;cursor:default;}
+.media-delete-dialog {
+  width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 32px);margin:auto;padding:20px;
+  border:1px solid #57416e;border-radius:14px;background:#1a1424;color:#f1eaff;box-shadow:0 18px 60px #0009;overflow:auto;
+}
+.media-delete-dialog:not([open]) {display:none;}
+.media-delete-dialog[open] {display:flex;flex-direction:column;gap:12px;}
+.media-delete-dialog::backdrop {background:#0b0714cb;}
+.media-delete-heading {display:flex;align-items:center;gap:10px;}
+.media-delete-heading h2 {margin:0;font-size:18px;}
+.media-delete-symbol {display:grid;place-items:center;width:36px;height:36px;border-radius:9px;background:#44232e;color:#ff8d97;}
+.media-delete-symbol .soleus-icon {width:19px;height:19px;}
+.media-delete-dialog p {margin:0;font-size:12px;line-height:1.6;overflow-wrap:anywhere;}
+#media-delete-impact {color:#c0b3cf;}
+#media-delete-error {color:#ff9eaa;}
+.media-delete-actions {display:flex;justify-content:flex-end;gap:8px;margin-top:5px;}
+.media-delete-actions button {padding:9px 15px;font-size:12px;min-width:80px;}
+.media-delete-actions .danger-button {background:#a63346;color:#fff;border:1px solid #d35a6c;border-radius:7px;font-weight:600;cursor:pointer;}
+.media-delete-actions .danger-button:hover:not(:disabled) {background:#c04458;}
+.media-delete-actions button:disabled {opacity:.5;cursor:default;}
+/* Distance trim uses the same upwards-opening Stream Tools popover. */
+#editor .stream-tool-option + .stream-tool-option {margin-top:6px;}
+#editor .distance-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;}
+#editor .distance-field {display:grid;gap:5px;min-width:0;font-size:11px;color:#c8b7db;}
+#editor .distance-field input {min-width:0;width:100%;padding:8px;border-radius:6px;border:1px solid #5b4574;background:#171120;color:#f1eaff;font-size:14px;font-variant-numeric:tabular-nums;}
+#editor .distance-field input:focus {outline:2px solid #a884ed;outline-offset:1px;}
+#editor .distance-preview {display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 10px;margin-top:10px;padding:8px;background:#171120;border:1px solid #463354;border-radius:7px;font-size:10px;color:#bcaec9;}
+#editor .distance-preview strong {text-align:right;color:#e8d8ff;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+#editor .distance-error {color:#ffb1bd;}
+#editor .distance-buttons {display:flex;gap:8px;}
+#editor .distance-buttons button {flex:1;min-width:0;justify-content:center;font-size:11px;padding:8px;}
+#editor .distance-buttons .soleus-icon {width:14px;height:14px;}
+
+@media(max-width:1050px){#editor .media-bin-select{grid-template-columns:36px minmax(0,1fr);gap:5px;}}

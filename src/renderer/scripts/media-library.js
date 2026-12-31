@@ -31,6 +31,12 @@
         notify();
         return file;
       },
+      remove(path) {
+        const file = groups.imported.get(path) || groups.edited.get(path);
+        if (!file) return null;
+        groups.imported.delete(path); groups.edited.delete(path);
+        notify(); return file;
+      },
       subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); }
     };
   }

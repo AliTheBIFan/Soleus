@@ -37,6 +37,7 @@ class MediaSession {
     this.ownerId = ownerId;
     this.files = new Map();
     this.directories = new Set();
+    this.removedDirectories = new Map();
     this.nextVersion = 0;
     this.closed = false;
   }
@@ -49,6 +50,7 @@ class MediaSession {
   async import(inputPath) {
     if (this.closed) throw new Error("The media session is closed.");
     const resolved = path.resolve(inputPath);
+    if (this.removedDirectories.has(resolved)) throw new Error("This temporary edit was removed.");
     const previous = this.files.get(resolved);
     if (previous?.editKind) throw new Error("This temporary video is already in Edited Videos.");
     const file = await describe(resolved);
@@ -94,11 +96,37 @@ class MediaSession {
       throw error;
     }
   }
+  // Unregister first, so no tool can open a removed file. The renderer
+  // releases its players before asking to reclaim an owned temporary directory.
+  remove(inputPath) {
+    const file = this.get(inputPath);
+    this.files.delete(file.path);
+    const directory = path.dirname(file.path);
+    if (file.editKind && this.directories.has(directory)) this.removedDirectories.set(file.path, directory);
+    return { removed: true, temporary: this.removedDirectories.has(file.path) };
+  }
+  async cleanupRemoved(inputPath) {
+    if (typeof inputPath !== "string") throw new Error("Invalid removed media path.");
+    const resolved = path.resolve(inputPath);
+    const directory = this.removedDirectories.get(resolved);
+    if (!directory) return { cleaned: true };
+    try {
+      await fs.rm(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
+      this.removedDirectories.delete(resolved);
+      this.directories.delete(directory);
+      return { cleaned: true };
+    } catch {
+      // A native decoder may still hold a handle (especially on Windows).
+      // Keep the owned directory registered for window-close cleanup.
+      return { cleaned: false };
+    }
+  }
   async close() {
     this.closed = true;
     this.files.clear();
     const directories = [...this.directories];
     this.directories.clear();
+    this.removedDirectories.clear();
     await Promise.all(directories.map(directory => fs.rm(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })));
   }
 }

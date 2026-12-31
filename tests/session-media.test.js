@@ -101,3 +101,38 @@ test("batch crop coordinates are identical on differently-sized original and edi
     for (const [idx,file] of sources.entries()) assert.deepEqual(await fs.readFile(file.path),originalBytes[idx]);
   } finally { await session.close(); await fs.rm(dir,{recursive:true,force:true}); }
 });
+
+test("distance trims copy packets from differently sized durations and removing media preserves originals and independent edits",async()=>{
+  const {parseDistance,rangeForDuration}=require("../src/renderer/scripts/trim-distance");
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"soleus-distance-test-"));
+  const session=new MediaSession(4),other=new MediaSession(5);
+  try {
+    const files=[],originalBytes=[],edits=[];
+    const spec=parseDistance("1","1");
+    for(const duration of [4,6]){
+      const source=path.join(dir,duration+".mp4");
+      ffmpeg(["-f","lavfi","-i","testsrc2=size=160x120:rate=10:duration="+duration,"-c:v","libx264","-g","10","-keyint_min","10","-sc_threshold","0","-bf","0","-pix_fmt","yuv420p",source]);
+      const file=await session.import(source);files.push(file);originalBytes.push(await fs.readFile(source));
+      const {range}=rangeForDuration(file.duration,spec);
+      const edit=await session.createEdit({kind:"trim",inputPath:file.path,...range,mode:"keep"});edits.push(edit);
+      assert.equal(edit.duration,duration-2);
+      assert.deepEqual(packetHashes(edit.path,"0:v"),packetHashes(source,"0:v").slice(10,(duration-1)*10));
+    }
+    const descendant=await session.createEdit({kind:"trim",inputPath:edits[1].path,start:0,end:2,mode:"keep"});
+    assert.throws(()=>other.remove(files[0].path),/Import/);
+    assert.deepEqual(session.remove(files[0].path),{removed:true,temporary:false});
+    assert.throws(()=>session.get(files[0].path),/Import/);
+    assert.equal((await session.cleanupRemoved(files[0].path)).cleaned,true);
+    assert.deepEqual(await fs.readFile(files[0].path),originalBytes[0]);
+    assert.equal(session.get(edits[0].path).path,edits[0].path);
+    assert.deepEqual(session.remove(edits[1].path),{removed:true,temporary:true});
+    assert.throws(()=>session.get(edits[1].path),/Import/);
+    assert.equal((await session.cleanupRemoved(edits[1].path)).cleaned,true);
+    await assert.rejects(fs.stat(edits[1].path),{code:"ENOENT"});
+    assert.equal(session.get(descendant.path).path,descendant.path);
+    assert.equal(frameHashes(descendant.path).length,20);
+    assert.deepEqual(await fs.readFile(files[1].path),originalBytes[1]);
+    await session.import(files[0].path);
+    assert.equal(session.get(files[0].path).path,files[0].path);
+  } finally {await session.close();await other.close();await fs.rm(dir,{recursive:true,force:true});}
+});

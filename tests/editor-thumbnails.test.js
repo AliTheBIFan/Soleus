@@ -54,3 +54,22 @@ test("thumbnail failure/timeout leaves a usable fallback and frees the queue",as
   assert.equal(b.textContent,"▶");
   assert.ok(videos.every(v=>v.released));
 });
+
+test("evict releases deleted video decoders, removes the cache, and permits a clean re-import",async()=>{
+  const {document,videos}=fixture();
+  const thumbnail=createThumbnails(document,{concurrency:1,timeoutMs:1000});
+  const file={fileUrl:"file:///deleted.mp4",size:10,duration:1};
+  const old=thumbnail(file);
+  thumbnail.evict(file);
+  assert.ok(videos[0].released);
+  const fresh=thumbnail(file);await tick();
+  assert.equal(videos.length,2);
+  videos[0].listeners.loadeddata();
+  videos[1].listeners.loadeddata();await tick();
+  assert.equal(old.textContent,"▶");
+  assert.equal(fresh.children[0].tag,"img");
+  thumbnail.evict(file);
+  thumbnail(file);
+  assert.equal(videos.length,3);
+  thumbnail.evict(file);await tick();
+});

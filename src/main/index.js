@@ -150,6 +150,8 @@ function registerMediaHandlers() {
 
   ipcMain.handle("media:inspect-crop", (event, inputPath) => inspectCrop(session(event).get(inputPath).path));
   ipcMain.handle("media:edit-preview", (event, request) => session(event).createEdit(request));
+  ipcMain.handle("media:remove", (event, inputPath) => session(event).remove(inputPath));
+  ipcMain.handle("media:cleanup-removed", (event, inputPath) => session(event).cleanupRemoved(inputPath));
 
   ipcMain.handle("media:crop", async (event, request) => {
     if (!request || typeof request.jobId !== "string" || !request.rect) throw new Error("Invalid crop request.");

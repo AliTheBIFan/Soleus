@@ -163,7 +163,7 @@
       const edited = savedTrimForCurrentRange();
       automaticCropSource = null;
       renderFile(edited);
-    } else if (active && automaticCropSource?.editedPath === currentFile?.path) {
+    } else if (active && automaticCropSource && automaticCropSource.editedPath === currentFile?.path) {
       const { source } = automaticCropSource;
       automaticCropSource = null;
       renderFile(source);
@@ -383,7 +383,7 @@
   // immediately after a batch has saved the current source.
   async function saveCropVersion(source, settings) {
     const existing = savedCrops.get(source.path);
-    if (existing && existing.revision === source.revision && JSON.stringify(existing.spec) === JSON.stringify(settings.spec)) {
+    if (existing && mediaLibrary.get(existing.file.path) && existing.revision === source.revision && JSON.stringify(existing.spec) === JSON.stringify(settings.spec)) {
       savedCrops.set(source.path, { ...settings, revision: source.revision, file: existing.file });
       return { file: existing.file, reused: true };
     }
@@ -394,202 +394,26 @@
     return { file, reused: false };
   }
 
-  const batchDialog = $("crop-batch-dialog");
-  const batchList = $("crop-batch-list");
-  const batchApply = $("crop-batch-apply");
-  const batchCancel = $("crop-batch-cancel");
-  const batchClose = $("crop-batch-close");
-  const batchSelectAll = $("crop-batch-select-all");
-  const batchStatus = $("crop-batch-status");
-  const categories = ["imported", "edited"];
-  let batch = null;
-  const probeSlots = [Promise.resolve(), Promise.resolve()];
-
-  function batchEntries(state) { return state.entries.filter(entry => entry.category === state.category); }
-  function updateBatch(state) {
-    if (batch !== state) return;
-    const choosing = state.phase === "select";
-    const running = state.phase === "running";
-    const available = batchEntries(state).filter(entry => entry.status === "ready");
-    for (const [entry, row] of state.rows) {
-      row.checkbox.checked = state.selected.has(entry.file.path);
-      row.checkbox.disabled = !choosing || entry.status !== "ready";
-      row.label.classList.toggle("selected", row.checkbox.checked);
-      row.label.dataset.state = entry.status;
-      row.note.textContent = entry.note;
-      row.note.title = entry.note;
-    }
-    for (const category of categories) {
-      const button = $("crop-batch-" + category);
-      const entries = state.entries.filter(entry => entry.category === category);
-      const selected = entries.filter(entry => state.selected.has(entry.file.path)).length;
-      button.setAttribute("aria-pressed", String(state.category === category));
-      button.querySelector("small").textContent = selected + " / " + entries.length;
-    }
-    const allSelected = available.length > 0 && available.every(entry => state.selected.has(entry.file.path));
-    batchSelectAll.textContent = allSelected ? "Clear selection in tab" : batchEntries(state).some(entry => entry.status === "checking") ? "Select ready" : "Select compatible";
-    batchSelectAll.disabled = !choosing || available.length === 0;
-    $("crop-batch-count").textContent = state.selected.size + " selected across both tabs";
-    batchApply.disabled = !choosing || state.selected.size === 0;
-    batchApply.hidden = state.phase === "complete";
-    batchApply.textContent = running ? "Applying…" : "Apply to " + state.selected.size + " video" + (state.selected.size === 1 ? "" : "s");
-    batchCancel.textContent = running ? "Stop after current" : choosing ? "Cancel" : "Close";
-    batchCancel.disabled = running && state.stop;
-    batchClose.disabled = running;
-  }
-  function renderBatch(state) {
-    batchList.replaceChildren();
-    state.rows.clear();
-    const entries = batchEntries(state);
-    if (!entries.length) {
-      const empty = document.createElement("p"); empty.className = "shared-media-empty";
-      empty.textContent = "No videos in this category."; batchList.append(empty);
-    }
-    for (const entry of entries) {
-      const file = entry.file;
-      const label = document.createElement("label"); label.className = "crop-batch-row"; label.title = file.name;
-      const checkbox = document.createElement("input"); checkbox.type = "checkbox";
-      checkbox.setAttribute("aria-label", "Select " + file.name);
-      const info = document.createElement("span"); info.className = "crop-batch-info";
-      const name = document.createElement("strong"); name.textContent = file.name;
-      const details = document.createElement("small"); details.textContent = mediaRowDetails(file);
-      const note = document.createElement("small"); note.className = "crop-batch-row-note";
-      info.append(name, details, note);
-      label.append(window.soleusEditorThumbnails(file), info, checkbox);
-      checkbox.addEventListener("change", () => {
-        if (batch !== state || state.phase !== "select" || entry.status !== "ready") return;
-        if (checkbox.checked) state.selected.add(file.path);
-        else state.selected.delete(file.path);
-        updateBatch(state);
-      });
-      batchList.append(label);
-      state.rows.set(entry, { label, checkbox, note });
-    }
-    updateBatch(state);
-  }
-  // Two probes at a time; never launch one process per video all at once.
-  // Closing/reopening or starting Apply invalidates pending results.
-  async function checkBatch(state) {
-    let index = 0;
-    async function worker() {
-      while (batch === state && state.phase === "select" && index < state.entries.length) {
-        const entry = state.entries[index++];
-        try {
-          const geometry = entry.file.path === currentFile?.path ? info : await window.soleus.media.inspectCrop(entry.file.path);
-          if (batch !== state || state.phase !== "select") return;
-          const issue = layout.cropIssue(state.settings.spec, geometry);
-          entry.status = issue ? "blocked" : "ready";
-          entry.note = issue || (geometry.width + " × " + geometry.height + " · Ready");
-        } catch (error) {
-          if (batch !== state || state.phase !== "select") return;
-          entry.status = "blocked"; entry.note = error.message || "Could not inspect this video.";
-        }
-        updateBatch(state);
-      }
-    }
-    const tasks = probeSlots.map((previous, slot) => {
-      const task = previous.then(worker);
-      probeSlots[slot] = task.catch(() => {});
-      return task;
-    });
-    await Promise.all(tasks);
-    if (batch === state && state.phase === "select") {
-      batchStatus.textContent = "Select compatible videos. Results will be saved to Edited Videos; sources stay unchanged.";
-    }
-  }
-  function openBatch() {
-    if (!currentFile || isExporting || batchButton.disabled || batchDialog.open || !valid(readFields()) || !editSpec()) return;
+  batchButton.addEventListener("click", () => {
+    if (!currentFile || isExporting || batchButton.disabled || !valid(readFields()) || !editSpec()) return;
     const settings = cropSettings();
-    const state = {
-      settings, category: mediaLibrary.filter, selected: new Set(), rows: new Map(),
-      phase: "select", stop: false,
-      entries: categories.flatMap(category => mediaLibrary.list(category).map(file => ({
-        category, file, status: "checking", note: "Checking crop compatibility…"
-      })))
-    };
-    batch = state;
     const { x, y, width, height, fill, center } = settings.spec;
     const operation = fill === "crop" ? "Remove · No re-encode" : (fill === "black" ? "Fill black" : "Fill white") + (center ? " · Center image" : " · Keep selection") + " · Video re-encode";
-    $("crop-batch-spec").textContent = "X " + x + " · Y " + y + " · " + width + " × " + height + " px | " + operation;
-    batchStatus.textContent = "Checking compatibility. Select videos from either tab.";
     drag = null; clearGuides();
-    renderBatch(state);
-    batchDialog.showModal();
-    void checkBatch(state);
-  }
-  function closeBatch() {
-    if (!batch || batch.phase === "running") return;
-    batch = null;
-    batchDialog.close();
-    batchButton.focus();
-  }
-  batchButton.addEventListener("click", openBatch);
-  batchClose.addEventListener("click", closeBatch);
-  batchDialog.addEventListener("cancel", event => { event.preventDefault(); closeBatch(); });
-  batchDialog.addEventListener("close", () => { if (batch?.phase !== "running" && !batchDialog.open) batch = null; });
-  for (const category of categories) $("crop-batch-" + category).addEventListener("click", () => {
-    if (!batch || batch.category === category) return;
-    batch.category = category; renderBatch(batch);
-    batchList.scrollTop = 0;
-  });
-  batchSelectAll.addEventListener("click", () => {
-    if (!batch || batch.phase !== "select") return;
-    const entries = batchEntries(batch).filter(entry => entry.status === "ready");
-    const clear = entries.every(entry => batch.selected.has(entry.file.path));
-    for (const entry of entries) {
-      if (clear) batch.selected.delete(entry.file.path); else batch.selected.add(entry.file.path);
-    }
-    updateBatch(batch);
-  });
-  batchCancel.addEventListener("click", () => {
-    if (batch?.phase !== "running") return closeBatch();
-    batch.stop = true;
-    batchStatus.textContent = "Stopping after the current video finishes…";
-    updateBatch(batch);
-  });
-  batchApply.addEventListener("click", async () => {
-    const state = batch;
-    if (!state || state.phase !== "select" || isExporting || !state.selected.size) return;
-    const selected = state.entries.filter(entry => state.selected.has(entry.file.path) && entry.status === "ready");
-    if (!selected.length) return;
-    state.phase = "running";
-    for (const entry of state.entries) if (entry.status === "checking") { entry.status = "skipped"; entry.note = "Not checked"; }
-    for (const entry of selected) { entry.status = "queued"; entry.note = "Waiting…"; }
-    lockEditorSave(true);
-    sync();
-    updateBatch(state);
-    let saved = 0, reused = 0, failed = 0, stopped = 0;
-    try {
-      for (const [index, entry] of selected.entries()) {
-        if (state.stop) {
-          entry.status = "skipped"; entry.note = "Not processed"; stopped++;
-          updateBatch(state);
-          continue;
-        }
-        entry.status = "running"; entry.note = "Applying crop…";
-        batchStatus.textContent = "Processing " + (index + 1) + " / " + selected.length + ": " + entry.file.name;
-        updateBatch(state);
-        try {
-          const result = await saveCropVersion(entry.file, state.settings);
-          entry.status = "saved";
-          entry.note = result.reused ? "Already in Edited Videos" : "Saved to Edited Videos";
-          if (result.reused) reused++; else saved++;
-          if (currentFile?.path === entry.file.path) showCropSaved();
-        } catch (error) {
-          failed++;
-          entry.status = "blocked"; entry.note = error.message || "Crop failed.";
-        }
-        updateBatch(state);
+    window.soleusOpenMediaBatch({
+      title: "Apply crop to videos",
+      specLabel: "X " + x + " · Y " + y + " · " + width + " × " + height + " px | " + operation,
+      opener: batchButton, runningLabel: "Applying crop…", sync,
+      async check(file) {
+        const geometry = file.path === currentFile?.path ? info : await window.soleus.media.inspectCrop(file.path);
+        return { issue: layout.cropIssue(settings.spec, geometry), note: geometry.width + " × " + geometry.height + " · Ready" };
+      },
+      async apply(file) {
+        const result = await saveCropVersion(file, settings);
+        if (currentFile?.path === file.path) showCropSaved();
+        return result;
       }
-    } finally {
-      state.phase = "complete";
-      lockEditorSave(false);
-      sync();
-      const summary = saved + " saved · " + reused + " already saved · " + failed + " failed" + (stopped ? " · " + stopped + " not processed" : "");
-      batchStatus.textContent = summary;
-      setMessage(summary + ". Results are in Edited Videos.", failed ? "error" : "success");
-      updateBatch(state);
-    }
+    });
   });
 
   cropDone.addEventListener("click", async () => {
@@ -623,7 +447,16 @@
     sourcePath = null;
     info = rect = null;
     drag = null; clearGuides();
-    if (mode === "crop") inspectSource();
+    if (mode === "crop" && currentFile) inspectSource();
+    else if (mode === "crop") { markCropChanged(); sync(); }
+  });
+  document.addEventListener("soleus:media-removed", event => {
+    const path = event.detail.file.path;
+    for (const [source, saved] of savedCrops) {
+      if (source !== path && saved.file.path !== path) continue;
+      savedCrops.delete(source);
+      if (currentFile?.path === source) { markCropChanged(); sync(); }
+    }
   });
   new ResizeObserver(updateOverlay).observe(stage);
   videoPreview.addEventListener("loadedmetadata", sync);

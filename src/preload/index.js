@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld("soleus", {
       return () => ipcRenderer.removeListener("media:merge-progress", listener);
     },
     inspectCrop: inputPath => ipcRenderer.invoke("media:inspect-crop", inputPath),
+    removeMedia: inputPath => ipcRenderer.invoke("media:remove", inputPath),
+    cleanupRemovedMedia: inputPath => ipcRenderer.invoke("media:cleanup-removed", inputPath),
     createEditPreview: request => ipcRenderer.invoke("media:edit-preview", request),
     cropVideo: request => ipcRenderer.invoke("media:crop", request),
     cancelCrop: jobId => ipcRenderer.send("media:cancel-crop", jobId),

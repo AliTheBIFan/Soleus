@@ -80,7 +80,7 @@ function fixture(benignDifferences=false,trackFix=false) {
     soleus:{media:{inspectMerge:(clips,repair)=>new Promise((resolve,reject)=>requests.push({clips,repair,resolve,reject})),onMergeProgress:()=>()=>{},mergeVideos:async request=>{exports.push(request);return exportResult;}}}};
   const context={
     window,document:doc,$:id=>doc.getElementById(id),importedFiles,mediaLibrary,crypto,
-    syncMediaFilter(){},bindMediaFilter(){},mediaEmptyMessage(){return "Empty";},mediaRowDetails:file=>file.name,
+    makeMediaDeleteButton(){return new Element("button");},syncMediaFilter(){},bindMediaFilter(){},mediaEmptyMessage(){return "Empty";},mediaRowDetails:file=>file.name,
     editor:new Element(),emptyState:new Element(),status:new Element(),videoPreview:new Element("video"),
     isExporting:false,importButton:new Element("button"),currentFile:importedFiles[0],
     stopRangePreview(){},renderFile(){},renderMediaBin(){},soleusIcon:()=>"",formatTime:t=>String(t),formatBytes:b=>b+" B",

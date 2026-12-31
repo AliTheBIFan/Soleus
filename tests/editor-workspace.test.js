@@ -99,12 +99,14 @@ function fixture(){
   for(const node of document.querySelectorAll("[id]"))node.ownerDocument=document;
   el("preview-card").requestFullscreen=async()=>{document.fullscreenElement=el("preview-card");document.dispatchEvent({type:"fullscreenchange"});};
   const files=["one","two"].map(name=>({name:name+".mp4",path:"/media/"+name+".mp4",fileUrl:"file:///media/"+name+".mp4",size:5000000,duration:10,streams:[{type:"video",codec:"h264",width:1920,height:1080,frameRate:"30/1"}]}));
-  const requests={trim:[],split:[],crop:[],preview:[],merge:[]};
+  const requests={trim:[],split:[],crop:[],preview:[],merge:[],remove:[],cleanup:[]};
   let sourceIndex=0;
   const window={addEventListener(){},soleusMergeSequence:require("../src/renderer/scripts/merge-sequence"),soleusMergeInspector:require("../src/renderer/scripts/merge-inspector"),soleusEditorThumbnails:file=>{
     const thumb=document.createElement("span");thumb.className="media-bin-thumb";thumb.setAttribute("data-url",file.fileUrl);return thumb;
   },soleus:{versions:{electron:"test",chrome:"test"},media:{
     importMergeVideos:async()=>({files:[files[sourceIndex++]].filter(Boolean),errors:[],canceled:false}),
+    removeMedia:async path=>{requests.remove.push(path);return {removed:true,temporary:path.startsWith("/tmp/")};},
+    cleanupRemovedMedia:async path=>{requests.cleanup.push(path);return {cleaned:true};},
     inspectCrop:async inputPath=>{const file=window.soleusMediaLibrary.get(inputPath);return {supported:true,codec:"h264",width:file.streams[0].width,height:file.streams[0].height};},
     createEditPreview:async request=>{
       requests.preview.push(request);const source=window.soleusMediaLibrary.get(request.inputPath),n=requests.preview.length;
@@ -121,7 +123,7 @@ function fixture(){
   }}};
   windowRef=window;
   const context=vm.createContext({document,window,crypto,CustomEvent:class{constructor(type,options={}){this.type=type;Object.assign(this,options);}},ResizeObserver:class{observe(){}},setTimeout,clearTimeout,setInterval,clearInterval});
-  for(const script of ["media-library.js","renderer.js","crop-layout.js","crop.js","merge.js"])vm.runInContext(fs.readFileSync(path.join(root,"scripts",script),"utf8"),context,{filename:script});
+  for(const script of ["media-library.js","renderer.js","media-batch.js","trim-distance.js","crop-layout.js","crop.js","merge.js"])vm.runInContext(fs.readFileSync(path.join(root,"scripts",script),"utf8"),context,{filename:script});
   return {el,document,window,context,requests,files};
 }
 
@@ -410,4 +412,116 @@ test("Apply to can stop after the active video and preserves completed results w
   el("crop-batch-close").click();
   assert.equal(el("crop-batch-dialog").open,false);
   assert.equal(el("nav-merge").disabled,false);
+});
+
+test("Media deletion confirms, keeps sources and edits independent, removes duplicated timeline instances and restores selection",async()=>{
+  const {el,document,window,files,requests}=fixture();
+  const library=window.soleusMediaLibrary;
+  el("empty-import-button").click();await tick();
+  el("import-button").click();await tick();
+  const firstDelete=()=>el("media-bin-list").children[0].querySelector(".media-delete-button");
+  assert.equal(firstDelete().disabled,false);
+  firstDelete().click();
+  assert.equal(el("media-delete-dialog").open,true);
+  assert.match(el("media-delete-impact").textContent,/original file on disk will not be deleted/);
+  el("media-delete-no").click();
+  assert.equal(requests.remove.length,0);
+  assert.equal(library.list("imported").length,2);
+  el("nav-crop").click();await tick();
+  document.querySelector('[data-ratio="1:1"]').click();
+  el("crop-done").click();await tick();
+  const edited=library.list("edited")[0];
+  el("nav-merge").click();
+  const first=el("merge-media-list").children[0];
+  first.querySelector(".merge-add").click();first.querySelector(".merge-add").click();
+  el("merge-media-list").children[1].querySelector(".merge-add").click();
+  assert.equal(el("merge-track").children.length,3);
+  first.querySelector(".media-delete-button").click();
+  assert.match(el("media-delete-impact").textContent,/removes 2 clips/);
+  el("media-delete-yes").click();await tick();
+  assert.deepEqual(requests.remove,[files[0].path]);
+  assert.equal(requests.cleanup.length,0);
+  assert.equal(library.list("imported").length,1);
+  assert.equal(library.list("edited")[0],edited);
+  assert.equal(el("merge-track").children.length,1);
+  assert.equal(el("merge-media-list").children.length,1);
+  el("nav-trimmer").click();await tick();
+  assert.equal(el("video-preview").src,files[1].fileUrl);
+  el("editor-media-edited").click();
+  el("media-bin-list").children[0].click();
+  firstDelete().click();el("media-delete-yes").click();await tick();
+  assert.deepEqual(requests.cleanup,[edited.path]);
+  assert.equal(library.list("edited").length,0);
+  assert.equal(el("video-preview").src,files[1].fileUrl);
+  el("editor-media-imported").click();firstDelete().click();el("media-delete-yes").click();await tick();
+  assert.equal(library.list("imported").length,0);
+  assert.equal(el("editor").hidden,true);
+  assert.equal(el("empty-state").hidden,false);
+  assert.equal(el("video-preview").src,undefined);
+  el("nav-crop").click();assert.equal(el("empty-state").hidden,false);
+  el("nav-trimmer").click();assert.equal(el("empty-state").hidden,false);
+  el("nav-merge").click();assert.equal(el("merge-track").querySelectorAll(".merge-clip").length,0);
+});
+
+test("a failed deletion leaves the selection and catalogue unchanged and can be cancelled",async()=>{
+  const {el,window,files}=fixture();
+  el("empty-import-button").click();await tick();
+  window.soleus.media.removeMedia=async()=>{throw Error("Cannot remove this file");};
+  el("media-bin-list").children[0].querySelector(".media-delete-button").click();
+  el("media-delete-yes").click();await tick();
+  assert.equal(el("media-delete-dialog").open,true);
+  assert.equal(el("media-delete-error").hidden,false);
+  assert.match(el("media-delete-error").textContent,/Cannot remove/);
+  assert.equal(window.soleusMediaLibrary.list("imported").length,1);
+  assert.equal(el("video-preview").src,files[0].fileUrl);
+  el("media-delete-no").click();assert.equal(el("media-delete-dialog").open,false);
+});
+
+test("distance trim sets current keep range, batch computes separately and allows selection across categories",async()=>{
+  const {el,window,files,requests}=fixture();
+  files[1].duration=15;
+  el("empty-import-button").click();await tick();
+  el("import-button").click();await tick();
+  const short={...files[0],path:"/media/short.mp4",fileUrl:"file:///media/short.mp4",name:"short.mp4",duration:7};
+  window.soleusMediaLibrary.import([short]);
+  const edited={...files[0],path:"/tmp/long.mp4",fileUrl:"file:///tmp/long.mp4",name:"long.mp4",editKind:"crop",duration:20};
+  window.soleusMediaLibrary.addEdit(edited);
+  el("stream-options-button").click();el("open-distance-tool").click();
+  assert.equal(el("distance-config-panel").hidden,false);
+  assert.equal(el("split-config-panel").hidden,true);
+  const set=(id,v)=>{el(id).value=String(v);el(id).fire("input");};
+  assert.equal(el("distance-set-range").disabled,true);
+  set("distance-start",5);set("distance-end",3);
+  assert.match(el("distance-durations").textContent,/8 s \/ 2 s/);
+  el("distance-set-range").click();
+  assert.equal(el("start-seconds").value,"5");assert.equal(el("end-seconds").value,"7");
+  assert.equal(el("stream-options-panel").hidden,true);
+  assert.equal(requests.preview.length,0);
+  el("stream-options-button").click();el("open-distance-tool").click();
+  el("distance-apply-to").click();await tick();
+  assert.equal(el("crop-batch-dialog").open,true);
+  assert.match(el("crop-batch-title").textContent,/Apply trim/);
+  const rows=()=>el("crop-batch-list").children;
+  assert.equal(rows()[2].querySelector("input").disabled,true);
+  assert.match(rows()[2].textContent,/no usable video/);
+  el("crop-batch-select-all").click();el("crop-batch-edited").click();
+  el("crop-batch-select-all").click();
+  assert.match(el("crop-batch-count").textContent,/3 selected/);
+  el("crop-batch-apply").click();await tick();await tick();
+  assert.deepEqual(requests.preview.map(r=>[r.inputPath,r.start,r.end,r.mode]),[
+    [files[0].path,5,7,"keep"],[files[1].path,5,12,"keep"],[edited.path,5,17,"keep"]
+  ]);
+  assert.match(el("crop-batch-status").textContent,/3 saved.*0 failed/);
+  el("crop-batch-close").click();
+  assert.equal(el("trim-done").classList.contains("crop-done-saved"),true);
+  el("trim-done").click();await tick();assert.equal(requests.preview.length,3);
+  el("editor-media-edited").click();
+  const result=el("media-bin-list").children[1].querySelector(".media-delete-button");
+  assert.equal(result.disabled,false);
+  result.click();el("media-delete-yes").click();await tick();
+  assert.equal(el("trim-done").classList.contains("crop-done-saved"),false);
+  el("trim-done").click();await tick();assert.equal(requests.preview.length,4);
+  set("distance-start",-1);assert.equal(el("distance-apply-to").disabled,true);
+  set("distance-start",12);assert.equal(el("distance-set-range").disabled,true);
+  assert.equal(el("distance-apply-to").disabled,false);
 });

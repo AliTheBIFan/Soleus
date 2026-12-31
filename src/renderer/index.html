@@ -12,6 +12,8 @@
     <script src="./scripts/media-thumbnails.js" defer></script>
     <script src="./scripts/media-library.js" defer></script>
     <script src="./scripts/renderer.js" defer></script>
+    <script src="./scripts/media-batch.js" defer></script>
+    <script src="./scripts/trim-distance.js" defer></script>
     <script src="./scripts/crop-layout.js" defer></script>
     <script src="./scripts/crop.js" defer></script>
     <link rel="stylesheet" href="./styles/merge.css" />
@@ -133,6 +135,17 @@
                 <div class="range-labels"><span>Selected range</span><div class="range-tools"><span id="total-duration">00:00:00</span><button class="range-menu-button" id="stream-options-button" type="button" aria-expanded="false" aria-controls="stream-options-panel" title="More stream tools">⋯</button></div></div><div class="stream-options-panel" id="stream-options-panel" hidden>
                   <div class="stream-options-heading"><strong>More stream tools</strong></div>
                   <button class="stream-tool-option" id="open-split-tool" type="button"><span class="stream-tool-icon">✂</span><span><strong>Equal Split Video</strong><small>Divide the video into equal-duration segments</small></span><span class="stream-tool-arrow">›</span></button>
+                  <button class="stream-tool-option" id="open-distance-tool" type="button"><span class="stream-tool-icon" data-editor-icon="range"></span><span><strong>By distance from start or end</strong><small>Keep the range between two offsets</small></span><span class="stream-tool-arrow">›</span></button>
+                  <section class="split-config-panel" id="distance-config-panel" hidden>
+                    <div class="split-config-heading"><button class="split-back-button" id="distance-back-button" type="button">← All tools</button><strong>By distance</strong></div>
+                    <div class="distance-fields">
+                      <label class="distance-field"><span>From start (seconds)</span><input id="distance-start" type="number" inputmode="decimal" min="0" step="0.001" value="0" aria-label="Distance from start in seconds"></label>
+                      <label class="distance-field"><span>From end (seconds)</span><input id="distance-end" type="number" inputmode="decimal" min="0" step="0.001" value="0" aria-label="Distance from end in seconds"></label>
+                    </div>
+                    <div class="distance-preview"><span>Selected range</span><strong id="distance-range">—</strong><span>Removed / Remaining</span><strong id="distance-durations">—</strong></div>
+                    <p id="distance-hint" class="split-help" role="status">Enter seconds; 0 leaves that end unchanged.</p>
+                    <div class="distance-buttons"><button id="distance-set-range" class="secondary-button" type="button" disabled>Set range</button><button id="distance-apply-to" class="primary-button" type="button" disabled>Apply to…</button></div>
+                  </section>
                   <section class="split-config-panel" id="split-config-panel" hidden>
                     <div class="split-config-heading"><button class="split-back-button" id="split-back-button" type="button">← All tools</button><strong>Equal Split Video</strong></div>
                     <label class="split-duration-label" for="split-hours">Segment duration</label>
@@ -284,6 +297,13 @@
       </section>
       <footer><span>Soleus · Early development build</span><span id="runtime-info">Loading runtime…</span></footer>
     </main>
+    <dialog class="media-delete-dialog" id="media-delete-dialog" aria-labelledby="media-delete-title">
+      <div class="media-delete-heading"><span class="media-delete-symbol" data-editor-icon="trash"></span><h2 id="media-delete-title">Delete video?</h2></div>
+      <p>Are you sure you want to remove <strong id="media-delete-name"></strong>?</p>
+      <p id="media-delete-impact"></p>
+      <p id="media-delete-error" role="alert" hidden></p>
+      <div class="media-delete-actions"><button type="button" class="secondary-button" id="media-delete-no">No</button><button type="button" id="media-delete-yes" class="danger-button">Yes, delete</button></div>
+    </dialog>
     <dialog class="crop-batch-dialog" id="crop-batch-dialog" aria-labelledby="crop-batch-title">
       <header class="crop-batch-header">
         <div><h2 id="crop-batch-title">Apply crop to videos</h2><p id="crop-batch-spec"></p></div>
@@ -294,7 +314,7 @@
         <button type="button" id="crop-batch-edited" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Videos</span><small>0</small></button>
       </div>
       <div class="crop-batch-toolbar"><span id="crop-batch-count" aria-live="polite">0 selected</span><button type="button" class="text-button" id="crop-batch-select-all">Select compatible</button></div>
-      <div class="crop-batch-list" id="crop-batch-list" aria-label="Videos to crop"></div>
+      <div class="crop-batch-list" id="crop-batch-list" aria-label="Videos to edit"></div>
       <p id="crop-batch-status" role="status">Select the videos to receive this crop. Results are saved to Edited Videos.</p>
       <footer class="crop-batch-footer">
         <button type="button" class="secondary-button" id="crop-batch-cancel">Cancel</button>

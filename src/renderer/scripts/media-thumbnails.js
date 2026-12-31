@@ -16,7 +16,7 @@
       img.src = data; img.alt = ""; img.draggable = false;
       thumb.replaceChildren(img);
     }
-    function decode(url) {
+    function decode(entry) {
       return new Promise(resolve => {
         const video = document.createElement("video");
         video.muted = true; video.preload = "auto"; video.playsInline = true;
@@ -29,8 +29,10 @@
           resolve(data);
         };
         const timer = setTimeout(() => done(null), timeoutMs);
+        entry.cancel = () => done(null);
         video.addEventListener("error", () => done(null), { once: true });
         video.addEventListener("loadeddata", () => {
+          if (settled) return;
           try {
             const w = video.videoWidth, h = video.videoHeight;
             if (!w || !h) return done(null);
@@ -43,14 +45,16 @@
             done(canvas.toDataURL("image/jpeg", .74));
           } catch { done(null); }
         }, { once: true });
-        try { video.src = url; } catch { done(null); }
+        try { video.src = entry.url; } catch { done(null); }
       });
     }
     function pump() {
       while (running < concurrency && pending.length) {
         const entry = pending.shift();
+        if (entry.evicted) continue;
         running++;
-        decode(entry.url).then(data => {
+        decode(entry).then(data => {
+          if (entry.evicted) return;
           thumbnails.delete(entry.key);
           cache.set(entry.key, data);
           while (cache.size > maxCached) cache.delete(cache.keys().next().value);
@@ -59,7 +63,7 @@
         }).finally(() => { running--; pump(); });
       }
     }
-    return function thumbnail(file) {
+    function thumbnail(file) {
       const thumb = document.createElement("span");
       thumb.className = "media-bin-thumb";
       thumb.setAttribute("aria-hidden", "true");
@@ -84,6 +88,19 @@
         pump();
       }
       return thumb;
+    }
+    thumbnail.evict = file => {
+      for (const [key] of cache) if (JSON.parse(key)[0] === file.fileUrl) cache.delete(key);
+      for (const [key, entry] of thumbnails) {
+        if (entry.url !== file.fileUrl) continue;
+        entry.evicted = true;
+        entry.views.clear();
+        thumbnails.delete(key);
+        const index = pending.indexOf(entry);
+        if (index >= 0) pending.splice(index, 1);
+        entry.cancel?.();
+      }
     };
+    return thumbnail;
   };
 });

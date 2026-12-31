@@ -46,7 +46,7 @@
     for (const file of files) {
       const version = snapshot(file);
       const row = node("div", "merge-media-row");
-      row.draggable = !busy; row.title = file.name;
+      row.draggable = !busy && !importing; row.title = file.name;
       row.dataset.mediaUrl = version.url;
       row.classList.toggle("inspected", mediaInspection?.clip.url === version.url);
       const label = node("button", "merge-media-info");
@@ -57,11 +57,11 @@
       const add = node("button", "merge-add", "+");
       add.type = "button"; add.title = "Add " + file.name + " to timeline"; add.setAttribute("aria-label", add.title); add.disabled = busy;
       add.addEventListener("click", () => addClip(file));
-      row.addEventListener("click", event => { if (!event.target.closest(".merge-add")) inspectMedia(file); });
-      row.addEventListener("dblclick", event => { if (!event.target.closest(".merge-add")) addClip(file); });
+      row.addEventListener("click", event => { if (!event.target.closest(".merge-add") && !event.target.closest(".media-delete-button")) inspectMedia(file); });
+      row.addEventListener("dblclick", event => { if (!event.target.closest(".merge-add") && !event.target.closest(".media-delete-button")) addClip(file); });
       row.addEventListener("dragstart", event => startDrag(event, { kind: "media", path: file.path }));
       row.addEventListener("dragend", clearDrag);
-      row.append(thumbnail(version.url, file), label, add); el("media-list").append(row);
+      row.append(thumbnail(version.url, file), label, add, makeMediaDeleteButton(file, busy || importing)); el("media-list").append(row);
     }
     el("media-list").scrollTop = oldScroll;
   }
@@ -109,7 +109,7 @@
     }
   });
   function addClip(file, at = clips.length) {
-    if (busy || !validMedia(file)) return;
+    if (busy || importing || !mediaLibrary.get(file.path) || !validMedia(file)) return;
     if (clips.length >= MAX_CLIPS) return message("Timeline limit: " + MAX_CLIPS + " clips.", true);
     const clip = { id: crypto.randomUUID(), ...snapshot(file) };
     clips.splice(at, 0, clip); selected = clip.id;
@@ -134,6 +134,26 @@
     changed();
     if (selected) reveal(selected);
   }
+  window.soleusMergeUsage = path => clips.filter(clip => clip.file.path === path).length;
+  document.addEventListener("soleus:media-removed", event => {
+    const path = event.detail.file.path;
+    const previousIndex = indexOf(selected);
+    const before = clips.length;
+    clips = clips.filter(clip => clip.file.path !== path);
+    if (dragging?.kind === "media" && dragging.path === path) clearDrag();
+    if (mediaInspection?.clip.file.path === path) {
+      clearMediaInspection();
+      if (selected && active) loadClip(selected, 0, false); else resetPlayer();
+    }
+    if (before === clips.length) { if (active) renderInspector(); return; }
+    if (indexOf(selected) < 0) selected = clips[Math.min(Math.max(0, previousIndex), clips.length - 1)]?.id || null;
+    if (!clips.length) audioRepair = null;
+    if (active) changed();
+    else {
+      ++checkToken; clearTimeout(inspectTimer); plan = null;
+      resetPlayer(); renderTrack();
+    }
+  });
   function reveal(id) {
     const card = Array.from(track.children).find(item => item.dataset.id === id);
     if (!card) return;
@@ -324,7 +344,7 @@
   window.addEventListener("resize", closeMenu);
   el("clear").addEventListener("click", () => { if (!busy && clips.length && window.confirm("Remove all clips from the merge timeline? Imported files will remain.")) { clips = []; selected = null; changed(); } });
   document.addEventListener("keydown", event => {
-    if (!active || busy || ["INPUT","TEXTAREA","SELECT"].includes(event.target.tagName) || event.target.closest?.("#merge-repair-editor")) return;
+    if (!active || busy || $("media-delete-dialog")?.open || $("crop-batch-dialog")?.open || ["INPUT","TEXTAREA","SELECT"].includes(event.target.tagName) || event.target.closest?.("#merge-repair-editor")) return;
     if (event.key === "Escape") closeMenu();
     if (event.key === "Delete") { event.preventDefault(); remove(); }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") { event.preventDefault(); duplicate(); }
@@ -604,7 +624,7 @@
   }
   el("import").addEventListener("click", async () => {
     if (busy || importing) return;
-    importing = true; el("import").disabled = true; navTrim.disabled = navCrop.disabled = true; refreshExport();
+    importing = true; el("import").disabled = true; navTrim.disabled = navCrop.disabled = true; renderMedia(); refreshExport();
     message("Reading video files…");
     try {
       const result = await window.soleus.media.importMergeVideos();
@@ -615,7 +635,7 @@
       clearMediaInspection(); renderMedia(); renderInspector();
       message(result.errors.length ? result.errors.join(" · ") : result.files.length + " video(s) imported. Add them to the timeline.", !!result.errors.length);
     } catch (error) { message(error.message || "Could not import videos.", true); }
-    finally { importing = false; el("import").disabled = false; navTrim.disabled = navCrop.disabled = false; refreshExport(); }
+    finally { importing = false; el("import").disabled = false; navTrim.disabled = navCrop.disabled = false; renderMedia(); refreshExport(); }
   });
   function lock(value) {
     busy = value; navTrim.disabled = navCrop.disabled = value; el("import").disabled = value;
