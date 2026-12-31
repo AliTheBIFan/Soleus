@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const el = id => $("audio-" + id), workspace = el("workspace"), nav = $("nav-audio");
-  const otherNav = [$("nav-trimmer"), $("nav-crop"), $("nav-merge")];
+  const otherNav = [$("nav-trimmer"), $("nav-crop"), $("nav-merge"), $("nav-stt")];
   const player = el("video"), preview = el("preview"), track = el("track"), scroll = el("scroll");
   const formats = window.soleusAudioFormats, sequence = window.soleusMergeSequence;
   const MAX_CLIPS = 200;
@@ -328,7 +328,7 @@
     if(!active)return;if(busy||importing){event.stopImmediatePropagation();return;}
     if(document.fullscreenElement===preview)document.exitFullscreen().catch(()=>{});
     active=false;++checkToken;clearTimeout(timer);checking=false;clearDrag();resetPlayer();workspace.hidden=true;$("message").hidden=false;nav.classList.remove("active");nav.removeAttribute("aria-current");
-    if(event.currentTarget===$("nav-merge")){status.textContent="Ready";return;}
+    if(event.currentTarget===$("nav-merge")||event.currentTarget===$("nav-stt")){status.textContent="Ready";return;}
     if(!currentFile){const first=mediaLibrary.list()[0]||mediaLibrary.list("imported")[0]||mediaLibrary.list("edited")[0];if(first)renderFile(first);}
     editor.hidden=!currentFile;emptyState.hidden=!!currentFile;renderMediaBin();event.currentTarget.classList.add("active");event.currentTarget.setAttribute("aria-current","page");status.textContent=currentFile?"Video loaded":"Ready";
   }

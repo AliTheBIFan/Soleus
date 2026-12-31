@@ -10,6 +10,8 @@ const { rotateVideo, cancelRotate } = require("./media/rotator");
 const { inspectMerge, mergeVideo, cancelMerge, MAX_CLIPS } = require("./media/merger");
 const { inspectAudio, extractAudio, cancelAudio, MAX_AUDIO_CLIPS } = require("./media/audio-extractor");
 
+const { registerSttHandlers } = require("./media/stt-ipc");
+
 const videoExtensions = ["mp4", "mkv", "mov", "avi", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "3gp"];
 const sessions = new Map();
 function session(event) {
@@ -22,6 +24,7 @@ function destination(file) {
 }
 
 function registerMediaHandlers() {
+  registerSttHandlers({ipcMain,BrowserWindow,dialog,session,destination});
   ipcMain.handle("media:merge-import", async event => {
     const selection = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
       title: "Import videos", properties: ["openFile", "multiSelections"],

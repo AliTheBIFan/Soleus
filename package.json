@@ -7,7 +7,10 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test --test-concurrency=1",
-    "test:merge-audio": "node --test --test-concurrency=1 tests/merge-audio.test.js"
+    "test:merge-audio": "node --test --test-concurrency=1 tests/merge-audio.test.js",
+    "stt:worker": "node scripts/build-stt-worker.js",
+    "stt:models": "node scripts/install-stt-models.js",
+    "test:stt": "node --test --test-concurrency=1 tests/stt.test.js"
   },
   "devDependencies": {
     "electron": "^35.0.0"

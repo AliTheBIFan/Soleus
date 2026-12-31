@@ -99,14 +99,21 @@ function fixture(){
   for(const node of document.querySelectorAll("[id]"))node.ownerDocument=document;
   el("preview-card").requestFullscreen=async()=>{document.fullscreenElement=el("preview-card");document.dispatchEvent({type:"fullscreenchange"});};
   const files=["one","two"].map(name=>({name:name+".mp4",path:"/media/"+name+".mp4",fileUrl:"file:///media/"+name+".mp4",size:5000000,duration:10,streams:[{type:"video",codec:"h264",width:1920,height:1080,frameRate:"30/1"}]}));
-  const requests={trim:[],split:[],crop:[],preview:[],export:[],merge:[],remove:[],cleanup:[],audioInspect:[],audioExport:[],audioCancel:[]};
+  const requests={trim:[],split:[],crop:[],preview:[],export:[],merge:[],remove:[],cleanup:[],audioInspect:[],audioExport:[],audioCancel:[],sttTranscribe:[],sttExport:[],sttCancel:[]};
   let sourceIndex=0;
-  const window={addEventListener(){},confirm:()=>true,soleusAudioFormats:require("../src/shared/audio-formats"),soleusMergeSequence:require("../src/renderer/scripts/merge-sequence"),soleusMergeInspector:require("../src/renderer/scripts/merge-inspector"),soleusEditorThumbnails:file=>{
+  const window={addEventListener(){},confirm:()=>true,soleusAudioFormats:require("../src/shared/audio-formats"),soleusSubtitles:require("../src/shared/subtitles"),soleusMergeSequence:require("../src/renderer/scripts/merge-sequence"),soleusMergeInspector:require("../src/renderer/scripts/merge-inspector"),soleusEditorThumbnails:file=>{
     const thumb=document.createElement("span");thumb.className="media-bin-thumb";thumb.setAttribute("data-url",file.fileUrl);return thumb;
   },soleus:{versions:{electron:"test",chrome:"test"},media:{
     importMergeVideos:async()=>({files:[files[sourceIndex++]].filter(Boolean),errors:[],canceled:false}),
     removeMedia:async path=>{requests.remove.push(path);return {removed:true,temporary:path.startsWith("/tmp/")};},
     cleanupRemovedMedia:async path=>{requests.cleanup.push(path);return {cleaned:true};},
+    sttStatus:async()=>({ready:true,worker:true,models:true,directory:"D:/Soleus/Shared/tinyasr"}),
+    sttInstall:async()=>({ready:true,worker:true,models:true,directory:"D:/Soleus/Shared/tinyasr"}),
+    sttTranscribe:async request=>{requests.sttTranscribe.push(request);return {results:request.items.map(item=>({path:item.path,cues:[{start:1000,end:3000,text:"سلام دنیا"},{start:4000,end:6000,text:"Test"}]})),canceled:false};},
+    sttImportSubtitle:async()=>({canceled:false,cues:[{start:100,end:900,text:"Imported subtitle"}],name:"captions.srt"}),
+    sttExport:async request=>{requests.sttExport.push(request);return {results:request.items.map(item=>({path:item.path,outputPath:item.path+".srt",size:10})),canceled:false};},
+    sttCancel:job=>requests.sttCancel.push(job),
+    onSttProgress:callback=>{requests.sttProgress=callback;return ()=>{requests.sttProgress=null;};},
     inspectCrop:async inputPath=>{const file=window.soleusMediaLibrary.get(inputPath);return {supported:true,codec:"h264",width:file.streams[0].width,height:file.streams[0].height};},
     createEditPreview:async request=>{
       requests.preview.push(request);const source=window.soleusMediaLibrary.get(request.inputPath),n=requests.preview.length;
@@ -141,8 +148,8 @@ function fixture(){
     onTrimProgress:()=>()=>{}
   }}};
   windowRef=window;
-  const context=vm.createContext({document,window,crypto,CustomEvent:class{constructor(type,options={}){this.type=type;Object.assign(this,options);}},ResizeObserver:class{observe(){}},setTimeout,clearTimeout,setInterval,clearInterval});
-  for(const script of ["media-library.js","renderer.js","media-batch.js","trim-distance.js","crop-layout.js","crop.js","merge.js","audio-extractor.js","playback-speed.js"])vm.runInContext(fs.readFileSync(path.join(root,"scripts",script),"utf8"),context,{filename:script});
+  const context=vm.createContext({document,window,crypto,TextEncoder,CustomEvent:class{constructor(type,options={}){this.type=type;Object.assign(this,options);}},ResizeObserver:class{observe(){}},setTimeout,clearTimeout,setInterval,clearInterval});
+  for(const script of ["media-library.js","renderer.js","media-batch.js","trim-distance.js","crop-layout.js","crop.js","merge.js","audio-extractor.js","stt.js","playback-speed.js"])vm.runInContext(fs.readFileSync(path.join(root,"scripts",script),"utf8"),context,{filename:script});
   return {el,document,window,context,requests,files};
 }
 
@@ -813,4 +820,62 @@ test("Audio preflight rejects silent clips until explicitly included and ignores
   requests.audioProgress({jobId:requests.audioExport[0].jobId,percent:30});assert.equal(el("audio-cancel").disabled,false);
   el("audio-cancel").click();assert.equal(requests.audioCancel.length,1);finish({canceled:true});await tick();
   assert.equal(el("nav-merge").disabled,false);assert.equal(el("audio-export").disabled,false);
+});
+
+test("Speech to Text keeps independent subtitle drafts and only transcribes/exports on explicit actions",async()=>{
+  const {el,files,window,requests}=fixture();
+  for(const file of files)file.streams.push({type:"audio",codec:"aac",sampleRate:48000,channels:2});
+  el("nav-stt").click();await tick();
+  assert.equal(el("stt-workspace").hidden,false);assert.equal(el("empty-state").hidden,true);
+  el("stt-import").click();await tick();el("stt-import").click();await tick();
+  for(const row of el("stt-media-list").children)row.querySelector(".merge-add").click();
+  assert.equal(el("stt-queue").children.length,2);
+  assert.equal(requests.sttTranscribe.length,0);assert.equal(requests.sttExport.length,0);
+  el("stt-language").value="en";el("stt-language").fire("change");
+  el("stt-scope").value="all";el("stt-scope").fire("change");
+  el("stt-transcribe").click();await tick();
+  assert.equal(requests.sttTranscribe.length,1);
+  assert.deepEqual(JSON.parse(JSON.stringify(requests.sttTranscribe[0].items.map(x=>x.settings.language))),["fa","en"]);
+  assert.equal(el("stt-cues").querySelectorAll(".stt-cue").length,2);
+  el("stt-video").fire("loadedmetadata");el("stt-video").currentTime=1.5;el("stt-video").fire("timeupdate");
+  assert.equal(el("stt-overlay").hidden,false);assert.equal(el("stt-overlay").textContent,"سلام دنیا");
+  let row=el("stt-cues").querySelector(".stt-cue");const txt=row.querySelector("textarea");txt.value="Edited text";txt.fire("change");
+  el("stt-offset").value="0.5";el("stt-shift").click();
+  assert.equal(el("stt-cues").querySelector(".stt-cue").querySelector("input").value,"00:00:01.500");
+  el("stt-copy-cues").click();
+  el("stt-queue").children[0].click();
+  assert.equal(el("stt-cues").querySelector(".stt-cue").querySelector("textarea").value,"Edited text");
+  assert.equal(requests.sttExport.length,0);
+  el("nav-audio").click();assert.equal(el("stt-workspace").hidden,true);assert.equal(el("audio-workspace").hidden,false);
+  el("nav-stt").click();await tick();assert.equal(el("audio-workspace").hidden,true);
+  assert.equal(el("stt-cues").querySelector(".stt-cue").querySelector("textarea").value,"Edited text");
+  el("stt-video-speed").click();el("stt-video-speed-menu").querySelectorAll("button").find(b=>b.dataset.speedRate==="2").click();
+  assert.equal(el("video-preview").playbackRate,2);
+  el("stt-mode").value="soft";el("stt-mode").fire("change");assert.equal(el("stt-format").value,"mkv");
+  assert.match(el("stt-mode-title").textContent,/No re-encode/);el("stt-export").click();await tick();
+  assert.equal(requests.sttExport.length,1);assert.equal(requests.sttExport[0].settings.mode,"soft");assert.equal(requests.sttExport[0].items.length,2);
+  assert.equal(requests.sttExport[0].items[0].cues[0].start,1500);
+  el("stt-mode").value="burn";el("stt-mode").fire("change");assert.equal(el("stt-burn-fields").hidden,false);
+  assert.match(el("stt-mode-title").textContent,/Video re-encode/i);assert.equal(requests.sttExport.length,1);
+  el("stt-media-list").children[0].querySelector(".media-delete-button").click();
+  assert.match(el("media-delete-impact").textContent,/Speech to Text draft/);el("media-delete-yes").click();await tick();
+  assert.equal(window.soleusSttUsage(files[0].path),0);assert.equal(el("stt-queue").children.length,1);
+  el("nav-merge").click();assert.equal(el("stt-workspace").hidden,true);assert.equal(el("merge-workspace").hidden,false);
+});
+
+test("Import and export subtitles without TinyASR; canceled batches preserve completed drafts",async()=>{
+  const {el,window,requests,files}=fixture();files[0].streams.push({type:"audio",codec:"aac"});
+  window.soleus.media.sttStatus=async()=>({ready:false,worker:false,models:false,directory:"D:/Soleus/Shared/tinyasr"});
+  el("nav-stt").click();await tick();el("stt-import").click();await tick();el("stt-media-list").children[0].querySelector(".merge-add").click();
+  assert.equal(el("stt-transcribe").disabled,true);
+  el("stt-load-subtitle").click();await tick();
+  assert.equal(el("stt-export").disabled,false);el("stt-export").click();await tick();
+  assert.equal(requests.sttExport.length,1);assert.equal(requests.sttExport[0].items[0].cues[0].text,"Imported subtitle");
+  window.soleus.media.sttStatus=async()=>({ready:true,worker:true,models:true,directory:"D:/Soleus/Shared/tinyasr"});
+  el("stt-refresh").click();await tick();
+  let finish;window.soleus.media.sttTranscribe=request=>{requests.sttTranscribe.push(request);return new Promise(resolve=>{finish=resolve;});};
+  el("stt-transcribe").click();assert.equal(el("nav-audio").disabled,true);
+  el("stt-cancel").click();assert.equal(requests.sttCancel.length,1);
+  finish({results:[],canceled:true});await tick();
+  assert.equal(el("nav-audio").disabled,false);assert.equal(el("stt-cues").querySelector(".stt-cue").querySelector("textarea").value,"Imported subtitle");
 });

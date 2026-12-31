@@ -25,6 +25,17 @@ contextBridge.exposeInMainWorld("soleus", {
       ipcRenderer.on("media:audio-progress", listener);
       return () => ipcRenderer.removeListener("media:audio-progress", listener);
     },
+    sttStatus: () => ipcRenderer.invoke("media:stt-status"),
+    sttInstall: jobId => ipcRenderer.invoke("media:stt-install",jobId),
+    sttTranscribe: request => ipcRenderer.invoke("media:stt-transcribe",request),
+    sttImportSubtitle: () => ipcRenderer.invoke("media:stt-import-subtitle"),
+    sttExport: request => ipcRenderer.invoke("media:stt-export",request),
+    sttCancel: jobId => ipcRenderer.send("media:stt-cancel",jobId),
+    onSttProgress: callback => {
+      const listener = (_event,payload) => callback(payload);
+      ipcRenderer.on("media:stt-progress",listener);
+      return () => ipcRenderer.removeListener("media:stt-progress",listener);
+    },
     inspectCrop: inputPath => ipcRenderer.invoke("media:inspect-crop", inputPath),
     removeMedia: inputPath => ipcRenderer.invoke("media:remove", inputPath),
     cleanupRemovedMedia: inputPath => ipcRenderer.invoke("media:cleanup-removed", inputPath),
