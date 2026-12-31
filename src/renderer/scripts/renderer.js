@@ -23,7 +23,10 @@ Object.assign(soleusIcons, {
   symmetry:'<path d="M12 3v18M4 7l4 5-4 5m16-10-4 5 4 5"/>',
   rotateLeft:'<path d="M3 10a9 9 0 1 1 2.6 6.4M3 4v6h6"/>',
   rotateRight:'<path d="M21 10a9 9 0 1 0-2.6 6.4M21 4v6h-6"/>',
-  range:'<path d="M4 6v12m16-12v12M4 12h16"/>'
+  range:'<path d="M4 6v12m16-12v12M4 12h16"/>',
+  moveLeft:'<path d="M19 12H5m7-7-7 7 7 7"/>',
+  moveRight:'<path d="M5 12h14m-7-7 7 7-7 7"/>',
+  clearTimeline:'<path d="M4 6h16M7 6V4h10v2m-11 0 1 14h10l1-14M10 10v6m4-6v6"/>'
 });
 function soleusIcon(name) { return '<svg class="soleus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + soleusIcons[name] + '</svg>'; }
 const $ = id => document.getElementById(id);
