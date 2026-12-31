@@ -20,6 +20,7 @@ Object.assign(soleusIcons, {
   folderOpen:'<path d="M3 19V5a2 2 0 0 1 2-2h4l2 3h7a2 2 0 0 1 2 2v2M3 19l3-9h15a1 1 0 0 1 1 1l-3 8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   fileVideo:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 12l6 3-6 3z"/>',
   magnet:'<path d="M6 9V4h4v9a2 2 0 0 0 4 0V4h4v9a6 6 0 0 1-12 0V9zm0 0h4m4 0h4"/>',
+  symmetry:'<path d="M12 3v18M4 7l4 5-4 5m16-10-4 5 4 5"/>',
   range:'<path d="M4 6v12m16-12v12M4 12h16"/>'
 });
 function soleusIcon(name) { return '<svg class="soleus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + soleusIcons[name] + '</svg>'; }
