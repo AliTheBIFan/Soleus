@@ -3,6 +3,8 @@
 const path = require("node:path");
 const { describe } = require("./merge-compatibility");
 const {aacLcConfig,sameDecoderConfiguration}=require("./aac-config");
+const {audioBitrate}=require("./merge-encoding");
+const {estimateMergeSizes}=require("./merge-estimate");
 
 // A fixed list of encoders and parameters, rather than accepting FFmpeg
 // arguments from the renderer. Filter options are built only from these values.
@@ -121,12 +123,12 @@ function describeMerge(sources,input=null,encoders=DEFAULT_ENCODERS) {
   const repair = parseRepair(input);
   const original = describe(sources);
   const options = repairOptions(sources,encoders);
-  if (!repair) return {...original,repairOptions:options,audioRepair:null,repairError:null,normalizeExtension:".mp4"};
+  if (!repair) return {...original,estimatedBytes:estimateMergeSizes(sources,null,original),repairOptions:options,audioRepair:null,repairError:null,normalizeExtension:".mp4"};
   const error = validate(sources,repair,options);
-  if (error) return {...original,repairOptions:options,audioRepair:repair,repairError:error,canCopy:false,reason:error,normalizeExtension:".mp4"};
+  if (error) return {...original,estimatedBytes:{copy:null,normalize:null},repairOptions:options,audioRepair:repair,repairError:error,canCopy:false,reason:error,normalizeExtension:".mp4"};
   const effective = describe(project(sources,repair));
   const extension = selectExtension(sources,repair);
-  return {...effective,extension,normalizeExtension:selectExtension(sources,repair,true),
+  return {...effective,estimatedBytes:estimateMergeSizes(sources,repair,effective),extension,normalizeExtension:selectExtension(sources,repair,true),
     sources:original.sources,repairOptions:options,repairError:null,
     audioRepair:{...repair,label:repair.kind==="remove"?"Remove all audio":formatLabel(repair),
       hasAudio:options.hasAudio,missing:options.missing,extra:options.extra,
@@ -138,10 +140,9 @@ function encoderArgs(target) {
   const f = formatFor(target.codec);
   if (!f) throw new Error("Unsupported audio encoder.");
   const args = ["-c:a",f.encoder,"-ar",String(target.sampleRate),"-ac",String(target.channels)];
-  if (target.codec==="aac") args.push("-profile:a","aac_low","-b:a",target.channels===1?"96k":"192k");
-  if (target.codec==="mp3") args.push("-b:a",target.sampleRate<=24000?(target.channels===1?"48k":"64k"):(target.channels===1?"96k":"192k"));
-  if (target.codec==="opus") args.push("-b:a",target.channels===1?"64k":"128k");
-  if (target.codec==="ac3") args.push("-b:a",target.channels===1?"192k":"256k");
+  if (target.codec==="aac") args.push("-profile:a","aac_low");
+  const bitrate=audioBitrate(target);
+  if (bitrate) args.push("-b:a",String(bitrate));
   if (target.codec==="flac") args.push("-sample_fmt","s32");
   return args;
 }

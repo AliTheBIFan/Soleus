@@ -5,6 +5,7 @@ const { getMediaBinary } = require("./binaries");
 const { describe, timeBase } = require("./merge-compatibility");
 const { describeMerge, parseRepair, encoderArgs, layoutFor } = require("./merge-audio");
 const {aacLcConfig,sameDecoderConfiguration}=require("./aac-config");
+const {VIDEO,NORMAL_AUDIO,getTarget}=require("./merge-encoding");
 const { createHash } = require("node:crypto");
 
 const jobs = new Map();
@@ -107,33 +108,21 @@ function ffmpeg(args, job, duration, report, onStderrLine = null) {
   }, false, onStderrLine);
 }
 
-function getTarget(first) {
-  const video = videoStream(first);
-  const rotation = Math.abs(Number(video.side_data_list?.find(s => s.rotation !== undefined)?.rotation || 0)) % 180;
-  const sar = (video.sample_aspect_ratio || "1:1").split(":").map(Number);
-  const displayWidth = video.width * (positive(sar[0]) && positive(sar[1]) ? sar[0] / sar[1] : 1);
-  const even = n => Math.max(2, Math.round(n / 2) * 2);
-  const [w, h] = rotation === 90 ? [video.height, displayWidth] : [displayWidth, video.height];
-  const [n, d] = (video.avg_frame_rate || "30/1").split("/").map(Number);
-  const fps = n / d;
-  return { width: even(w), height: even(h), fps: fps >= 1 && fps <= 60 ? n + "/" + d : "30" };
-}
-
 async function normalize(source, target, output, job, report, useAudio, preserveAudio=false) {
   const v = videoStream(source), a = audioStream(source);
   const duration = source.duration;
   const { width, height, fps } = target;
   const args = ["-xerror", "-i", source.file];
-  if (useAudio && !a && !preserveAudio) args.push("-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo");
+  if (useAudio && !a && !preserveAudio) args.push("-f", "lavfi", "-i", "anullsrc=r="+NORMAL_AUDIO.sampleRate+":cl=stereo");
   // First restore square pixels, then fit without stretching and letterbox.
   const vf = "scale=trunc(iw*sar/2)*2:ih,setsar=1,scale=" + width + ":" + height +
     ":force_original_aspect_ratio=decrease:force_divisible_by=2,pad=" + width + ":" + height +
     ":(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=" + fps + ",format=yuv420p,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=" + duration;
-  args.push("-map", "0:" + v.index, "-vf", vf, "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p");
+  args.push("-map", "0:" + v.index, "-vf", vf, "-c:v", VIDEO.codec, "-preset", VIDEO.preset, "-crf", String(VIDEO.crf), "-pix_fmt", "yuv420p");
   if (useAudio && preserveAudio) {
     if (!a) throw new Error("The repaired audio track is missing.");
     args.push("-map","0:"+a.index,"-c:a","copy");
-  } else if (useAudio) args.push("-map", a ? "0:" + a.index : "1:a:0", "-af", "aresample=48000:async=1:first_pts=0,apad", "-ar", "48000", "-ac", "2", "-c:a", "aac", "-b:a", "192k");
+  } else if (useAudio) args.push("-map", a ? "0:" + a.index : "1:a:0", "-af", "aresample="+NORMAL_AUDIO.sampleRate+":async=1:first_pts=0,apad", ...encoderArgs(NORMAL_AUDIO));
   else args.push("-an");
   args.push("-t", String(duration), "-map_metadata", "-1", "-map_chapters", "-1", "-n", output);
   await ffmpeg(args, job, duration, report);

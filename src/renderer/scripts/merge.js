@@ -2,7 +2,7 @@
   "use strict";
   const el = id => document.getElementById("merge-" + id);
   const workspace = el("workspace"), nav = $("nav-merge"), navTrim = $("nav-trimmer"), navCrop = $("nav-crop");
-  const player = el("video"), track = el("track"), scroll = el("scroll"), menu = el("context-menu");
+  const player = el("video"), preview = el("preview"), track = el("track"), scroll = el("scroll"), menu = el("context-menu");
   const cropVersions = new Map(), thumbnails = new Map(), thumbQueue = [];
   let thumbsRunning = 0, clips = [], selected = null, playingId = null, active = false;
   let busy = false, importing = false, plan = null, checkToken = 0, dragging = null;
@@ -185,6 +185,7 @@
     if (busy || index < 0) return;
     clips.splice(index, 1); selected = clips[Math.min(index, clips.length - 1)]?.id || null;
     changed();
+    if (selected) reveal(selected);
   }
   function reveal(id) {
     const card = Array.from(track.children).find(item => item.dataset.id === id);
@@ -194,6 +195,9 @@
     else if (right > scroll.scrollLeft + scroll.clientWidth) scroll.scrollLeft = right - scroll.clientWidth + 15;
   }
   function renderTrack() {
+    // Rebuilding the track temporarily collapses its width. Preserve the
+    // viewport through that layout change, clamped to the remaining clips.
+    const previousScroll = scroll.scrollLeft;
     track.replaceChildren();
     if (!clips.length) {
       const blank = node("div", "merge-track-empty");
@@ -220,6 +224,7 @@
       card.addEventListener("dragend", clearDrag);
       track.append(card); running += Number(clip.file.duration);
     });
+    scroll.scrollLeft = previousScroll;
     text("timeline-count", clips.length + (clips.length === 1 ? " clip" : " clips"));
     text("count", clips.length); text("duration", clock(duration()));
     updateSelection(); updateTime();
@@ -239,6 +244,7 @@
     ["play","prev","next","seek"].forEach(id => { el(id).disabled = !clips.length || busy; });
     el("prev").disabled ||= indexOf(playingId) <= 0;
     el("next").disabled ||= indexOf(playingId) >= clips.length - 1;
+    el("fullscreen").disabled = (busy || !clips.length) && document.fullscreenElement !== preview;
   }
   function changed() {
     if (!clips.length) audioRepair=null;
@@ -333,7 +339,25 @@
   player.addEventListener("click", togglePlay);
   el("prev").addEventListener("click", () => { const clip = clips[indexOf(playingId) - 1]; if (clip) { selectClip(clip.id); reveal(clip.id); } });
   el("next").addEventListener("click", () => { const clip = clips[indexOf(playingId) + 1]; if (clip) { selectClip(clip.id); reveal(clip.id); } });
-  el("mute").addEventListener("click", () => { player.muted = !player.muted; el("mute").textContent = player.muted ? "🔇" : "🔊"; el("mute").setAttribute("aria-label", player.muted ? "Unmute" : "Mute"); });
+  el("mute").addEventListener("click", () => { player.muted = !player.muted; el("mute").innerHTML = soleusIcon(player.muted?"mute":"volume"); el("mute").setAttribute("aria-label", player.muted ? "Unmute" : "Mute"); el("mute").title=player.muted?"Unmute":"Mute"; });
+
+  function updateFullscreen() {
+    const full = document.fullscreenElement === preview;
+    const label = full ? "Exit fullscreen" : "Enter fullscreen";
+    el("fullscreen").innerHTML = soleusIcon(full?"exitFullscreen":"fullscreen");
+    el("fullscreen").setAttribute("aria-label",label);
+    el("fullscreen").setAttribute("aria-pressed",String(full));
+    el("fullscreen").title = full ? label+" (Esc)" : label;
+    el("fullscreen").disabled = (busy || !clips.length) && !full;
+  }
+  el("fullscreen").addEventListener("click",async()=>{
+    try {
+      if(document.fullscreenElement===preview)await document.exitFullscreen();
+      else if(!document.fullscreenElement && clips.length && !busy)await preview.requestFullscreen();
+    } catch(error) {message("Fullscreen unavailable: "+(error.message||"Could not enter fullscreen."),true);}
+    updateFullscreen();
+  });
+  document.addEventListener("fullscreenchange",updateFullscreen);
 
   function closeMenu() { menu.hidden = true; }
   function openMenu(x, y) {
@@ -344,7 +368,7 @@
     menu.hidden = false;
     menu.style.left = Math.max(8, Math.min(x, window.innerWidth - menu.offsetWidth - 8)) + "px";
     menu.style.top = Math.max(8, Math.min(y, window.innerHeight - menu.offsetHeight - 8)) + "px";
-    menu.querySelector("button:not(:disabled)")?.focus();
+    menu.querySelector("button:not(:disabled)")?.focus({preventScroll:true});
   }
   const actions = { duplicate, remove, left: () => moveClip(selected, indexOf(selected) - 1), right: () => moveClip(selected, indexOf(selected) + 1) };
   Object.keys(actions).forEach(action => el(action).addEventListener("click", actions[action]));
@@ -553,7 +577,20 @@
     el("normalize").checked = false;
     renderReport(); renderInspector(); refreshExport();
   }
+  function refreshEstimate() {
+    const label=el("estimated-size");
+    const mode=el("normalize").checked?"normalize":"copy";
+    const bytes=plan?.estimatedBytes?.[mode];
+    if (!clips.length) label.textContent="0 MB";
+    else if (probeState==="loading") label.textContent="Calculating…";
+    else if (!Number.isFinite(bytes) || bytes<0) label.textContent="—";
+    else label.textContent=bytes>0 && bytes<10000?"~<0.01 MB":"~"+(bytes/1000000).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})+" MB";
+    label.title=mode==="normalize"?"Approximate H.264 quality-based estimate, including the selected audio policy. Actual size depends on video complexity.":
+      "Estimated final size in decimal MB (1 MB = 1,000,000 bytes), including applied audio repair. Container overhead and variable bitrate can change the final size.";
+    if(clips.length && !plan?.canCopy && !el("normalize").checked && probeState==="ready")label.title="Resolve compatibility issues or enable re-encode to estimate the output.";
+  }
   function refreshExport() {
+    refreshEstimate();
     el("export").disabled = busy || importing || clips.length < 2 || !plan || !!plan.repairError || (!plan.canCopy && !el("normalize").checked);
     el("normalize").disabled = busy;
     renderRepairSummary();
@@ -645,7 +682,7 @@
     const mode = el("normalize").checked ? "normalize" : "copy";
     shouldPlay = false; player.pause(); closeMenu(); closeRepairEditor();
     lock(true); cancelRequested = false; jobId = crypto.randomUUID();
-    el("export-progress").hidden = false; el("progress").value = 0;
+    el("export-progress").hidden = false; el("export-progress").dataset.state = "running"; el("progress").value = 0;
     text("percent", "0%"); text("progress-text", "Choose save location…"); el("cancel").disabled = true; el("cancel").hidden = false;
     status.textContent = "Merging…";
     const unsubscribe = window.soleus.media.onMergeProgress(payload => {
@@ -658,11 +695,12 @@
       const result = await window.soleus.media.mergeVideos({ jobId, clips: requestClips(), mode, audioRepair });
       if (result.canceled) { el("export-progress").hidden = true; message("Export canceled."); status.textContent = "Ready"; }
       else {
-        el("progress").value = 100; text("percent","100%"); text("progress-text","✓ Export complete");
+        el("progress").value = 100; el("export-progress").dataset.state="complete"; text("percent","100%"); text("progress-text","✓ Export completed");
         message("Saved " + result.outputPath + " · " + formatBytes(result.size) + (result.mode==="copy"?(result.audioReencoded?" · Audio re-encoded; video copied.":result.audioRepair==="silence"?" · Silent audio added; original streams copied.":" · No re-encode."):" · Video re-encoded."));
         status.textContent = "Export complete";
       }
     } catch (error) {
+      el("export-progress").dataset.state=cancelRequested?"canceled":"failed";
       text("progress-text", cancelRequested ? "Export canceled" : "Export failed");
       message(cancelRequested ? "Merge canceled. Source files are unchanged." : error.message || "Merge failed.", !cancelRequested);
       status.textContent = cancelRequested ? "Ready" : "Export failed";
@@ -697,6 +735,7 @@
   function leave(event) {
     if (!active) return;
     if (busy || importing) { event.stopImmediatePropagation(); return; }
+    if(document.fullscreenElement===preview)document.exitFullscreen().catch(()=>{});
     active = false; ++checkToken; clearTimeout(inspectTimer); clearMediaInspection(); closeRepairEditor();
     shouldPlay = false; player.pause(); player.removeAttribute("src"); player.load(); closeMenu(); clearDrag();
     workspace.hidden = true; $("message").hidden = false;
@@ -714,6 +753,15 @@
   }
   nav.addEventListener("click", enter);
   navTrim.addEventListener("click", leave, true); navCrop.addEventListener("click", leave, true);
+  for (const [id,icon] of [["repair-silence","mute"],["repair-remove","trash"],["repair-convert","waveform"]]) {
+    el(id).querySelector("strong").insertAdjacentHTML("afterbegin",soleusIcon(icon));
+  }
+  for (const [id,icon] of [["duplicate","duplicate"],["remove","trash"]]) {
+    el(id).insertAdjacentHTML("afterbegin",soleusIcon(icon));
+    menu.querySelector('[data-action="'+id+'"] .merge-menu-action').insertAdjacentHTML("afterbegin",soleusIcon(icon));
+  }
+  el("mute").innerHTML=soleusIcon("volume");
+  updateFullscreen();
   for (const [selector, icon] of [[".merge-media .panel-heading span:first-child","media"],[".merge-preview .panel-heading span:first-child","player"],[".merge-inspector .panel-heading span:first-child","inspector"],["#merge-timeline-title","timeline"]]) {
     const heading = workspace.querySelector(selector); heading.insertAdjacentHTML("afterbegin", soleusIcon(icon) + " ");
   }
