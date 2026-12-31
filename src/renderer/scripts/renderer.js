@@ -43,6 +43,7 @@ function timeInput(prefix, unit) { return $(`${prefix}-${unit}`); }
 const startRange = $("start-range");
 const endRange = $("end-range");
 const rangeSelected = $("range-selected");
+const selectedRangePreview = $("selected-range-preview");
 const clipDuration = $("clip-duration");
 const totalDuration = $("total-duration");
 const outputEstimate = $("output-estimate");
@@ -272,6 +273,16 @@ function readRange() {
 
 function updateRangeDisplay() {
   updateEditorMediaDeleteButtons();
+  const selectedPath = currentFile?.path || "";
+  if (selectedRangePreview && selectedRangePreview.dataset.path !== selectedPath) {
+    selectedRangePreview.replaceChildren();
+    selectedRangePreview.dataset.path = selectedPath;
+    if (currentFile) {
+      const thumb = window.soleusEditorThumbnails(currentFile);
+      thumb.classList.add("selected-range-thumb");
+      selectedRangePreview.append(thumb);
+    }
+  }
   const range = readRange();
   trimDoneButton.disabled = isExporting || !range;
   if (!range) {

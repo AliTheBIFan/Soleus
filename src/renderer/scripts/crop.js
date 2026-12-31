@@ -351,6 +351,28 @@
       }, info, bounds, snapEnabled, drag.guides);
       drag.guides = result.guides;
       ({ x, y } = result.rect);
+    } else if (symmetryMode !== "off") {
+      // Keep the selected center fixed while resizing the enabled axis.
+      // Crop coordinates and dimensions remain aligned to even pixels.
+      const symmetricX = symmetryMode === "vertical" || symmetryMode === "both";
+      const symmetricY = symmetryMode === "horizontal" || symmetryMode === "both";
+      const centerX = r.x + r.width / 2;
+      const centerY = r.y + r.height / 2;
+      const resizeX = symmetricX && (h.includes("w") || h.includes("e") || symmetryMode === "both");
+      const resizeY = symmetricY && (h.includes("n") || h.includes("s") || symmetryMode === "both");
+      if (resizeX) {
+        const direction = h.includes("w") ? -1 : 1;
+        const maxWidth = 2 * Math.min(centerX, info.width - centerX);
+        width = snap(clamp(r.width + direction * dx * 2, 2, maxWidth));
+        x = snap(centerX - width / 2);
+      }
+      if (resizeY) {
+        const direction = h.includes("n") ? -1 : 1;
+        const maxHeight = 2 * Math.min(centerY, info.height - centerY);
+        height = snap(clamp(r.height + direction * dy * 2, 2, maxHeight));
+        y = snap(centerY - height / 2);
+      }
+      // An inactive axis keeps its original geometry.
     } else if (lockedRatio) {
       const [a,b] = lockedRatio;
       const west = h.includes("w"), north = h.includes("n");

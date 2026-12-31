@@ -230,6 +230,10 @@
 #editor .duration-box strong { font-size:14px;overflow-wrap:anywhere; }
 #editor .editor-timeline-panel .range-wrap { margin-top:12px; }
 #editor .range-labels { color:#c6b6df;font-size:10px;letter-spacing:0; }
+#editor .selected-range-preview { display:inline-flex;align-items:center;min-width:0; }
+#editor .selected-range-thumb { width:76px;height:42px;border:1px solid #594472;border-radius:5px; }
+#editor .selected-range-thumb img { width:100%;height:100%;object-fit:cover;display:block; }
+#editor .range-labels { align-items:center;gap:10px; }
 #editor #total-duration { color:#bfb3d0;font-variant-numeric:tabular-nums;white-space:nowrap; }
 #editor .range-menu-button { display:grid;place-items:center;color:#d9caef;background:#211a2c;border-color:#49385f; }
 #editor .range-menu-button:hover,#editor .range-menu-button[aria-expanded="true"] { background:#34264b;border-color:#9b72ff; }
