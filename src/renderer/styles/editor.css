@@ -401,4 +401,6 @@
 #editor .distance-buttons .soleus-icon {width:14px;height:14px;}
 
 @media(max-width:1050px){#editor .media-bin-select{grid-template-columns:36px minmax(0,1fr);gap:5px;}}
-\n/* Crop inspector refinements */\n.crop-tool-buttons{display:flex;align-items:center;gap:6px;position:relative}.crop-symmetry-menu{position:absolute;z-index:20;right:38px;top:100%;display:grid;min-width:132px;padding:5px;background:#21192d;border:1px solid #655080;border-radius:8px;box-shadow:0 8px 24px #0008}.crop-symmetry-menu[hidden]{display:none}.crop-symmetry-menu button{border:0;background:transparent;color:#eee6fc;text-align:left;padding:7px 9px;border-radius:5px;cursor:pointer}.crop-symmetry-menu button:hover{background:#403052}.crop-magnet[data-mode]:not([data-mode="off"]){color:#d5baff;border-color:#a987df}\n
+
+/* Crop inspector refinements */
+.crop-tool-buttons{display:flex;align-items:center;gap:6px;position:relative}.crop-symmetry-menu{position:absolute;z-index:20;right:38px;top:100%;display:grid;min-width:132px;padding:5px;background:#21192d;border:1px solid #655080;border-radius:8px;box-shadow:0 8px 24px #0008}.crop-symmetry-menu[hidden]{display:none}.crop-symmetry-menu button{border:0;background:transparent;color:#eee6fc;text-align:left;padding:7px 9px;border-radius:5px;cursor:pointer}.crop-symmetry-menu button:hover{background:#403052}.crop-magnet[data-mode]:not([data-mode="off"]){color:#d5baff;border-color:#a987df}
