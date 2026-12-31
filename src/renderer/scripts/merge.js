@@ -713,7 +713,8 @@
     el(id).querySelector("strong").insertAdjacentHTML("afterbegin",soleusIcon(icon));
   }
   for (const [id,icon] of [["merge-left","moveLeft"],["merge-right","moveRight"],["merge-duplicate","duplicate"],["merge-remove","trash"],["merge-clear","clearTimeline"],["merge-export","download"]]) {
-    el(id).insertAdjacentHTML("afterbegin",soleusIcon(icon) + " ");
+    const button = el(id);
+    if (button) button.insertAdjacentHTML("afterbegin",soleusIcon(icon) + " ");
   }
   for (const [id,icon] of [["duplicate","duplicate"],["remove","trash"]]) {
     el(id).insertAdjacentHTML("afterbegin",soleusIcon(icon));
