@@ -386,6 +386,33 @@ test("Moving a crop shows independent center guides, snaps, releases, and respec
   box.fire("pointercancel",{pointerId:1});
 });
 
+test("Symmetric resize opens beside its control, shows the active mode and resizes around the fixed center", async () => {
+  const {el,document}=fixture();
+  el("empty-import-button").click();await tick();
+  el("nav-crop").click();await tick();
+  const set=(id,value)=>{el(id).value=String(value);el(id).fire("input");};
+  set("crop-x",480);set("crop-y",270);set("crop-width",960);set("crop-height",540);
+  el("crop-symmetry").click();
+  assert.equal(el("crop-symmetry-menu").hidden,false);
+  const both=document.querySelector('[data-symmetry="both"]');
+  both.click();
+  assert.equal(el("crop-symmetry").getAttribute("aria-pressed"),"true");
+  assert.equal(both.getAttribute("aria-pressed"),"true");
+  assert.equal(both.classList.contains("selected"),true);
+  assert.equal(el("crop-symmetry-menu").hidden,true);
+  const css=fs.readFileSync(path.join(root,"styles/editor.css"),"utf8");
+  assert.match(css,/\.crop-symmetry-menu\{[^}]*right:calc\(100% \+ 7px\)[^}]*top:50%/);
+  assert.match(css,/#editor \.crop-symmetry-menu button\[aria-pressed="true"\][^}]*background:#49336b/);
+  const box=el("crop-rect"),overlay=box.closest(".crop-overlay"),bounds=overlay.getBoundingClientRect();
+  const handle=document.querySelector('[data-handle="se"]');
+  box.fire("pointerdown",{button:0,pointerId:1,clientX:0,clientY:0,target:handle});
+  box.fire("pointermove",{pointerId:1,clientX:50*bounds.width/1920,clientY:50*bounds.height/1080});
+  assert.equal(el("crop-x").value,"430");
+  assert.equal(el("crop-y").value,"220");
+  assert.equal(el("crop-width").value,"1060");
+  assert.equal(el("crop-height").value,"640");
+  box.fire("pointerup",{pointerId:1});
+});
 test("Apply to selects across both categories, blocks incompatible targets, copies exact crop settings and reports partial failures", async () => {
   const {el,document,window,files,requests}=fixture();
   el("empty-import-button").click(); await tick(); el("import-button").click(); await tick();
