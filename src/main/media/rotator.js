@@ -92,8 +92,8 @@ async function rotateVideo({ jobId, inputPath, outputPath, scope, direction, rec
     const degrees = direction === "right" ? 90 : 270;
     onProgress(0);
     const metadata = await probeVideo(inputPath);
-    const videos = (metadata.streams || []).filter(stream => stream.codec_type === "video" && !stream.disposition?.attached_pic);
-    if (videos.length !== 1) throw new Error("Rotation requires exactly one regular video stream.");
+    const videos = (metadata.streams || []).filter(stream => stream.codec_type === "video");
+    if (videos.length !== 1 || videos[0].disposition?.attached_pic) throw new Error("Rotation requires exactly one regular video stream (cover-art video streams are not supported).");
     const stream = videos[0];
     const duration = Number(metadata.format?.duration) || 0;
     if (scope === "frame") {

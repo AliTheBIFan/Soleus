@@ -72,7 +72,7 @@
         <button type="button" class="secondary-button" id="rotate-frame-left" disabled>${soleusIcon("rotateLeft")} Left</button>
         <button type="button" class="secondary-button" id="rotate-frame-right" disabled>${soleusIcon("rotateRight")} Right</button>
       </div></div>
-      <p class="crop-rotate-note">Whole video: tries metadata-only rotation first (no re-encode). If unsupported, Soleus re-encodes and warns you. Selected-frame rotation always re-encodes the video; audio is copied.</p>
+      <p class="crop-rotate-note">MP4 / MOV / M4V / MKV. Whole video: tries metadata-only rotation first; if unsupported, video is re-encoded with a warning. Selected-frame rotation always re-encodes video; audio is copied.</p>
     </section>
   `;
   inspector.append(panel);
@@ -239,7 +239,8 @@
     const encodingStatus = $("crop-encoding-status");
     encodingStatus.dataset.state = fillMode === "crop" ? "copy" : "warning";
     encodingStatus.textContent = fillMode === "crop" ? "No re-encode · Display crop" : "Video re-encode · "+fillMode+" fill";
-    for (const button of Object.values(rotateButtons.whole)) button.disabled = !currentFile || isExporting;
+    const rotationContainerSupported = !!currentFile && /\.(mp4|mov|m4v|mkv)$/i.test(currentFile.path);
+    for (const button of Object.values(rotateButtons.whole)) button.disabled = !rotationContainerSupported || isExporting;
     for (const button of Object.values(rotateButtons.frame)) button.disabled = !currentFile || !info?.supported || !valid(rect) || isFull(rect) || isExporting;
     controls.disabled = !info?.supported || isExporting;
     presets.forEach(button => {
