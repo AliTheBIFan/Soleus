@@ -40,7 +40,7 @@ test("whole-video rotation verifies orientation and preserves copied audio packe
     const metadata = await probeVideo(outputPath);
     const video = metadata.streams.find(stream => stream.codec_type === "video");
     assert.equal(result.scope, "whole");
-    assert.equal(result.reencoded, result.reencoded === true);
+    assert.equal(typeof result.reencoded, "boolean");
     if (result.reencoded) {
       assert.deepEqual([video.width, video.height, rotation(video)], [240, 320, 0]);
     } else {
