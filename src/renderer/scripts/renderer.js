@@ -1,6 +1,30 @@
 const soleusIcons = {"scissors":"<circle cx=\"6\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><path d=\"m8.2 8.2 12.8 12.8M8.2 15.8 21 3\"/>","crop":"<path d=\"M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14\"/>","merge":"<path d=\"M4 5h4l4 5 4-5h4m-3-3 3 3-3 3M4 19h4l8-10h4m-3 7 3 3-3 3\"/>","media":"<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"3\"/><path d=\"m3 15 5-5 5 5 2-2 6 6\"/><circle cx=\"15\" cy=\"8\" r=\"2\"/>","player":"<rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"3\"/><path d=\"m10 8 6 4-6 4z\"/>","inspector":"<path d=\"M4 7h16M4 12h16M4 17h16\"/><circle cx=\"8\" cy=\"7\" r=\"2\" fill=\"#171222\"/><circle cx=\"15\" cy=\"12\" r=\"2\" fill=\"#171222\"/><circle cx=\"9\" cy=\"17\" r=\"2\" fill=\"#171222\"/>","timeline":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M8 4v16m5-12h5m-5 4h3m-5 4h7\"/>","details":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v5m0-8v.01\"/>","play":"<path d=\"m8 5 11 7-11 7z\" fill=\"currentColor\" stroke=\"none\"/>","pause":"<path d=\"M8 5v14M16 5v14\" stroke-width=\"3\"/>"};
+Object.assign(soleusIcons, {
+  volume:'<path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>',
+  mute:'<path d="M3 9h4l5-4v14l-5-4H3zM16 9l5 6m0-6-5 6"/>',
+  trash:'<path d="M4 6h16M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6"/>',
+  waveform:'<path d="M3 10v4M7 5v14M12 8v8M17 4v16M21 10v4"/>',
+  duplicate:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/>',
+  fullscreen:'<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>',
+  exitFullscreen:'<path d="M3 8h5V3m8 0v5h5M8 21v-5H3m13 5v-5h5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  film:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4m-4 8h4M17 8h4m-4 8h4"/>',
+  stepBack:'<path d="M5 5v14m14-14-11 7 11 7z"/>',
+  stepForward:'<path d="M19 5v14M5 5l11 7-11 7z"/>',
+  markIn:'<path d="M7 4H4v16h3m3-8h10m-4-4 4 4-4 4"/>',
+  markOut:'<path d="M17 4h3v16h-3m-13-8h10m-4-4 4 4-4 4"/>',
+  reset:'<path d="M3 11a9 9 0 1 1 2 6M3 5v6h6"/>',
+  download:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
+  check:'<path d="m5 12 4 4L19 6"/>',
+  more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  folderOpen:'<path d="M3 19V5a2 2 0 0 1 2-2h4l2 3h7a2 2 0 0 1 2 2v2M3 19l3-9h15a1 1 0 0 1 1 1l-3 8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  fileVideo:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 12l6 3-6 3z"/>',
+  magnet:'<path d="M6 9V4h4v9a2 2 0 0 0 4 0V4h4v9a6 6 0 0 1-12 0V9zm0 0h4m4 0h4"/>',
+  range:'<path d="M4 6v12m16-12v12M4 12h16"/>'
+});
 function soleusIcon(name) { return '<svg class="soleus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + soleusIcons[name] + '</svg>'; }
 const $ = id => document.getElementById(id);
+for (const element of document.querySelectorAll("[data-media-icon]")) element.innerHTML = soleusIcon(element.dataset.mediaIcon);
 const runtimeInfo = $("runtime-info");
 const status = $("app-status");
 const importButton = $("import-button");
@@ -58,54 +82,39 @@ const selectionPreviewTime = $("selection-preview-time");
 const selectionPreviewRangeLabel = $("selection-preview-range-label");
 const editModeInputs = [...document.querySelectorAll('input[name="edit-mode"]')];
 
-/* Build the CapCut-style three-panel editing workspace with a dedicated bottom timeline. */
-function buildEditorLayout() {
-  if (editor.dataset.layoutBuilt === "true") return;
-  const left = document.createElement("aside");
-  left.className = "editor-panel editor-media-panel";
-  left.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("media")+' MEDIA</span><span>PROJECT</span></div>';
-  const center = document.createElement("section");
-  center.className = "editor-panel editor-preview-panel";
-  center.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("player")+' PLAYER</span><span>PREVIEW</span></div>';
-  const right = document.createElement("aside");
-  right.className = "editor-panel editor-inspector-panel";
-  right.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("inspector")+' INSPECTOR</span><button type="button" class="inspector-details-button" id="inspector-details-button" aria-expanded="false" aria-controls="inspector-details">'+soleusIcon("details")+'Details</button></div><section id="inspector-details" class="inspector-details" aria-label="Video details" hidden></section>';
-  const detailsButton = right.querySelector("#inspector-details-button");
-  const detailsPanel = right.querySelector("#inspector-details");
-  detailsButton.addEventListener("click", () => {
-    detailsPanel.hidden = !detailsPanel.hidden;
-    detailsButton.setAttribute("aria-expanded", String(!detailsPanel.hidden));
-  });
-  const timeline = document.createElement("section");
-  timeline.className = "editor-panel editor-timeline-panel";
-  timeline.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("timeline")+' TIMELINE</span><span>EDIT</span></div>';
-  const top = document.createElement("div");
-  top.className = "editor-top-grid";
-  top.append(left, center, right);
-  editor.insertBefore(top, editor.firstChild);
-  editor.append(timeline);
-
-  const sourceCard = editor.querySelector(".source-card");
-  if (sourceCard) left.append(sourceCard);
-  if (mediaBin) left.append(mediaBin);
-  if (previewCard) center.append(previewCard);
-
-  const children = [...editor.children];
-  for (const child of children) {
-    if (child !== top && child !== timeline) right.append(child);
-  }
-  const rangeWrap = editor.querySelector(".range-wrap");
-  const markActions = editor.querySelector(".mark-actions");
-  const quickActions = editor.querySelector(".quick-actions");
-  if (rangeWrap) timeline.append(rangeWrap);
-  if (markActions) timeline.append(markActions);
-  if (quickActions) timeline.append(quickActions);
-  const rangeHeading = [...right.querySelectorAll(".section-title")].find(node => node.textContent.includes("Set trim range"));
-  if (rangeHeading) timeline.insertBefore(rangeHeading, timeline.children[1] || null);
-  editor.dataset.layoutBuilt = "true";
+// Static panel structure is shared with the visual system used in Merge.
+const detailsButton = $("inspector-details-button");
+const detailsPanel = $("inspector-details");
+detailsButton.addEventListener("click", () => {
+  detailsPanel.hidden = !detailsPanel.hidden;
+  detailsButton.setAttribute("aria-expanded", String(!detailsPanel.hidden));
+});
+function editorButtonLabel(button, icon, label = "") {
+  button.innerHTML = soleusIcon(icon) + (label ? " " + label : "");
 }
-buildEditorLayout();
+document.querySelectorAll("[data-editor-icon]").forEach(element => {
+  element.insertAdjacentHTML("afterbegin", soleusIcon(element.dataset.editorIcon) + " ");
+});
 document.querySelectorAll(".nav-icon").forEach((node, i) => { node.innerHTML = soleusIcon(["scissors", "crop", "merge"][i]); });
+editorButtonLabel(importButton, "plus", "Import videos");
+editorButtonLabel(emptyImportButton, "plus", "Choose video");
+editor.querySelector(".source-icon").innerHTML = soleusIcon("film");
+editorButtonLabel(detailsButton, "details", "Details");
+editorButtonLabel(stepBackButton, "stepBack");
+editorButtonLabel(stepForwardButton, "stepForward");
+editorButtonLabel(muteButton, "volume");
+editorButtonLabel(fullscreenButton, "fullscreen");
+editorButtonLabel(streamOptionsButton, "more");
+editorButtonLabel($("reset-range"), "reset", "Reset range");
+editorButtonLabel(previewRangeButton, "play", "Preview Selection");
+markInButton.querySelector("span").innerHTML = soleusIcon("markIn");
+markOutButton.querySelector("span").innerHTML = soleusIcon("markOut");
+openSplitToolButton.querySelector(".stream-tool-icon").innerHTML = soleusIcon("scissors");
+editorButtonLabel(splitVideoButton, "scissors", "Equal Split Video");
+for (const input of editModeInputs) {
+  input.closest("label").querySelector("strong").insertAdjacentHTML("afterbegin", soleusIcon(input.value === "keep" ? "range" : "trash") + " ");
+}
+editor.querySelector(".mode-pill").insertAdjacentHTML("afterbegin",soleusIcon("check")+" ");
 
 let editMode = "keep";
 let isRangePreviewing = false;
@@ -115,12 +124,54 @@ let selectionPreviewEnd = 0;
 const FRAME_STEP = 1 / 30;
 
 let currentFile = null;
-window.soleusEditDraft = null;
+const mediaLibrary = window.soleusMediaLibrary;
 const trimDoneButton = document.createElement("button");
-trimDoneButton.type = "button"; trimDoneButton.className = "secondary-button"; trimDoneButton.textContent = "Done · Continue to Crop";
+trimDoneButton.id = "trim-done";
+trimDoneButton.type = "button"; trimDoneButton.className = "secondary-button";
+editorButtonLabel(trimDoneButton, "check", "Done");
 exportButton.before(trimDoneButton);
-trimDoneButton.addEventListener("click", () => { const range = readRange(); if (!range || !currentFile || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.trim = { start: range.start, end: range.end, mode: editMode }; $("nav-crop").click(); setMessage("Trim selection saved. Set the crop and export both edits."); });
-let importedFiles = [];
+const savedTrim = new Map();
+const trimSettingsByPath = new Map();
+const trimKey = (file, range, mode) => JSON.stringify([file?.path, file?.revision, Math.round(range.start * 1000), Math.round(range.end * 1000), mode]);
+let automaticCropSource = null;
+function savedTrimForCurrentRange() { const range = readRange(); const file = range && currentFile ? savedTrim.get(trimKey(currentFile, range, editMode)) : null; return file && mediaLibrary.get(file.path) ? file : null; }
+async function saveTrimVersion(source, range, mode) {
+  const key = trimKey(source, range, mode);
+  const existing = savedTrim.get(key);
+  if (existing && mediaLibrary.get(existing.path)) return {file: existing, reused: true};
+  const file = mediaLibrary.addEdit(await window.soleus.media.createEditPreview({kind: "trim", inputPath: source.path, start: range.start, end: range.end, mode}));
+  savedTrim.set(key, file);
+  return {file, reused: false};
+}
+function selectEditorMedia(file) {
+  automaticCropSource = null;
+  if (currentFile !== file) renderFile(file);
+  setMessage("Previewing " + file.name + ".", "success");
+}
+function lockEditorSave(value) {
+  isExporting = value;
+  importButton.disabled = emptyImportButton.disabled = changeVideoButton.disabled = value;
+  for (const id of ["nav-trimmer", "nav-crop", "nav-merge"]) $(id).disabled = value;
+  updateRangeDisplay();
+  renderMediaBin();
+}
+trimDoneButton.addEventListener("click", async () => {
+  const range = readRange();
+  if (!range || !currentFile || isExporting || trimDoneButton.disabled) return;
+  const source = currentFile;
+  const mode = editMode;
+  const existing = savedTrimForCurrentRange();
+  if (existing) { setMessage("Already saved in Edited Videos: " + existing.name, "success"); return; }
+  lockEditorSave(true);
+  trimDoneButton.setAttribute("aria-busy", "true");
+  editorButtonLabel(trimDoneButton, "check", "Saving…");
+  setMessage("Creating a temporary trimmed video…");
+  try {
+    const {file} = await saveTrimVersion(source, range, mode);
+    setMessage("Saved to Edited Videos: " + file.name + ". Select it in Crop, Trim or Merge.", "success");
+  } catch (error) { setMessage(error.message || "Could not save the trim edit.", "error"); }
+  finally { trimDoneButton.setAttribute("aria-busy", "false"); lockEditorSave(false); }
+});
 let durationSeconds = 0;
 let activeJobId = null;
 let isExporting = false;
@@ -139,7 +190,7 @@ function formatTime(seconds, milliseconds = true) {
   const hours = Math.floor(safe / 3600);
   const minutes = Math.floor((safe % 3600) / 60);
   const secs = Math.floor(safe % 60);
-  const ms = Math.floor((safe - Math.floor(safe)) * 1000);
+  const ms = Math.floor(safe * 1000 + 1e-6) % 1000;
   const base = [hours, minutes, secs].map(value => String(value).padStart(2, "0")).join(":");
   return milliseconds ? `${base}.${String(ms).padStart(3, "0")}` : base;
 }
@@ -164,7 +215,7 @@ function writeTime(prefix, seconds) {
     hours: Math.floor(safe / 3600),
     minutes: Math.floor((safe % 3600) / 60),
     seconds: Math.floor(safe % 60),
-    milliseconds: Math.floor((safe - Math.floor(safe)) * 1000)
+    milliseconds: Math.floor(safe * 1000 + 1e-6) % 1000
   };
   for (const unit of timeFields) timeInput(prefix, unit).value = String(values[unit]);
 }
@@ -219,9 +270,9 @@ function readRange() {
 }
 
 function updateRangeDisplay() {
+  updateEditorMediaDeleteButtons();
   const range = readRange();
   trimDoneButton.disabled = isExporting || !range;
-  const hasCrop = window.soleusEditDraft?.path === currentFile?.path && !!window.soleusEditDraft?.crop;
   if (!range) {
     const validation = validateRange();
     clipDuration.textContent = "Invalid range";
@@ -241,36 +292,149 @@ function updateRangeDisplay() {
   outputEstimate.textContent = currentFile?.size && outputDuration > 0
     ? `~${formatBytes(currentFile.size * outputDuration / durationSeconds)}`
     : "No output remains";
-  exportButton.textContent = hasCrop ? "Export Trim + Crop →" : editMode === "keep" ? "Export kept section →" : "Export with selection removed →";
+  editorButtonLabel(exportButton, "download", editMode === "keep" ? "Export kept section" : "Export with selection removed");
   exportButton.disabled = isExporting || outputDuration <= 0;
+  trimDoneButton.disabled = isExporting || outputDuration <= .02 || (editMode === "keep" && range.start === 0 && durationSeconds - range.end < .002);
+  const saved = savedTrim.has(trimKey(currentFile, range, editMode));
+  editorButtonLabel(trimDoneButton, "check", saved ? "Done · Saved" : "Done");
+  trimDoneButton.classList.toggle("crop-done-saved", saved);
 }
 
+function syncMediaFilter(prefix) {
+  for (const kind of ["imported", "edited"]) {
+    const button = $(prefix + "-" + kind);
+    button.setAttribute("aria-pressed", String(mediaLibrary.filter === kind));
+    button.querySelector("small").textContent = String(mediaLibrary.list(kind).length);
+  }
+}
+function bindMediaFilter(prefix) {
+  for (const kind of ["imported", "edited"]) $(prefix + "-" + kind).addEventListener("click", () => mediaLibrary.setFilter(kind));
+}
+function mediaRowDetails(file) {
+  const version = file.editVersion ? (file.editKind === "crop" ? "Crop " : "Trim ") + file.editVersion + " · " : "";
+  return version + formatTime(Number(file.duration), false) + " · " + formatBytes(file.size);
+}
+function mediaEmptyMessage() {
+  return mediaLibrary.filter === "edited" ? "No edited videos yet. Apply Done in Trim or Crop to save a temporary version here." : "Import videos to start editing.";
+}
+const deleteDialog = $("media-delete-dialog");
+let pendingDelete = null;
+function updateEditorMediaDeleteButtons() {
+  mediaBinList.querySelectorAll(".media-delete-button").forEach(button => { button.disabled = isExporting || importButton.disabled; });
+}
+function makeMediaDeleteButton(file, disabled = false) {
+  const button = document.createElement("button");
+  button.type = "button"; button.className = "media-delete-button";
+  button.title = "Delete " + file.name; button.setAttribute("aria-label", button.title);
+  button.innerHTML = soleusIcon("trash"); button.disabled = disabled;
+  button.addEventListener("click", event => {
+    event.stopPropagation?.();
+    if (isExporting || importButton.disabled || (!$("merge-workspace").hidden && $("merge-import").disabled) || pendingDelete || !mediaLibrary.get(file.path)) return;
+    const count = window.soleusMergeUsage?.(file.path) || 0;
+    pendingDelete = {file, opener: button, count, busy: false};
+    $("media-delete-name").textContent = file.name;
+    $("media-delete-impact").textContent = (file.editKind ? "Only this temporary edited video will be deleted. Other versions stay unchanged." : "Only the media library entry will be removed. The original file on disk will not be deleted.") +
+      (count ? " This also removes " + count + " clip" + (count === 1 ? "" : "s") + " from the Merge timeline." : "");
+    $("media-delete-error").hidden = true;
+    deleteDialog.showModal();
+    $("media-delete-no").focus();
+  });
+  return button;
+}
+function closeDeleteDialog() {
+  if (!pendingDelete || pendingDelete.busy) return;
+  const opener = pendingDelete.opener; pendingDelete = null;
+  deleteDialog.close(); opener?.focus();
+}
+$("media-delete-no").addEventListener("click", closeDeleteDialog);
+deleteDialog.addEventListener("cancel", event => { event.preventDefault(); closeDeleteDialog(); });
+$("media-delete-yes").addEventListener("click", async () => {
+  if (!pendingDelete || pendingDelete.busy) return;
+  const state = pendingDelete, file = state.file;
+  state.busy = true;
+  $("media-delete-yes").disabled = $("media-delete-no").disabled = true;
+  $("media-delete-error").hidden = true;
+  try {
+    const result = await window.soleus.media.removeMedia(file.path);
+    if (!result?.removed) throw new Error("The video could not be removed.");
+    window.soleusEditorThumbnails.evict?.(file);
+    mediaLibrary.remove(file.path);
+    document.dispatchEvent(new CustomEvent("soleus:media-removed", {detail:{file}}));
+    let cleaned = true;
+    if (result.temporary) {
+      try { cleaned = (await window.soleus.media.cleanupRemovedMedia(file.path)).cleaned; }
+      catch { cleaned = false; }
+    }
+    const detail = "Removed " + file.name + " from Media." + (cleaned ? "" : " Temporary disk cleanup will retry when the app closes.");
+    if ($("merge-workspace").hidden) setMessage(detail, "success");
+    else $("merge-message").textContent = detail;
+    pendingDelete = null;
+    deleteDialog.close();
+  } catch (error) {
+    $("media-delete-error").textContent = error.message || "Could not remove this video.";
+    $("media-delete-error").hidden = false;
+    state.busy = false;
+  } finally {
+    $("media-delete-yes").disabled = $("media-delete-no").disabled = false;
+  }
+});
+document.addEventListener("soleus:media-removed", event => {
+  const {file} = event.detail;
+  for (const [key, saved] of savedTrim) if (JSON.parse(key)[0] === file.path || saved.path === file.path) savedTrim.delete(key);
+  trimSettingsByPath.delete(file.path);
+  if (automaticCropSource?.source.path === file.path || automaticCropSource?.editedPath === file.path) automaticCropSource = null;
+  if (selectionPreviewVideo.src === file.fileUrl) { stopRangePreview(); selectionPreviewVideo.removeAttribute("src"); selectionPreviewVideo.load(); }
+  if (currentFile?.path === file.path) {
+    const wasMerge = !$("merge-workspace").hidden;
+    currentFile = null;
+    stopRangePreview();
+    videoPreview.pause(); videoPreview.removeAttribute("src"); videoPreview.load();
+    const next = mediaLibrary.list()[0] || mediaLibrary.list("imported")[0] || mediaLibrary.list("edited")[0];
+    if (next) renderFile(next);
+    else {
+      durationSeconds = 0; writeTime("start",0); writeTime("end",0);
+      progressCard.hidden = true; streamOptionsPanel.hidden = true; streamOptionsButton.setAttribute("aria-expanded","false");
+      editor.hidden = true; emptyState.hidden = false;
+      document.dispatchEvent(new CustomEvent("soleus:source-changed"));
+    }
+    if (wasMerge) { editor.hidden = true; emptyState.hidden = true; }
+    status.textContent = currentFile || wasMerge ? "Video loaded" : "Ready";
+  }
+  updateRangeDisplay();
+  renderMediaBin();
+});
 function renderMediaBin() {
+  const oldScroll = mediaLibrary.scrollPosition();
   mediaBinList.replaceChildren();
-  mediaCount.textContent = importedFiles.length + (importedFiles.length === 1 ? " file" : " files");
-  mediaBin.hidden = importedFiles.length === 0;
-  importedFiles.forEach((file, index) => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "media-bin-item" + (currentFile && currentFile.path === file.path ? " active" : "");
-    item.title = file.path;
-    const name = document.createElement("strong");
-    name.textContent = file.name;
-    const details = document.createElement("small");
-    details.textContent = formatTime(Number(file.duration), false) + " · " + formatBytes(file.size);
-    const number = document.createElement("span");
-    number.className = "media-bin-index";
-    number.textContent = String(index + 1).padStart(2, "0");
-    item.append(number, name, details);
-    item.addEventListener("click", () => {
-      if (isExporting) return;
-      renderFile(file);
-      renderMediaBin();
-      setMessage("Previewing " + file.name + ".", "success");
-    });
+  syncMediaFilter("editor-media");
+  const files = mediaLibrary.list();
+  mediaCount.textContent = files.length + (files.length === 1 ? " file" : " files");
+  mediaBin.hidden = false;
+  if (!files.length) {
+    const empty = document.createElement("p"); empty.className = "shared-media-empty";
+    empty.textContent = mediaEmptyMessage(); mediaBinList.append(empty);
+  }
+  files.forEach(file => {
+    const item = document.createElement("div");
+    item.className = "media-bin-item" + (currentFile?.path === file.path ? " active" : "");
+    item.title = file.name + (file.editKind ? " · Temporary " + file.editKind + " edit" : "\n" + file.path);
+    const select = document.createElement("button"); select.type = "button"; select.className = "media-bin-select";
+    select.setAttribute("aria-pressed", String(currentFile?.path === file.path));
+    select.setAttribute("aria-label", "Preview " + file.name);
+    const name = document.createElement("strong"); name.textContent = file.name;
+    const details = document.createElement("small"); details.textContent = mediaRowDetails(file);
+    const info = document.createElement("span"); info.className = "media-bin-info";
+    info.append(name, details);
+    select.append(window.soleusEditorThumbnails(file), info);
+    item.append(select, makeMediaDeleteButton(file, isExporting || importButton.disabled));
+    item.addEventListener("click", event => { if (!event.target.closest(".media-delete-button") && !isExporting && !importButton.disabled) selectEditorMedia(file); });
     mediaBinList.append(item);
   });
+  mediaBinList.scrollTop = oldScroll;
 }
+mediaBinList.addEventListener("scroll", () => { if (!editor.hidden) mediaLibrary.setScrollPosition(mediaBinList.scrollTop); });
+bindMediaFilter("editor-media");
+mediaLibrary.subscribe(renderMediaBin);
 
 function renderInspectorDetails(file) {
   const panel = $("inspector-details");
@@ -309,8 +473,16 @@ function renderInspectorDetails(file) {
 }
 
 function renderFile(file) {
-  if (currentFile?.path !== file.path) window.soleusEditDraft = null;
+  if (currentFile) {
+    trimSettingsByPath.set(currentFile.path, {
+      revision: currentFile.revision, mode: editMode,
+      times: Object.fromEntries(["start", "end"].flatMap(prefix => timeFields.map(unit => [prefix + "-" + unit, timeInput(prefix, unit).value])))
+    });
+  }
   currentFile = file;
+  editMode = "keep";
+  editModeInputs.forEach(input => { input.checked = input.value === "keep"; });
+  timelineTrack.classList.remove("remove-mode");
   renderInspectorDetails(file);
   durationSeconds = Number(file.duration);
   stopRangePreview();
@@ -318,12 +490,15 @@ function renderFile(file) {
   videoPreview.src = file.fileUrl;
   videoPreview.load();
   previewPlaceholder.hidden = false;
+  previewPlaceholder.innerHTML = '<span class="preview-empty-icon">'+soleusIcon("player")+'</span><strong>Loading preview…</strong><small>Preparing the selected video.</small>';
   playerStatus.textContent = "Loading preview…";
   playbackTime.textContent = `00:00:00.000 / ${formatTime(durationSeconds)}`;
   playheadRange.value = "0";
   playheadIndicator.style.left = "0%";
   playPauseButton.innerHTML = soleusIcon("play");
   $("file-name").textContent = file.name;
+  $("editor-preview-label").textContent = file.name;
+  $("editor-preview-label").title = file.name;
   const video = file.streams.find(stream => stream.type === "video");
   const resolution = video?.width && video?.height ? `${video.width} × ${video.height}` : "Unknown resolution";
   $("file-summary").textContent = `${formatBytes(file.size)} · ${formatTime(durationSeconds, false)} · ${resolution}`;
@@ -336,6 +511,13 @@ function renderFile(file) {
   endRange.value = "1000";
   writeTime("start", 0);
   writeTime("end", durationSeconds);
+  const previous = trimSettingsByPath.get(file.path);
+  if (previous && previous.revision === file.revision) {
+    editMode = previous.mode;
+    editModeInputs.forEach(input => { input.checked = input.value === editMode; });
+    timelineTrack.classList.toggle("remove-mode", editMode === "remove");
+    Object.entries(previous.times).forEach(([id, value]) => { $(id).value = value; });
+  }
   emptyState.hidden = true;
   editor.hidden = false;
   updateRangeDisplay();
@@ -381,22 +563,16 @@ async function chooseVideo() {
   status.textContent = "Inspecting…";
   setMessage("Choose a video. FFprobe is reading its streams…");
   try {
-    const result = await window.soleus.media.selectAndProbeVideo();
+    const result = await window.soleus.media.importMergeVideos();
     if (result.canceled) {
       setMessage("No file selected.");
       status.textContent = currentFile ? "Video loaded" : "Ready";
       return;
     }
-    if (!Number.isFinite(Number(result.file.duration)) || Number(result.file.duration) <= 0) {
-      throw new Error("This file does not report a usable duration, so it cannot be trimmed yet.");
-    }
-    const existingIndex = importedFiles.findIndex(file => file.path === result.file.path);
-    if (existingIndex === -1) importedFiles.push(result.file);
-    else importedFiles[existingIndex] = result.file;
-    if (!currentFile) renderFile(result.file);
-    else renderMediaBin();
-    status.textContent = "Video loaded";
-    setMessage(existingIndex === -1 ? (currentFile.path === result.file.path ? "Video imported and ready in Preview." : "Video added to Media Bin. Select it there to preview.") : "This video is already in the Media Bin; its details were refreshed.", "success");
+    mediaLibrary.import(result.files);
+    if (!currentFile && result.files.length) renderFile(result.files[0]);
+    status.textContent = currentFile ? "Video loaded" : "Ready";
+    setMessage(result.errors.length ? result.errors.join(" · ") : result.files.length + " video(s) available in Imported Videos.", result.errors.length ? "error" : "success");
   } catch (error) {
     status.textContent = "Error";
     setMessage(error.message || "Could not inspect this video.", "error");
@@ -404,6 +580,7 @@ async function chooseVideo() {
     importButton.disabled = false;
     emptyImportButton.disabled = false;
     changeVideoButton.disabled = false;
+    renderMediaBin();
   }
 }
 
@@ -472,8 +649,7 @@ async function exportTrim() {
       start: range.start,
       end: range.end,
       duration: durationSeconds,
-      mode: editMode,
-      crop: window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft.crop : null
+      mode: editMode
     });
     if (result.canceled) {
       status.textContent = "Ready";
@@ -593,21 +769,20 @@ function cancelExport() {
   setMessage("Stopping FFmpeg and cleaning up the incomplete output…");
 }
 
+function showStreamTool(tool = "menu") {
+  splitConfigPanel.hidden = tool !== "split";
+  $("distance-config-panel").hidden = tool !== "distance";
+  openSplitToolButton.hidden = $("open-distance-tool").hidden = tool !== "menu";
+}
 streamOptionsButton.addEventListener("click", () => {
   const open = streamOptionsPanel.hidden;
   streamOptionsPanel.hidden = !open;
-  splitConfigPanel.hidden = true;
-  openSplitToolButton.hidden = false;
+  showStreamTool();
   streamOptionsButton.setAttribute("aria-expanded", String(open));
 });
-openSplitToolButton.addEventListener("click", () => {
-  openSplitToolButton.hidden = true;
-  splitConfigPanel.hidden = false;
-});
-splitBackButton.addEventListener("click", () => {
-  splitConfigPanel.hidden = true;
-  openSplitToolButton.hidden = false;
-});
+openSplitToolButton.addEventListener("click", () => showStreamTool("split"));
+splitBackButton.addEventListener("click", () => showStreamTool());
+
 splitVideoButton.addEventListener("click", splitCurrentVideo);
 importButton.addEventListener("click", chooseVideo);
 emptyImportButton.addEventListener("click", chooseVideo);
@@ -617,15 +792,15 @@ videoPreview.addEventListener("timeupdate", () => {
   updatePlaybackDisplay();
 });
 videoPreview.addEventListener("play", () => { playPauseButton.innerHTML = soleusIcon("pause"); playPauseButton.setAttribute("aria-label", "Pause"); playerStatus.textContent = "Playing"; });
-videoPreview.addEventListener("pause", () => { playPauseButton.textContent = "▶"; playPauseButton.setAttribute("aria-label", "Play"); playerStatus.textContent = "Paused"; });
-videoPreview.addEventListener("error", () => { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = "Preview unavailable<small>This format may not be supported by the built-in player. Trimming may still work.</small>"; playerStatus.textContent = "Preview unavailable"; });
+videoPreview.addEventListener("pause", () => { playPauseButton.innerHTML = soleusIcon("play"); playPauseButton.setAttribute("aria-label", "Play"); playerStatus.textContent = "Paused"; });
+videoPreview.addEventListener("error", () => { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = '<span class="preview-empty-icon">'+soleusIcon("player")+'</span><strong>Preview unavailable</strong><small>This format may not be supported by the built-in player. Trimming may still work.</small>'; playerStatus.textContent = "Preview unavailable"; });
 function stopRangePreview() {
   isRangePreviewing = false;
   if (previewStopTimer) clearInterval(previewStopTimer);
   previewStopTimer = null;
   if (selectionPreviewVideo) selectionPreviewVideo.pause();
   if (selectionPreviewOverlay) selectionPreviewOverlay.hidden = true;
-  if (previewRangeButton) previewRangeButton.textContent = "▶ Preview Selection";
+  if (previewRangeButton) editorButtonLabel(previewRangeButton, "play", "Preview Selection");
 }
 function updateSelectionPreviewDisplay() {
   const elapsed = Math.max(0, Math.min(selectionPreviewEnd - selectionPreviewStart, selectionPreviewVideo.currentTime - selectionPreviewStart));
@@ -693,7 +868,7 @@ selectionPreviewVideo.addEventListener("timeupdate", () => {
   updateSelectionPreviewDisplay();
 });
 selectionPreviewVideo.addEventListener("play", () => { selectionPreviewPlay.innerHTML = soleusIcon("pause") + " Pause"; });
-selectionPreviewVideo.addEventListener("pause", () => { selectionPreviewPlay.textContent = "▶ Play"; });
+selectionPreviewVideo.addEventListener("pause", () => { editorButtonLabel(selectionPreviewPlay, "play", "Play"); });
 selectionPreviewSeek.addEventListener("input", () => {
   const span = selectionPreviewEnd - selectionPreviewStart;
   selectionPreviewVideo.currentTime = selectionPreviewStart + span * Number(selectionPreviewSeek.value) / 1000;
@@ -717,12 +892,13 @@ fullscreenButton.addEventListener("click", async () => {
 });
 document.addEventListener("fullscreenchange", () => {
   const active = document.fullscreenElement === previewCard;
-  fullscreenButton.textContent = active ? "⤢" : "⛶";
+  editorButtonLabel(fullscreenButton, active ? "exitFullscreen" : "fullscreen");
+  fullscreenButton.setAttribute("aria-pressed", String(active));
   fullscreenButton.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
   fullscreenButton.title = active ? "Exit fullscreen (Esc)" : "Enter fullscreen";
 });
 
-muteButton.addEventListener("click", () => { videoPreview.muted = !videoPreview.muted; muteButton.textContent = videoPreview.muted ? "🔇" : "🔊"; });
+muteButton.addEventListener("click", () => { videoPreview.muted = !videoPreview.muted; editorButtonLabel(muteButton, videoPreview.muted ? "mute" : "volume"); muteButton.setAttribute("aria-label",videoPreview.muted?"Unmute":"Mute"); muteButton.title=videoPreview.muted?"Unmute":"Mute"; });
 let timelineScrubbing = false;
 function seekFromTimeline(event) { const rect = timelineTrack.getBoundingClientRect(); const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)); seekTo(ratio * durationSeconds); }
 timelineTrack.addEventListener("pointerdown", event => { if (event.target === startRange || event.target === endRange) return; timelineScrubbing = true; timelineTrack.setPointerCapture(event.pointerId); seekFromTimeline(event); });
@@ -731,7 +907,7 @@ timelineTrack.addEventListener("pointerup", () => { timelineScrubbing = false; }
 timelineTrack.addEventListener("pointercancel", () => { timelineScrubbing = false; });
 markInButton.addEventListener("click", () => markPoint("in"));
 markOutButton.addEventListener("click", () => markPoint("out"));
-document.addEventListener("keydown", event => { const tag = event.target?.tagName; if (event.ctrlKey || event.altKey || event.metaKey || ["INPUT","TEXTAREA","SELECT","BUTTON"].includes(tag) || editor.hidden) return; if (event.code === "Space") { event.preventDefault(); togglePlayback(); } else if (!editor.classList.contains("crop-mode") && event.key.toLowerCase() === "i") markPoint("in"); else if (!editor.classList.contains("crop-mode") && event.key.toLowerCase() === "o") markPoint("out"); else if (event.key === "ArrowLeft") { event.preventDefault(); seekTo(videoPreview.currentTime - FRAME_STEP); } else if (event.key === "ArrowRight") { event.preventDefault(); seekTo(videoPreview.currentTime + FRAME_STEP); } });
+document.addEventListener("keydown", event => { const tag = event.target?.tagName; if ($("crop-batch-dialog")?.open || deleteDialog.open || event.ctrlKey || event.altKey || event.metaKey || ["INPUT","TEXTAREA","SELECT","BUTTON"].includes(tag) || editor.hidden) return; if (event.code === "Space") { event.preventDefault(); togglePlayback(); } else if (!editor.classList.contains("crop-mode") && event.key.toLowerCase() === "i") markPoint("in"); else if (!editor.classList.contains("crop-mode") && event.key.toLowerCase() === "o") markPoint("out"); else if (event.key === "ArrowLeft") { event.preventDefault(); seekTo(videoPreview.currentTime - FRAME_STEP); } else if (event.key === "ArrowRight") { event.preventDefault(); seekTo(videoPreview.currentTime + FRAME_STEP); } });
 startRange.addEventListener("input", handleStartRange);
 endRange.addEventListener("input", handleEndRange);
 for (const prefix of ["start", "end"]) {
@@ -755,3 +931,5 @@ exportButton.addEventListener("click", exportTrim);
 cancelButton.addEventListener("click", cancelExport);
 cancelButton.hidden = true;
 
+
+renderMediaBin();

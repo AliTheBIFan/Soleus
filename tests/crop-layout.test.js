@@ -1,0 +1,33 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { centerDrag, cropIssue } = require("../src/renderer/scripts/crop-layout");
+const frame = {width:1920,height:1080,supported:true};
+const display = {width:960,height:540};
+test("center snapping uses display pixels, independent axes, hysteresis, and even source coordinates",()=>{
+  const rect={x:470,y:100,width:960,height:540};
+  const first=centerDrag(rect,frame,display,true);
+  assert.deepEqual(first.rect,{...rect,x:480});
+  assert.deepEqual(first.guides,{x:true,y:false});
+  const both=centerDrag({...rect,y:265},frame,display,true,first.guides);
+  assert.deepEqual(both.rect,{...rect,x:480,y:270});
+  assert.deepEqual(both.guides,{x:true,y:true});
+  const hold=centerDrag({...rect,x:500,y:270},frame,display,true,both.guides);
+  assert.equal(hold.rect.x,480);
+  assert.equal(centerDrag({...rect,x:506},frame,display,true,hold.guides).guides.x,false);
+  assert.deepEqual(centerDrag(rect,frame,display,false,both.guides).guides,{x:false,y:false});
+  assert.equal(centerDrag(rect,frame,display,false).rect.x,470);
+  const odd=centerDrag({x:1,y:1,width:100,height:100},{width:102,height:102},{width:102,height:102},true);
+  assert.deepEqual(odd.rect,{x:2,y:2,width:100,height:100});
+  assert.deepEqual(odd.guides,{x:true,y:true});
+  const edge=centerDrag({...rect,x:-100,y:5000},frame,display,true);
+  assert.equal(edge.rect.x,0);assert.equal(edge.rect.y,540);
+});
+test("batch crop uses exact coordinates; rejects smaller, incompatible and unchanged frames",()=>{
+  const spec={x:100,y:100,width:640,height:480,fill:"black",center:true};
+  assert.equal(cropIssue(spec,frame),null);
+  assert.equal(cropIssue(spec,{width:800,height:600,supported:true}),null);
+  assert.match(cropIssue(spec,{width:700,height:600,supported:true}),/does not fit/);
+  assert.match(cropIssue(spec,{supported:false,reason:"Unsupported codec"}),/Unsupported codec/);
+  assert.match(cropIssue({...spec,x:0,y:0,width:1920,height:1080},frame),/entire frame/);
+  assert.match(cropIssue({...spec,x:1},frame),/Invalid crop/);
+});
