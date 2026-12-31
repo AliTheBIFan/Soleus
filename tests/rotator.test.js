@@ -97,3 +97,45 @@ test("rotation rejects invalid requests and cancellation never publishes a parti
     await fsp.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("confirmed rotation uses displayed coordinates, supports cumulative angles and preserves audio", async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "soleus-rotation-draft-"));
+  try {
+    const inputPath = await fixture(dir);
+    const original = await fsp.readFile(inputPath);
+    const audio = packetHashes(inputPath, "0:a");
+    const outputPath = path.join(dir, "combined.mp4");
+    const result = await rotateVideo({
+      jobId: "draft-combined", inputPath, outputPath, scope: "whole", degrees: 90,
+      rect: { x: 20, y: 36, width: 80, height: 100, fill: "crop" }
+    });
+    assert.deepEqual([result.width,result.height,result.reencoded],[80,100,true]);
+    assert.deepEqual(packetHashes(outputPath,"0:a"),audio);
+    const expected = ffmpeg(["-i",inputPath,"-vf","transpose=clock,crop=80:100:20:36","-frames:v","1","-f","rawvideo","-pix_fmt","yuv420p","-"]);
+    const actual = ffmpeg(["-i",outputPath,"-frames:v","1","-f","rawvideo","-pix_fmt","yuv420p","-"]);
+    assert.equal(expected.length,actual.length);
+    const averageError=actual.reduce((sum,v,i)=>sum+Math.abs(v-expected[i]),0)/actual.length;
+    assert.ok(averageError < 5, "confirmed pixels must match the rotated selection (allow encoding loss)");
+    const rotatedPath=path.join(dir,"whole180.mp4");
+    const whole=await rotateVideo({jobId:"draft-180",inputPath,outputPath:rotatedPath,scope:"whole",degrees:180});
+    assert.deepEqual([whole.width,whole.height],[320,240]);
+    assert.deepEqual(packetHashes(rotatedPath,"0:a"),audio);
+    if (!whole.reencoded) assert.deepEqual(packetHashes(rotatedPath,"0:v"),packetHashes(inputPath,"0:v"));
+    const cropInfo=await require("../src/main/media/cropper").inspectCrop(rotatedPath);
+    assert.equal(cropInfo.supported,true);
+    assert.deepEqual([cropInfo.width,cropInfo.height],[320,240]);
+    const next=path.join(dir,"recrop.mp4");
+    const recrop=await rotateVideo({jobId:"draft-recrop",inputPath:rotatedPath,outputPath:next,scope:"whole",degrees:0,
+      rect:{x:20,y:36,width:80,height:100,fill:"crop"}});
+    assert.deepEqual([recrop.width,recrop.height],[80,100]);
+    assert.deepEqual(packetHashes(next,"0:a"),audio);
+    const fillPath=path.join(dir,"fill.mp4");
+    const filled=await rotateVideo({jobId:"draft-fill",inputPath,outputPath:fillPath,scope:"whole",degrees:270,
+      rect:{x:20,y:36,width:80,height:100,fill:"black",center:true}});
+    assert.deepEqual([filled.width,filled.height,filled.reencoded],[240,320,true]);
+    assert.deepEqual(packetHashes(fillPath,"0:a"),audio);
+    assert.deepEqual(await fsp.readFile(inputPath),original);
+  } finally {
+    await fsp.rm(dir,{recursive:true,force:true});
+  }
+});

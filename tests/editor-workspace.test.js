@@ -113,12 +113,14 @@ function fixture(){
       const name=source.name.replace(".mp4","")+"_"+request.kind+"_"+n+".mp4";
       const frameRotation=request.kind==="rotate" && request.scope==="frame";
       const wholeRotation=request.kind==="rotate" && request.scope==="whole";
+      const swap = wholeRotation && ((request.degrees ?? 90) % 180 !== 0);
       return {...source,name,path:"/tmp/"+name,fileUrl:"file:///tmp/"+name,editKind:request.kind,sourcePath:source.path,
         rotationScope:request.scope,rotationDirection:request.direction,rotationReencoded:request.kind==="rotate",
         duration:request.kind==="trim"?request.end-request.start:source.duration,
         streams:source.streams.map(stream=>request.kind==="crop"?{...stream,width:request.rect.width,height:request.rect.height}:
           frameRotation?{...stream,width:request.rect.height,height:request.rect.width}:
-          wholeRotation?{...stream,width:stream.height,height:stream.width}:stream)};
+          wholeRotation?{...stream,width:request.rect?.fill==="crop"?request.rect.width:swap?stream.height:stream.width,
+            height:request.rect?.fill==="crop"?request.rect.height:swap?stream.width:stream.height}:stream)};
     },
     inspectMerge:async clips=>{requests.merge.push(clips);return {sources:[],issues:[],canCopy:true,copy:{},limitations:[]};},
     trimVideo:async request=>{requests.trim.push(request);return {canceled:false,outputPath:"/out.mp4",size:1234};},
@@ -164,10 +166,9 @@ test("Media, Trim export payload and Crop Done/Export keep their existing behavi
   assert.equal(el("file-name").textContent,"two.mp4");
   el("inspector-details-button").click();assert.equal(el("inspector-details").hidden,false);
   vm.runInContext("setRange(2,7)",context);
-  assert.equal(el("selected-range-preview").querySelector("video").tagName,"VIDEO");
-  const rangePreviewButton=el("selected-range-preview").querySelector(".selected-range-play");
-  assert.ok(rangePreviewButton);
-  rangePreviewButton.click();
+  assert.equal(el("selected-range-preview"),null);
+  assert.equal(el("timeline-track").closest(".editor-timeline-panel").querySelector("video"),null);
+  el("preview-range-button").click();
   assert.equal(el("selection-preview-overlay").hidden,false);
   el("close-selection-preview").click();
   el("export-button").click();await tick();
@@ -299,33 +300,155 @@ test("Legacy Rotate IPC is a temporary edit path and never opens an export dialo
   assert.match(handler,/createEdit\(\{ \.\.\.request, kind: "rotate" \}/);
   assert.doesNotMatch(handler,/showSaveDialog/);
 });
-test("Rotate applies a temporary preview edit without exporting; Export video is a separate explicit action",async()=>{
+test("Selected-frame rotation only reverses the crop aspect and keeps source playback editable",async()=>{
   const {el,document,window,requests}=fixture();
   el("empty-import-button").click();await tick();
   el("nav-crop").click();await tick();
-  assert.equal(el("rotate-video-right").disabled,false);
-  el("rotate-video-right").click();await tick();
+  document.querySelector('[data-ratio="16:9"]').click();
+  assert.equal(el("rotate-frame-right").disabled,false);
+  el("rotate-frame-right").click();
+  assert.equal(document.querySelector('[data-ratio="9:16"]').getAttribute("aria-pressed"),"true");
+  assert.equal(Number(el("crop-width").value)*16,Number(el("crop-height").value)*9);
+  assert.equal(requests.preview.length,0);
+  document.querySelector('[data-ratio="10:1"]').click();
+  assert.equal(el("crop-width").value,"1920");
+  assert.equal(el("crop-height").value,"192");
+  const player=el("video-preview");
+  player.currentTime=3;
+  el("rotate-frame-right").click();
+  assert.equal(el("crop-width").value,"108");
+  assert.equal(el("crop-height").value,"1080");
+  assert.equal(document.querySelector('[data-ratio="1:10"]').getAttribute("aria-pressed"),"true");
+  assert.equal(player.style.transform,undefined);
+  assert.equal(player.currentTime,3);
+  assert.equal(player.src,"file:///media/one.mp4");
+  assert.equal(el("file-name").textContent,"one.mp4");
+  assert.equal(el("progress-card").hidden,true);
+  assert.equal(window.soleusMediaLibrary.list("edited").length,0);
+  assert.deepEqual([requests.preview.length,requests.crop.length,requests.export.length],[0,0,0]);
+  // Unlock the ratio to resize and move the outline without changing media.
+  document.querySelector('[data-ratio="free"]').click();
+  el("crop-height").value="600";el("crop-height").fire("input");
+  const box=el("crop-rect"), overlay=box.closest(".crop-overlay");
+  const start=Number(el("crop-x").value);
+  const bounds=overlay.getBoundingClientRect();
+  box.fire("pointerdown",{pointerId:1,button:0,clientX:0,clientY:0});
+  box.fire("pointermove",{pointerId:1,clientX:100*bounds.width/1920,clientY:0});
+  box.fire("pointerup",{pointerId:1});
+  assert.notEqual(Number(el("crop-x").value),start);
+  assert.equal(requests.preview.length,0);
+  el("crop-done").click();await tick();
   assert.equal(requests.preview.length,1);
-  assert.deepEqual([requests.preview[0].kind,requests.preview[0].scope,requests.preview[0].direction],["rotate","whole","right"]);
-  assert.equal(requests.export.length,0);
-  assert.equal(el("file-name").textContent,"one_rotate_1.mp4");
+  assert.equal(requests.preview[0].kind,"crop");
+  assert.equal(requests.preview[0].rect.width,108);
+  assert.equal(requests.preview[0].rect.height,600);
   assert.equal(window.soleusMediaLibrary.list("edited").length,1);
-  assert.equal(el("video-preview").src,"file:///tmp/one_rotate_1.mp4");
-  assert.match(el("message").textContent,/Export video when ready/);
-  assert.equal(el("crop-export").disabled,false);
+  assert.equal(requests.export.length,0);
+});
+test("Whole-video rotation is immediate, keeps playback and carries the crop selection until Done",async()=>{
+  const {el,document,window,requests}=fixture();
+  el("empty-import-button").click();await tick();
+  el("nav-crop").click();await tick();
+  const player=el("video-preview");
+  player.currentTime=4;
+  document.querySelector('[data-ratio="16:9"]').click();
+  // Set a smaller exact rectangle and keep it off-center to test coordinate mapping.
+  document.querySelector('[data-ratio="free"]').click();
+  for(const [id,value] of [["crop-width","960"],["crop-height","540"],["crop-x","100"],["crop-y","200"]]) {
+    el(id).value=value;el(id).fire("input");
+  }
+  el("rotate-video-right").click();
+  assert.equal(player.style.transform,"translate(-50%, -50%) rotate(90deg)");
+  assert.deepEqual(["crop-x","crop-y","crop-width","crop-height"].map(id=>el(id).value),["340","100","540","960"]);
+  assert.equal(el("crop-rect").closest(".crop-overlay").hidden,false);
+  assert.equal(player.currentTime,4);
+  assert.equal(player.src,"file:///media/one.mp4");
+  assert.equal(window.soleusMediaLibrary.list("edited").length,0);
+  assert.equal(requests.preview.length,0);
+  assert.equal(el("progress-card").hidden,true);
+  el("rotate-video-left").click();
+  assert.equal(player.style.transform,undefined);
+  assert.deepEqual(["crop-x","crop-y","crop-width","crop-height"].map(id=>el(id).value),["100","200","960","540"]);
+  el("rotate-video-right").click();
+  el("crop-height").value="800";el("crop-height").fire("input");
+  assert.equal(requests.preview.length,0);
+  el("crop-done").click();await tick();
+  assert.equal(requests.preview.length,1);
+  assert.deepEqual([requests.preview[0].kind,requests.preview[0].scope,requests.preview[0].degrees],["rotate","whole",90]);
+  assert.deepEqual(JSON.parse(JSON.stringify(requests.preview[0].rect)),{x:340,y:100,width:540,height:800,fill:"crop",center:false});
+  assert.equal(window.soleusMediaLibrary.list("edited").length,1);
+  assert.equal(player.src,"file:///media/one.mp4");
+  assert.equal(requests.export.length,0);
+  el("crop-done").click();await tick();assert.equal(requests.preview.length,1);
+});
+test("Rotate-only export is explicit and cancellation or source changes do not publish an edit",async()=>{
+  const {el,window,requests}=fixture();
+  el("empty-import-button").click();await tick();
+  el("nav-crop").click();await tick();
+  for(let i=0;i<4;i++)el("rotate-video-right").click();
+  assert.equal(el("video-preview").style.transform,undefined);
+  assert.equal(el("crop-done").disabled,true);
+  el("rotate-video-right").click();el("rotate-video-right").click();
+  assert.equal(el("crop-done").disabled,false);
+  const originalExport=window.soleus.media.exportVideo;
+  window.soleus.media.exportVideo=async request=>{requests.export.push(request);return {canceled:true};};
   el("crop-export").click();await tick();
   assert.equal(requests.export.length,1);
-  assert.equal(requests.export[0].inputPath,"/tmp/one_rotate_1.mp4");
-  assert.equal(requests.crop.length,0);
-  document.querySelector('[data-ratio="1:1"]').click();
-  assert.equal(el("rotate-frame-left").disabled,false);
-  el("rotate-frame-left").click();await tick();
+  assert.equal(requests.export[0].rotation.degrees,180);
+  assert.equal(requests.export[0].rotation.rect,null);
+  assert.equal(window.soleusMediaLibrary.list("edited").length,0);
+  assert.equal(el("video-preview").style.transform,"translate(-50%, -50%) rotate(180deg)");
+  window.soleus.media.exportVideo=originalExport;
+  el("crop-export").click();await tick();
+  assert.equal(requests.export.length,2);
+  assert.equal(requests.preview.length,0);
+  el("import-button").click();await tick();
+  el("media-bin-list").children[1].click();await tick();
+  assert.equal(el("video-preview").style.transform,undefined);
+  assert.equal(el("crop-done").disabled,true);
+});
+test("Rotation-only Done publishes once, and reopening the source restores its editable draft",async()=>{
+  const {el,window,requests}=fixture();
+  el("empty-import-button").click();await tick();
+  el("nav-crop").click();await tick();
+  el("rotate-video-right").click();
+  assert.equal(requests.preview.length,0);
+  el("crop-done").click();await tick();
+  assert.deepEqual([requests.preview.length,requests.preview[0].degrees,requests.preview[0].rect],[1,90,null]);
+  assert.equal(window.soleusMediaLibrary.list("edited").length,1);
+  assert.equal(el("video-preview").src,"file:///media/one.mp4");
+  el("crop-done").click();await tick();assert.equal(requests.preview.length,1);
+  el("nav-trimmer").click();await tick();
+  assert.equal(el("video-preview").style.transform,undefined);
+  el("nav-crop").click();await tick();
+  assert.equal(el("video-preview").src,"file:///media/one.mp4");
+  assert.equal(el("video-preview").style.transform,"translate(-50%, -50%) rotate(90deg)");
+  assert.equal(el("crop-done").classList.contains("crop-done-saved"),true);
+});
+test("The header, favicon and window use the supplied PNG rather than the old SVG",()=>{
+  const {document}=fixture();
+  const img=document.querySelector(".brand-mark img");
+  assert.equal(img.getAttribute("src"),"../../resources/soleus-icon.png");
+  assert.equal(document.querySelector('link[rel="icon"]').getAttribute("href"),"../../resources/soleus-icon.png");
+  const icon=fs.readFileSync(path.join(__dirname,"../resources/soleus-icon.png"));
+  assert.equal(require("node:crypto").createHash("sha256").update(icon).digest("hex"),"1aeacb77b6676b0da3dca46263de81acd31abb63bddd79a97df64782a20da997");
+  assert.match(fs.readFileSync(path.join(__dirname,"../src/main/index.js"),"utf8"),/icon: path.join\(__dirname, "..\/..\/resources\/soleus-icon.png"\)/);
+});
+test("Rotation Apply to waits for batch confirmation and preserves the original",async()=>{
+  const {el,window,requests}=fixture();
+  el("empty-import-button").click();await tick();
+  el("import-button").click();await tick();
+  el("nav-crop").click();await tick();
+  el("rotate-video-left").click();
+  el("crop-apply-to").click();await tick();
+  assert.equal(requests.preview.length,0);
+  assert.equal(window.soleusMediaLibrary.list("edited").length,0);
+  el("crop-batch-select-all").click();
+  el("crop-batch-apply").click();await tick();
   assert.equal(requests.preview.length,2);
-  assert.equal(requests.preview[1].scope,"frame");
-  assert.equal(JSON.stringify(requests.preview[1].rect),JSON.stringify({x:0,y:420,width:1080,height:1080}));
-  assert.equal(requests.export.length,1);
+  assert.ok(requests.preview.every(r=>r.kind==="rotate"&&r.degrees===270&&r.rect===null));
   assert.equal(window.soleusMediaLibrary.list("edited").length,2);
-  assert.equal(el("video-preview").src,"file:///tmp/one_rotate_1_rotate_2.mp4");
+  assert.equal(requests.export.length,0);
 });
 test("Media category icons are consistent, page headings are removed and Crop defaults to Free", async () => {
   const { el, document } = fixture();

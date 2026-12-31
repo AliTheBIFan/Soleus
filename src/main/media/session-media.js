@@ -72,7 +72,8 @@ class MediaSession {
           (mode === "remove" && source.duration - (end - start) <= .02)) throw new Error("Select a valid range with video remaining.");
     }
     if (request.kind === "rotate" && (
-      !["whole", "frame"].includes(request.scope) || !["left", "right"].includes(request.direction) ||
+      !["whole", "frame"].includes(request.scope) || (request.degrees === undefined ? !["left", "right"].includes(request.direction) :
+        request.scope !== "whole" || ![0,90,180,270].includes(request.degrees) || (!request.degrees && !request.rect)) ||
       (request.scope === "frame" && !request.rect)
     )) throw new Error("Choose a valid rotation target, direction and selected frame.");
     const originalPath = source.originalPath || source.path;
@@ -95,7 +96,7 @@ class MediaSession {
       } else {
         rotationResult = await rotateVideo({
           jobId, inputPath: source.path, outputPath, scope: request.scope,
-          direction: request.direction, rect: request.rect,
+          direction: request.direction, degrees: request.degrees, rect: request.rect,
           onProgress: percent => onProgress(percent)
         });
       }
@@ -103,7 +104,7 @@ class MediaSession {
         ...await describe(outputPath), editKind: request.kind, editVersion: version,
         originalPath, sourcePath: source.path,
         ...(rotationResult ? {
-          rotationScope: request.scope, rotationDirection: request.direction,
+          rotationScope: request.scope, rotationDirection: request.direction, rotationDegrees: request.degrees,
           rotationReencoded: rotationResult.reencoded
         } : {})
       };

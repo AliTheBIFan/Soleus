@@ -5,7 +5,7 @@ const os = require("node:os");
 const { MediaSession } = require("./media/session-media");
 const { trimVideo, splitVideo, cancelTrim } = require("./media/trimmer");
 const { inspectCrop, cropVideo, cancelCrop } = require("./media/cropper");
-const { cancelRotate } = require("./media/rotator");
+const { rotateVideo, cancelRotate } = require("./media/rotator");
 
 const { inspectMerge, mergeVideo, cancelMerge, MAX_CLIPS } = require("./media/merger");
 
@@ -178,6 +178,22 @@ function registerMediaHandlers() {
     if (path.resolve(output.filePath) === path.resolve(file.path)) {
       throw new Error("Choose a different output file. The current edit must not be overwritten.");
     }
+    if (request.rotation != null) {
+      const jobId = event.sender.id + ":" + request.jobId;
+      const abort = () => cancelRotate(jobId);
+      event.sender.once("destroyed", abort);
+      try {
+        return { canceled: false, ...await rotateVideo({
+          jobId, inputPath: file.path, outputPath: output.filePath, scope: "whole",
+          degrees: request.rotation.degrees, rect: request.rotation.rect,
+          onProgress: percent => {
+            if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent });
+          }
+        }) };
+      } finally {
+        if (!event.sender.isDestroyed()) event.sender.removeListener("destroyed", abort);
+      }
+    }
     await fs.copyFile(file.path, output.filePath, require("node:fs").constants.COPYFILE_EXCL);
     const stats = await fs.stat(output.filePath);
     if (!stats.size) {
@@ -223,7 +239,7 @@ function registerMediaHandlers() {
   });
 
   ipcMain.on("media:cancel-crop", (event, jobId) => {
-    if (typeof jobId === "string") cancelCrop(event.sender.id + ":" + jobId);
+    if (typeof jobId === "string") { cancelCrop(event.sender.id + ":" + jobId); cancelRotate(event.sender.id + ":" + jobId); }
   });
 
   ipcMain.on("media:cancel-trim", (_event, jobId) => {
@@ -239,6 +255,7 @@ function createWindow() {
     minHeight: 700,
     show: false,
     backgroundColor: "#111318",
+    icon: path.join(__dirname, "../../resources/soleus-icon.png"),
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,

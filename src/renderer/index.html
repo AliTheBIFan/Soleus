@@ -8,7 +8,7 @@
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' file: blob:;"
     />
     <title>Soleus — Video Toolbox</title>
-    <link rel="icon" type="image/svg+xml" href="../../resources/soleus-icon.svg" />
+    <link rel="icon" type="image/png" href="../../resources/soleus-icon.png" />
     <link rel="stylesheet" href="./styles/main.css" />
     <script src="./scripts/media-thumbnails.js" defer></script>
     <script src="./scripts/media-library.js" defer></script>
@@ -27,7 +27,7 @@
     <main class="app-shell">
       <header class="topbar">
         <div class="brand">
-          <span class="brand-mark" aria-label="Soleus logo"><img src="../../resources/soleus-icon.svg" alt="" width="38" height="38" /></span>
+          <span class="brand-mark" aria-label="Soleus logo"><img src="../../resources/soleus-icon.png" alt="" width="46" height="46" /></span>
           <div><h1>Soleus</h1><p>VIDEO TOOLBOX</p></div>
         </div>
         <div class="topbar-right">
@@ -133,7 +133,7 @@
 
               <p class="time-validation" id="time-validation" role="alert" aria-live="polite"></p>
               <div class="range-wrap">
-                <div class="range-labels"><span>Selected range</span><span id="selected-range-preview" class="selected-range-preview" aria-label="Selected video preview"></span><div class="range-tools"><span id="total-duration">00:00:00</span><button class="range-menu-button" id="stream-options-button" type="button" aria-expanded="false" aria-controls="stream-options-panel" title="More stream tools">⋯</button></div></div><div class="stream-options-panel" id="stream-options-panel" hidden>
+                <div class="range-labels"><span>Selected range</span><div class="range-tools"><span id="total-duration">00:00:00</span><button class="range-menu-button" id="stream-options-button" type="button" aria-expanded="false" aria-controls="stream-options-panel" title="More stream tools">⋯</button></div></div><div class="stream-options-panel" id="stream-options-panel" hidden>
                   <div class="stream-options-heading"><strong>More stream tools</strong></div>
                   <button class="stream-tool-option" id="open-split-tool" type="button"><span class="stream-tool-icon">✂</span><span><strong>Equal Split Video</strong><small>Divide the video into equal-duration segments</small></span><span class="stream-tool-arrow">›</span></button>
                   <button class="stream-tool-option" id="open-distance-tool" type="button"><span class="stream-tool-icon" data-editor-icon="range"></span><span><strong>By distance from start or end</strong><small>Keep the range between two offsets</small></span><span class="stream-tool-arrow">›</span></button>

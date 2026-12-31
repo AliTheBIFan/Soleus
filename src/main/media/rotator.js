@@ -75,13 +75,17 @@ function physicalRotationFilter(degrees) {
   if (degrees === 270) return "transpose=cclock";
   return null;
 }
-async function rotateVideo({ jobId, inputPath, outputPath, scope, direction, rect, onProgress = () => {} }) {
+async function rotateVideo({ jobId, inputPath, outputPath, scope, direction, degrees: requestedDegrees, rect, onProgress = () => {} }) {
   if (typeof jobId !== "string" || activeJobs.has(jobId)) throw new Error("Invalid or duplicate rotation job.");
   if (!supportedExtensions.has(path.extname(inputPath).toLowerCase()) ||
       path.extname(outputPath).toLowerCase() !== path.extname(inputPath).toLowerCase()) {
     throw new Error("Rotation currently supports MP4, MOV, M4V and MKV files. Keep the original file extension.");
   }
-  if (!["whole", "frame"].includes(scope) || !["left", "right"].includes(direction)) throw new Error("Choose a valid rotation target and direction.");
+  if (!["whole", "frame"].includes(scope) ||
+      (requestedDegrees === undefined ? !["left", "right"].includes(direction) :
+        scope !== "whole" || ![0, 90, 180, 270].includes(requestedDegrees) || (!requestedDegrees && !rect))) {
+    throw new Error("Choose a valid rotation target and direction.");
+  }
   if (path.resolve(inputPath) === path.resolve(outputPath) || fs.existsSync(outputPath)) throw new Error("Choose a new output file. Existing files are never overwritten.");
   const job = { child: null, canceled: false, timedOut: false };
   activeJobs.set(jobId, job);
@@ -89,7 +93,7 @@ async function rotateVideo({ jobId, inputPath, outputPath, scope, direction, rec
   try {
     tempDir = await fsp.mkdtemp(path.join(path.dirname(outputPath), ".soleus-rotate-"));
     const tempPath = path.join(tempDir, "rotated" + path.extname(outputPath));
-    const degrees = direction === "right" ? 90 : 270;
+    const degrees = requestedDegrees ?? (direction === "right" ? 90 : 270);
     onProgress(0);
     const metadata = await probeVideo(inputPath);
     const videos = (metadata.streams || []).filter(stream => stream.codec_type === "video");
@@ -114,32 +118,78 @@ async function rotateVideo({ jobId, inputPath, outputPath, scope, direction, rec
     }
 
     const targetRotation = (streamRotation(stream) + degrees) % 360;
-    let metadataOnly = false;
-    try {
-      await run(["-hide_banner","-nostdin","-y","-i",inputPath,"-map","0","-map_metadata","0","-map_chapters","0",
-        "-c","copy","-metadata:s:v:0","rotate=" + targetRotation,"-progress","pipe:1","-nostats",...muxerArgs(tempPath),tempPath],
-        job, onProgress, duration);
-      if (!job.canceled) {
-        const check = await probeVideo(tempPath);
-        const out = (check.streams || []).find(item => item.codec_type === "video");
-        metadataOnly = !!out && streamRotation(out) === targetRotation;
+    // New editor: a crop is a final rectangle in DISPLAY coordinates,
+    // after the whole-video rotation. The frame-only button never calls
+    // this function. Render the confirmed combined edit in a single pass.
+    if (rect) {
+      const swapped = targetRotation % 180 !== 0;
+      const frame = { width: swapped ? stream.height : stream.width, height: swapped ? stream.width : stream.height };
+      const area = validateRect(rect, frame);
+      const fill = rect.fill ?? "crop";
+      if (!["crop", "black", "white"].includes(fill)) throw new Error("Invalid outside-area mode.");
+      if (fill !== "crop" && rect.center === true) {
+        area.x = Math.round((frame.width - area.width) / 4) * 2;
+        area.y = Math.round((frame.height - area.height) / 4) * 2;
       }
-    } catch (error) {
-      if (job.canceled) throw error;
+      const filters = [physicalRotationFilter(degrees)];
+      if (fill === "crop") {
+        filters.push("crop=" + area.width + ":" + area.height + ":" + area.x + ":" + area.y);
+      } else {
+        const {x,y,width,height} = area;
+        if (y) filters.push("drawbox=x=0:y=0:w=iw:h=" + y + ":color=" + fill + ":t=fill");
+        if (frame.height-y-height) filters.push("drawbox=x=0:y=" + (y+height) + ":w=iw:h=" + (frame.height-y-height) + ":color=" + fill + ":t=fill");
+        if (x) filters.push("drawbox=x=0:y=" + y + ":w=" + x + ":h=" + height + ":color=" + fill + ":t=fill");
+        if (frame.width-x-width) filters.push("drawbox=x=" + (x+width) + ":y=" + y + ":w=" + (frame.width-x-width) + ":h=" + height + ":color=" + fill + ":t=fill");
+      }
+      const videoFilter = filters.filter(Boolean).join(",") || "null";
+      await run(["-hide_banner","-nostdin","-y","-i",inputPath,"-map","0","-map_metadata","0","-map_chapters","0",
+        "-vf",videoFilter,"-c","copy","-c:v:0","libx264","-preset","medium","-crf","18","-pix_fmt","yuv420p",
+        "-metadata:s:v:0","rotate=0","-progress","pipe:1","-nostats",...muxerArgs(tempPath),tempPath], job, onProgress, duration);
+      if (job.canceled) throw new Error("Rotation canceled.");
+      onProgress(97);
+      const verified = await probeVideo(tempPath);
+      const out = (verified.streams || []).find(item => item.codec_type === "video");
+      const expected = fill === "crop" ? area : frame;
+      if (!out || out.width !== expected.width || out.height !== expected.height || streamRotation(out) !== 0) throw new Error("Rotated edit verification failed.");
+      if (job.canceled) throw new Error("Rotation canceled.");
+      const size = await publish(tempPath, outputPath);
+      onProgress(100);
+      return { outputPath, size, width: out.width, height: out.height, reencoded: true, scope };
+    }
+    let metadataOnly = false;
+    // New FFmpeg versions no longer set a display matrix using rotate
+    // metadata. Prefer their input-side display_rotation override; keep
+    // the old spelling as a fallback for older builds.
+    for (const modern of [true, false]) {
+      try {
+        const inputOptions = modern ? ["-display_rotation:v:0", String(-targetRotation)] : [];
+        const outputOptions = modern ? [] : ["-metadata:s:v:0", "rotate=" + (-targetRotation)];
+        await run(["-hide_banner","-nostdin","-y",...inputOptions,"-i",inputPath,"-map","0","-map_metadata","0","-map_chapters","0",
+          "-c","copy",...outputOptions,"-progress","pipe:1","-nostats",...muxerArgs(tempPath),tempPath],
+          job, onProgress, duration);
+        if (!job.canceled) {
+          const check = await probeVideo(tempPath);
+          const out = (check.streams || []).find(item => item.codec_type === "video");
+          metadataOnly = !!out && streamRotation(out) === targetRotation;
+        }
+      } catch (error) {
+        if (job.canceled) throw error;
+      }
+      if (metadataOnly) break;
       try { await fsp.rm(tempPath, { force: true }); } catch {}
     }
     if (job.canceled) throw new Error("Rotation canceled.");
     if (metadataOnly) {
       onProgress(97);
+      if (job.canceled) throw new Error("Rotation canceled.");
       const size = await publish(tempPath, outputPath);
       onProgress(100);
-      return { outputPath, size, width: stream.width, height: stream.height, reencoded: false, scope };
+      return { outputPath, size, width: targetRotation % 180 ? stream.height : stream.width, height: targetRotation % 180 ? stream.width : stream.height, reencoded: false, scope };
     }
 
     try { await fsp.rm(tempPath, { force: true }); } catch {}
-    const filter = physicalRotationFilter(targetRotation);
+    const filter = physicalRotationFilter(degrees);
     const inputArgs = ["-hide_banner","-nostdin","-y"];
-    inputArgs.push("-noautorotate");
     inputArgs.push("-i",inputPath,"-map","0","-map_metadata","0","-map_chapters","0",
       "-c","copy","-c:v:0","libx264","-preset","medium","-crf","18","-pix_fmt","yuv420p");
     if (filter) inputArgs.push("-vf",filter);
@@ -154,6 +204,7 @@ async function rotateVideo({ jobId, inputPath, outputPath, scope, direction, rec
         out.height !== (swapped ? stream.width : stream.height) || streamRotation(out) !== 0) {
       throw new Error("Rotated video verification failed.");
     }
+    if (job.canceled) throw new Error("Rotation canceled.");
     const size = await publish(tempPath, outputPath);
     onProgress(100);
     return { outputPath, size, width: out.width, height: out.height, reencoded: true, scope };
@@ -168,4 +219,4 @@ function cancelRotate(jobId) {
   job.canceled = true;
   if (job.child) job.child.kill();
 }
-module.exports = { rotateVideo, cancelRotate };
+module.exports = { rotateVideo, cancelRotate, streamRotation };

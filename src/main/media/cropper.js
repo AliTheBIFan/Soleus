@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { getMediaBinary } = require("./binaries");
 const { probeVideo } = require("./probe");
+const { streamRotation } = require("./rotator");
 
 const activeJobs = new Map();
 const extensions = new Set([".mp4", ".mov", ".m4v", ".mkv"]);
@@ -141,6 +142,31 @@ async function inspectCrop(inputPath) {
     const { geometry, stream } = await inspect(inputPath);
     return { supported: true, width: geometry.width, height: geometry.height, codec: stream.codec_name, step: 2 };
   } catch (error) {
+    // A rotated display matrix cannot be cropped with the bitstream-only
+    // path. Allow a visible draft for normal quarter-turn sources instead,
+    // and explicitly mark that confirming a crop requires encoding.
+    if (extensions.has(path.extname(inputPath).toLowerCase()) && /Rotated, mirrored or non-square/.test(error.message)) {
+      try {
+        const metadata = await probeVideo(inputPath);
+        const videos = (metadata.streams || []).filter(s => s.codec_type === "video");
+        const stream = videos[0];
+        const display = stream?.side_data_list?.find(s => s.side_data_type === "Display Matrix");
+        const matrix = display?.displaymatrix?.trim().split(/\n/).map(line => line.split(":").at(-1).trim().split(/\s+/).map(Number));
+        const normalMatrix = !display || (matrix?.length === 3 && matrix[0][0] * matrix[1][1] - matrix[0][1] * matrix[1][0] > 0);
+        const angle = Number(display?.rotation ?? stream?.tags?.rotate);
+        const rotation = streamRotation(stream);
+        if (videos.length === 1 && !stream.disposition?.attached_pic && ["h264", "hevc"].includes(stream.codec_name) &&
+            /^yuvj?420p(?:\d+(?:le|be))?$/.test(stream.pix_fmt || "") &&
+            (!stream.field_order || ["progressive", "unknown"].includes(stream.field_order)) &&
+            (!stream.sample_aspect_ratio || ["1:1", "0:1", "N/A"].includes(stream.sample_aspect_ratio)) &&
+            normalMatrix && Number.isFinite(angle) && Math.abs(angle % 90) < .01 && rotation &&
+            [stream.width, stream.height].every(n => Number.isSafeInteger(n) && n >= 2 && n % 2 === 0)) {
+          const swapped = rotation % 180 !== 0;
+          return { supported: true, width: swapped ? stream.height : stream.width, height: swapped ? stream.width : stream.height,
+            codec: stream.codec_name, step: 2, requiresReencode: true };
+        }
+      } catch {}
+    }
     return { supported: false, reason: error.message };
   }
 }

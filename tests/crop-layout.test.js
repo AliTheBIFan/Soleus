@@ -31,3 +31,24 @@ test("batch crop uses exact coordinates; rejects smaller, incompatible and uncha
   assert.match(cropIssue({...spec,x:0,y:0,width:1920,height:1080},frame),/entire frame/);
   assert.match(cropIssue({...spec,x:1},frame),/Invalid crop/);
 });
+
+test("frame and entire video turns keep valid even geometry without cutting pixels", () => {
+  const { turnSelection, turnWithVideo, orientedFrame, fitRotation } = require("../src/renderer/scripts/crop-layout");
+  const frame = {width:1920,height:1080};
+  const selection = {x:100,y:200,width:960,height:96};
+  const turned = turnSelection(selection,frame);
+  assert.deepEqual(turned,{x:532,y:0,width:96,height:960});
+  assert.equal(turned.width*10,turned.height);
+  const large = turnSelection({x:0,y:444,width:1920,height:192},frame);
+  assert.deepEqual([large.width,large.height],[108,1080]);
+  const whole = turnWithVideo(selection,frame,"right");
+  assert.deepEqual(whole,{x:784,y:100,width:96,height:960});
+  const oriented = orientedFrame(frame,90);
+  assert.deepEqual(oriented,{width:1080,height:1920});
+  assert.deepEqual(turnWithVideo(whole,oriented,"left"),selection);
+  const fit=fitRotation({width:600,height:360},1920,1080,90);
+  assert.ok(fit.width<fit.height);
+  assert.ok(fit.height<=336);
+  assert.equal(fit.videoWidth,fit.height);
+  assert.equal(fit.videoHeight,fit.width);
+});

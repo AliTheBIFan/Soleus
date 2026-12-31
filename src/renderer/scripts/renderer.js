@@ -48,7 +48,6 @@ function timeInput(prefix, unit) { return $(`${prefix}-${unit}`); }
 const startRange = $("start-range");
 const endRange = $("end-range");
 const rangeSelected = $("range-selected");
-const selectedRangePreview = $("selected-range-preview");
 const clipDuration = $("clip-duration");
 const totalDuration = $("total-duration");
 const outputEstimate = $("output-estimate");
@@ -271,51 +270,7 @@ function readRange() {
 
 function updateRangeDisplay() {
   updateEditorMediaDeleteButtons();
-  const selectedPath = currentFile?.path || "";
-  if (selectedRangePreview && selectedRangePreview.dataset.path !== selectedPath) {
-    selectedRangePreview.replaceChildren();
-    selectedRangePreview.dataset.path = selectedPath;
-    if (currentFile) {
-      const player = document.createElement("span");
-      player.className = "selected-range-player";
-      const preview = document.createElement("video");
-      preview.className = "selected-range-video";
-      preview.muted = true;
-      preview.playsInline = true;
-      preview.preload = "metadata";
-      preview.src = currentFile.fileUrl;
-      preview.setAttribute("aria-label", "Frame preview at the start of the selected range");
-      preview.addEventListener("loadedmetadata", () => {
-        const selected = readRange();
-        if (selected) preview.currentTime = selected.start;
-      });
-      const open = document.createElement("button");
-      open.type = "button";
-      open.className = "selected-range-play";
-      open.setAttribute("aria-label", "Open full-size selected range preview");
-      open.title = "Preview the selected range";
-      open.innerHTML = soleusIcon("play") + " Preview range";
-      open.addEventListener("click", event => {
-        event.stopPropagation?.();
-        openSelectionPreview();
-      });
-      player.append(preview, open);
-      selectedRangePreview.append(player);
-    }
-  }
   const range = readRange();
-  const rangeVideo = selectedRangePreview?.querySelector("video");
-  if (rangeVideo) {
-    if (!range) rangeVideo.pause();
-    else {
-      const key = range.start + ":" + range.end;
-      if (rangeVideo.dataset.range !== key) {
-        rangeVideo.dataset.range = key;
-        rangeVideo.pause();
-        if (rangeVideo.readyState >= 1) rangeVideo.currentTime = range.start;
-      }
-    }
-  }
   trimDoneButton.disabled = isExporting || !range;
   if (!range) {
     const validation = validateRange();

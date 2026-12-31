@@ -238,12 +238,6 @@
 #editor .duration-box strong { font-size:14px;overflow-wrap:anywhere; }
 #editor .editor-timeline-panel .range-wrap { margin-top:12px; }
 #editor .range-labels { color:#c6b6df;font-size:10px;letter-spacing:0; }
-#editor .selected-range-preview { display:inline-flex;align-items:center;min-width:0; }
-#editor .selected-range-player { position:relative;display:block;width:220px;height:124px;overflow:hidden;border:1px solid #594472;border-radius:7px;background:#09070d; }
-#editor .selected-range-video { display:block;width:100%;height:100%;object-fit:contain;background:#09070d;pointer-events:none; }
-#editor .selected-range-play { position:absolute;inset:0;margin:auto;display:flex;align-items:center;justify-content:center;gap:7px;width:max-content;height:34px;padding:7px 12px;border:1px solid #b99aff;border-radius:18px;background:#171020e8;color:#f3eaff;font-size:11px;font-weight:600;cursor:pointer; }
-#editor .selected-range-play:hover { background:#49336b; }
-#editor .selected-range-play .soleus-icon { width:15px;height:15px; }
 #editor .range-labels { align-items:center;gap:10px; }
 #editor #total-duration { color:#bfb3d0;font-variant-numeric:tabular-nums;white-space:nowrap; }
 #editor .range-menu-button { display:grid;place-items:center;color:#d9caef;background:#211a2c;border-color:#49385f; }
@@ -464,3 +458,6 @@
 #editor .crop-fill-option.selected,#editor .crop-fill-position-options button.selected { background:#493363;border-color:#bd9cf0;color:#fff; }
 #editor .crop-fill-option small,#editor .crop-fill-position small,#editor .crop-rotate-note { color:#c0b4d2; }
 #editor input:not([type="range"]),#editor select,#editor textarea { background:#171120;color:#f4effb;border-color:#66517f; }
+
+/* The source video is transformed only in the renderer during a rotation draft. */
+#editor.crop-mode #video-preview.rotation-draft { position:absolute; left:50%; top:50%; max-width:none; max-height:none; object-fit:contain; transform-origin:center; }
