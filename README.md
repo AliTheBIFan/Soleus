@@ -1,121 +1,164 @@
 # Soleus
 
-**A Windows-first desktop video toolbox built around stream copying and avoiding unnecessary re-encoding.**
+**A Windows-first desktop video toolbox focused on preserving quality and avoiding unnecessary re-encoding.**
 
-Soleus is an Electron-based video utility for inspecting, trimming, splitting, and cropping video. Its editing workflows aim to preserve original media streams whenever possible, with explicit encoding only for operations that need it.
+Soleus is an Electron application for inspecting, trimming, cropping, splitting, and merging local videos. It uses FFmpeg and FFprobe for media processing, with stream copying as the preferred workflow whenever the source streams and requested operation allow it.
 
-> **Project status:** Early development. Windows 11 is the initial target. Features and compatibility are still evolving; keep a backup of important source media.
+> **Status:** Early development. Windows 11 is the initial target. Features and compatibility are still evolving; keep backups of important source media.
 
 ## Features
 
-### Media inspection
-- Import common video formats.
-- Read container and stream metadata with FFprobe.
-- Inspect duration, file size, container/format, bitrate, resolution, codecs, frame rate, audio sample rate, and channel information where available.
-- View imported media in the shared media bin and preview player.
+### Shared media workspace
 
-### Video trimming
-- Set start and end points with timeline controls and precise time fields.
-- Preview the selected range before exporting.
-- **Keep selection:** export only the selected interval.
-- **Remove selection:** remove the selected interval and join the remaining beginning and ending portions.
-- Export progress and cancellation support.
+- Import multiple local videos into a shared library used by Trim, Crop, and Merge.
+- Browse imported and temporarily edited videos separately, with thumbnails.
+- Inspect duration, file size, container, codecs, resolution, frame rate, bitrate, audio sample rate, and channel information where available.
+- Preview video with playback, frame stepping, mute, and fullscreen controls.
+- Remove media from the session without deleting the original file.
+- Temporary edits are session artifacts: export them to keep them.
 
-Trimming uses FFmpeg stream copy (-c copy), so copied streams are not decoded and re-encoded. This preserves their encoded quality and codecs, and output size generally follows the amount of media retained.
+### Trim
 
-**Accuracy note:** stream-copy cuts are constrained by keyframes and packet boundaries. The exported start/end may not match the requested timestamps exactly. Frame-accurate cuts generally require re-encoding; Soleus does not silently switch this trimming workflow to re-encoding.
+- Select start and end points with timeline controls or precise time fields.
+- **Keep selected range:** export only the selected interval.
+- **Remove selected range:** remove the selected interval and join the remaining portions.
+- Set the range by distance from the beginning and end, and apply those offsets to multiple videos.
+- View estimated output size and export progress; cancel an active export.
+- Uses FFmpeg stream copy.
 
-### Video splitting
-- Split a video into sequential segments using a chosen segment duration.
-- Save generated segments into a dedicated output folder.
-- Uses stream copy to avoid re-encoding.
+Stream-copy cuts depend on keyframes and packet boundaries and are not guaranteed to be frame-accurate.
 
-Segment boundaries depend on keyframes and source stream/container compatibility.
+### Split
 
-### Display crop
-- Interactive crop rectangle with drag-to-move and resize handles.
+- Divide a video into consecutive segments using a chosen segment duration.
+- The final segment may be shorter.
+- Save segments into a dedicated output folder.
+- Uses stream copy; actual boundaries depend on keyframes and source/container compatibility.
+
+### Crop
+
+- Drag and resize an interactive crop rectangle, with center snapping and numeric coordinates.
 - Aspect-ratio presets: Original, Free, 16:9, 9:16, 1:1, 4:3, and 4:5.
-- Numeric frame-coordinate controls for precise positioning.
-- Choose what happens outside the selected rectangle:
-  - **Remove · No re-encode:** change the visible frame dimensions using H.264/H.265 bitstream metadata.
-  - **Fill · Black / Fill · White:** paint the outside area black or white by encoding the video stream; audio and other compatible streams are copied.
-- Crop and trim can be configured in either order and exported together as one operation.
+- Apply crop settings to multiple videos.
+- Configure crop and trim in either order and export them together.
 
-**No-re-encode crop limitations:** this mode currently supports a single progressive 4:2:0 H.264 (AVC) or H.265 (HEVC) video stream in MP4, MOV, M4V, or MKV containers, subject to source bitstream and FFmpeg build. It changes visible frame/crop metadata; it does not erase pixels outside the crop from the underlying encoded picture. Some players may still reveal those pixels. **Do not use this feature to redact confidential or sensitive visual information.**
+| Mode | Processing |
+| --- | --- |
+| Remove outside area | Changes visible crop metadata without re-encoding, when supported. |
+| Fill black | Encodes the video with a black outside area. |
+| Fill white | Encodes the video with a white outside area. |
 
-The black/white fill modes re-encode the video as H.264. Compatible non-video streams are copied, but the video is no longer bit-for-bit or codec-identical to the source.
+**Important:** no-re-encode crop is limited to compatible single progressive 4:2:0 H.264/AVC or H.265/HEVC video streams in MP4, MOV, M4V, or MKV. It does not erase pixels outside the crop from the encoded picture. Some players may reveal them. Do not use it to redact sensitive information.
 
-### Player and editing UI
-- Shared video preview for the editing tools.
-- Playback, pause, frame stepping, mute, and fullscreen controls.
-- Consistent purple-accented interface and vector playback icons.
+Black and white fill encode the video as H.264; compatible non-video streams can be copied.
+
+### Merge
+
+- Arrange multiple clips in a visual timeline.
+- Inspect per-clip metadata and compatibility before exporting.
+- Prefer stream-copy merging for compatible clips; incompatible sources can use the normalization/re-encoding workflow.
+- View estimated output size and export progress; cancel an active merge.
+- Repair incompatible or missing audio without unnecessarily re-encoding video:
+  - Add matching silence where supported.
+  - Convert audio only to a compatible format.
+  - Remove audio explicitly.
+
+Audio repair supports restricted stream layouts and available FFmpeg encoders. Unsupported tracks are not silently discarded.
+
+## Processing at a glance
+
+| Operation | Preferred processing | Limitation |
+| --- | --- | --- |
+| Trim | Stream copy | Keyframe/packet accuracy |
+| Split | Stream copy | Keyframe-dependent boundaries |
+| Crop (remove) | H.264/H.265 metadata | Not secure redaction |
+| Crop (fill) | H.264 encoding | Video is re-encoded |
+| Merge | Stream copy first | Compatibility required; normalization can re-encode |
+| Merge audio repair | Audio-only processing where supported | Restricted stream layouts |
 
 ## Technology
 
 - [Electron](https://www.electronjs.org/) — desktop application shell
-- JavaScript, HTML, and CSS — renderer and application logic
+- JavaScript, HTML, and CSS — application logic and interface
 - [FFmpeg](https://ffmpeg.org/) — media processing
-- FFprobe — media metadata inspection
+- FFprobe — media inspection
 
 ## Requirements
 
-- Windows 11 (initial supported target)
+- Windows 11 (initial target)
 - Node.js 20 or newer
 - npm
-- FFmpeg and FFprobe binaries
-
-## FFmpeg setup
-
-Soleus resolves its FFmpeg tools from:
-
-    D:\Soleus\Shared\ffmpeg
-
-On Windows, the directory should contain:
-
-    ffmpeg.exe
-    ffprobe.exe
-
-You can override this location with the SOLEUS_FFMPEG_DIR environment variable. Point it to the directory containing both binaries (not to the executable files themselves).
-
-The installed FFmpeg build must include the filters/bitstream filters required by the selected crop operation. In particular, no-re-encode crop requires trace_headers and the relevant H.264 or HEVC metadata bitstream filter.
+- FFmpeg and FFprobe executables
 
 ## Getting started
 
-Clone the repository, open a terminal in the project directory, and run:
+Clone the repository and open a terminal in the project directory:
 
-    npm install
-    npm start
+```powershell
+git clone https://github.com/AliTheBIFan/Soleus.git
+cd Soleus
+npm install
+npm start
+```
 
-The project currently defines start as its Electron development launch command. FFmpeg and FFprobe are external runtime dependencies and must be available at the configured location.
+The `start` script launches Electron in development mode. FFmpeg and FFprobe are external runtime dependencies; installing npm packages does not install them.
+
+### Configure FFmpeg
+
+By default, Soleus looks for the tools in:
+
+```text
+D:\Soleus\Shared\ffmpeg
+```
+
+The directory should contain `ffmpeg.exe` and `ffprobe.exe`. To use a different location, set the environment variable to the directory containing both executables:
+
+```powershell
+$env:SOLEUS_FFMPEG_DIR = "C:\path\to\ffmpeg\bin"
+npm start
+```
+
+Use an FFmpeg build with the filters, bitstream filters, and encoders required by the selected operations. No-re-encode crop requires `trace_headers` and the appropriate H.264 or HEVC metadata bitstream filter.
+
+## Typical workflow
+
+1. Import one or more videos into the shared media library.
+2. Inspect the source metadata and preview the media.
+3. Choose Trim, Crop, or Merge and configure the operation.
+4. Review compatibility and estimated size where available.
+5. Export the result and check it in your target player.
+
+The application is designed to leave source files unchanged. Verify the output, especially when using stream-copy editing.
 
 ## Project structure
 
-    src/
-      main/          Electron main process, IPC handlers, dialogs
-        media/       FFmpeg/FFprobe integration and media operations
-      preload/       Narrow bridge between renderer and main process
-      renderer/      Application UI, styles, and editing scripts
-      shared/        Shared modules and constants
-    docs/            Project documentation
-    tests/           Automated tests
-    scripts/         Development and build scripts
+```text
+src/
+  main/          Electron main process, IPC handlers, dialogs
+    media/       FFmpeg/FFprobe integration and media operations
+  preload/       Narrow bridge between renderer and main process
+  renderer/      Application UI, styles, and editing scripts
+  shared/        Shared modules and constants
+docs/            Project documentation
+tests/           Automated tests
+scripts/         Development and build scripts
+```
 
-## Security notes
+## Security and limitations
 
 - The renderer uses context isolation and does not have direct Node.js integration.
-- Privileged file operations, native dialogs, and FFmpeg execution are handled by the Electron main process.
-- FFmpeg is launched as a child process without invoking a shell.
-- Renderer requests are mediated through the preload bridge and main-process IPC handlers.
-
-## Current limitations
-
-- Windows 11 is the initial development target; macOS and Linux support are not currently promised.
-- Preview playback depends on codecs supported by the installed Electron/Chromium runtime. A file may be processable by FFmpeg even when the built-in preview cannot play it.
-- Stream-copy trimming and splitting are not guaranteed to be frame-accurate.
-- Crop compatibility is intentionally restricted rather than silently falling back to a potentially lossy encode.
-- Black/white crop fill explicitly encodes the video stream as H.264.
-- Some unusual stream layouts or container combinations may fail. Export operations are designed not to modify the source file.
+- Privileged file operations, dialogs, and FFmpeg execution are handled by the main process.
+- FFmpeg is launched without invoking a shell.
+- Preview playback depends on Electron/Chromium codec support; FFmpeg may process files that the built-in preview cannot play.
+- Stream-copy operations are not guaranteed to be frame-accurate or compatible with every source.
+- Output size estimates are approximate.
+- Windows 11 is the initial target; macOS and Linux support are not currently promised.
+- The project is under active development. No packaged release or installer is documented here.
 
 ## Development
 
-The repository is under active development. Please report reproducible issues with the source container, video/audio codecs, FFmpeg build/version, and the operation being attempted. Do not share private or sensitive media when reporting a problem.
+Run `npm start` to launch the application locally. When reporting a reproducible issue, include the operation, source container and codecs, and FFmpeg version/build. Do not share private or sensitive media.
+
+## License
+
+Soleus is licensed under the [MIT License](LICENSE).
