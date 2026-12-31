@@ -181,13 +181,6 @@ let activeJobId = null;
 let isExporting = false;
 let removeProgressListener = null;
 
-if (window.soleus) {
-  const { electron, chrome } = window.soleus.versions;
-  runtimeInfo.textContent = `Electron ${electron} · Chromium ${chrome}`;
-} else {
-  runtimeInfo.textContent = "Desktop runtime unavailable";
-}
-
 function formatTime(seconds, milliseconds = true) {
   if (!Number.isFinite(seconds)) return "00:00:00";
   const safe = Math.max(0, seconds);
