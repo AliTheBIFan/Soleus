@@ -50,6 +50,21 @@ test("real session edits are separately authorized, have real metadata, merge an
     const cut = await session.createEdit({kind:"trim",inputPath:source,start:1,end:3,mode:"remove"});
     transient.push(cut.path);
     assert(cut.duration >= 1.9 && cut.duration < 2.3, String(cut.duration));
+    const rotated = await session.createEdit({kind:"rotate",inputPath:source,scope:"whole",direction:"right"});
+    transient.push(rotated.path);
+    assert.equal(rotated.editKind,"rotate");
+    assert.equal(rotated.rotationScope,"whole");
+    assert.equal(rotated.rotationDirection,"right");
+    assert.equal(typeof rotated.rotationReencoded,"boolean");
+    const rotatedFrame = await session.createEdit({
+      kind:"rotate",inputPath:source,scope:"frame",direction:"left",
+      rect:{x:20,y:20,width:100,height:80}
+    });
+    transient.push(rotatedFrame.path);
+    assert.deepEqual([rotatedFrame.streams[0].width,rotatedFrame.streams[0].height],[80,100]);
+    assert.equal(rotatedFrame.rotationReencoded,true);
+    assert.deepEqual(packetHashes(rotatedFrame.path,"0:a"),packetHashes(source,"0:a"));
+    assert.deepEqual(await fs.readFile(source),originalBytes);
     const plan = await inspectMerge([first.path, trimmed.path]);
     assert.equal(plan.canCopy, true, plan.reason);
     const out = path.join(dir, "merged.mp4");
@@ -58,7 +73,7 @@ test("real session edits are separately authorized, have real metadata, merge an
     assert.deepEqual(frameHashes(out), [...decoded, ...frameHashes(trimmed.path), ...decoded]);
     await assert.rejects(session.createEdit({kind:"crop",inputPath:source,rect:{x:1,y:1,width:120,height:100}}));
     await assert.rejects(session.createEdit({kind:"trim",inputPath:source,start:0,end:4,mode:"remove"}));
-    assert.equal(session.files.size,5);
+    assert.equal(session.files.size,7);
     // An existing export destination, including a source, must never be deleted.
     await assert.rejects(trimVideo({jobId:"existing",inputPath:source,outputPath:source,start:0,end:1,duration:4,onProgress:()=>{}}), /already exists/);
     assert.deepEqual(await fs.readFile(source), originalBytes);

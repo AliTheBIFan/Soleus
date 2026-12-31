@@ -99,7 +99,7 @@ function fixture(){
   for(const node of document.querySelectorAll("[id]"))node.ownerDocument=document;
   el("preview-card").requestFullscreen=async()=>{document.fullscreenElement=el("preview-card");document.dispatchEvent({type:"fullscreenchange"});};
   const files=["one","two"].map(name=>({name:name+".mp4",path:"/media/"+name+".mp4",fileUrl:"file:///media/"+name+".mp4",size:5000000,duration:10,streams:[{type:"video",codec:"h264",width:1920,height:1080,frameRate:"30/1"}]}));
-  const requests={trim:[],split:[],crop:[],preview:[],merge:[],remove:[],cleanup:[]};
+  const requests={trim:[],split:[],crop:[],preview:[],export:[],merge:[],remove:[],cleanup:[]};
   let sourceIndex=0;
   const window={addEventListener(){},soleusMergeSequence:require("../src/renderer/scripts/merge-sequence"),soleusMergeInspector:require("../src/renderer/scripts/merge-inspector"),soleusEditorThumbnails:file=>{
     const thumb=document.createElement("span");thumb.className="media-bin-thumb";thumb.setAttribute("data-url",file.fileUrl);return thumb;
@@ -111,14 +111,21 @@ function fixture(){
     createEditPreview:async request=>{
       requests.preview.push(request);const source=window.soleusMediaLibrary.get(request.inputPath),n=requests.preview.length;
       const name=source.name.replace(".mp4","")+"_"+request.kind+"_"+n+".mp4";
+      const frameRotation=request.kind==="rotate" && request.scope==="frame";
+      const wholeRotation=request.kind==="rotate" && request.scope==="whole";
       return {...source,name,path:"/tmp/"+name,fileUrl:"file:///tmp/"+name,editKind:request.kind,sourcePath:source.path,
+        rotationScope:request.scope,rotationDirection:request.direction,rotationReencoded:request.kind==="rotate",
         duration:request.kind==="trim"?request.end-request.start:source.duration,
-        streams:source.streams.map(stream=>request.kind==="crop"?{...stream,width:request.rect.width,height:request.rect.height}:stream)};
+        streams:source.streams.map(stream=>request.kind==="crop"?{...stream,width:request.rect.width,height:request.rect.height}:
+          frameRotation?{...stream,width:request.rect.height,height:request.rect.width}:
+          wholeRotation?{...stream,width:stream.height,height:stream.width}:stream)};
     },
     inspectMerge:async clips=>{requests.merge.push(clips);return {sources:[],issues:[],canCopy:true,copy:{},limitations:[]};},
     trimVideo:async request=>{requests.trim.push(request);return {canceled:false,outputPath:"/out.mp4",size:1234};},
     splitVideo:async request=>{requests.split.push(request);return {canceled:true};},
     cropVideo:async request=>{requests.crop.push(request);return {canceled:false,outputPath:"/crop.mp4",width:request.rect.width,height:request.rect.height,size:1234};},
+    exportVideo:async request=>{requests.export.push(request);return {canceled:false,outputPath:"/exported.mp4",size:1234};},
+    cancelEditPreview:jobId=>{requests.cancelEdit=jobId;},
     onTrimProgress:()=>()=>{}
   }}};
   windowRef=window;
@@ -133,8 +140,11 @@ test("Trim/Crop visual panels retain all existing controls and place export acti
   assert.ok(el("video-preview").closest(".editor-preview-panel"));
   assert.ok(el("inspector-details").closest(".editor-inspector-scroll"));
   for(const id of ["start-hours","end-hours","timeline-track","mark-in-button","stream-options-button","split-video-button","preview-range-button"])assert.ok(el(id).closest(".editor-timeline-panel"),id);
-  for(const id of ["export-button","progress-card","crop-done","crop-export","crop-resolution"])assert.ok(el(id).closest(".editor-inspector-actions"),id);
+  for(const id of ["export-button","progress-card","crop-apply-to","crop-done","crop-export","crop-resolution"])assert.ok(el(id).closest(".editor-inspector-actions"),id);
   assert.ok(el("crop-controls").closest(".editor-inspector-scroll"));
+  const cropActions=el("crop-apply-to").closest(".crop-actions");
+  assert.ok(cropActions.children.indexOf(el("crop-apply-to")) < cropActions.children.indexOf(el("crop-resolution").parent));
+  assert.equal(el("crop-apply-to").closest(".crop-actions").hidden,true);
   assert.ok(el("crop-done").closest(".crop-actions").hidden);
   assert.equal(el("crop-rect").closest(".preview-stage").className,"preview-stage");
   const ids=document.querySelectorAll("[id]").map(e=>e.id);
@@ -154,6 +164,8 @@ test("Media, Trim export payload and Crop Done/Export keep their existing behavi
   assert.equal(el("file-name").textContent,"two.mp4");
   el("inspector-details-button").click();assert.equal(el("inspector-details").hidden,false);
   vm.runInContext("setRange(2,7)",context);
+  assert.equal(el("selected-range-preview").querySelector("video").tagName,"VIDEO");
+  assert.ok(el("selected-range-preview").querySelector(".selected-range-play"));
   el("export-button").click();await tick();
   assert.equal(requests.trim.length,1);
   assert.equal(requests.trim[0].inputPath,"/media/two.mp4");
@@ -274,6 +286,34 @@ test("Import from Merge is shared; failed Done leaves library unchanged and unlo
   assert.equal(window.soleusMediaLibrary.list("edited").length,1);
 });
 
+test("Rotate applies a temporary preview edit without exporting; Export video is a separate explicit action",async()=>{
+  const {el,document,window,requests}=fixture();
+  el("empty-import-button").click();await tick();
+  el("nav-crop").click();await tick();
+  assert.equal(el("rotate-video-right").disabled,false);
+  el("rotate-video-right").click();await tick();
+  assert.equal(requests.preview.length,1);
+  assert.deepEqual([requests.preview[0].kind,requests.preview[0].scope,requests.preview[0].direction],["rotate","whole","right"]);
+  assert.equal(requests.export.length,0);
+  assert.equal(el("file-name").textContent,"one_rotate_1.mp4");
+  assert.equal(window.soleusMediaLibrary.list("edited").length,1);
+  assert.equal(el("video-preview").src,"file:///tmp/one_rotate_1.mp4");
+  assert.match(el("message").textContent,/Export video when ready/);
+  assert.equal(el("crop-export").disabled,false);
+  el("crop-export").click();await tick();
+  assert.equal(requests.export.length,1);
+  assert.equal(requests.export[0].inputPath,"/tmp/one_rotate_1.mp4");
+  assert.equal(requests.crop.length,0);
+  document.querySelector('[data-ratio="1:1"]').click();
+  assert.equal(el("rotate-frame-left").disabled,false);
+  el("rotate-frame-left").click();await tick();
+  assert.equal(requests.preview.length,2);
+  assert.equal(requests.preview[1].scope,"frame");
+  assert.deepEqual(requests.preview[1].rect,{x:0,y:420,width:1080,height:1080});
+  assert.equal(requests.export.length,1);
+  assert.equal(window.soleusMediaLibrary.list("edited").length,2);
+  assert.equal(el("video-preview").src,"file:///tmp/one_rotate_1_rotate_2.mp4");
+});
 test("Media category icons are consistent, page headings are removed and Crop defaults to Free", async () => {
   const { el, document } = fixture();
   assert.equal(document.querySelector(".page-heading"), null);
