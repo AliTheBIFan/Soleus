@@ -9,8 +9,8 @@
   panel.className = "crop-panel";
   panel.hidden = true;
   panel.innerHTML = `
-    <div class="crop-title"><span class="crop-title-icon">${soleusIcon("crop")}</span><div><h3>Crop area</h3><span>Adjust the visible frame</span></div></div>
-    <div id="crop-compatibility" class="crop-compatibility" role="status">Checking source…</div>
+    
+    <div id="crop-compatibility" class="crop-compatibility" role="alert" hidden></div>
     <fieldset id="crop-controls" aria-label="Crop dimensions and aspect presets" disabled>
       <div class="crop-label-row"><span>Frame coordinates</span><button id="crop-reset" class="text-button" type="button">${soleusIcon("reset")} Reset</button></div>
       <div class="crop-fields">
@@ -19,8 +19,8 @@
         <label>Width<input id="crop-width" type="number" min="2" step="2" inputmode="numeric"></label>
         <label>Height<input id="crop-height" type="number" min="2" step="2" inputmode="numeric"></label>
       </div>
-      <div class="crop-label-row"><span>Aspect presets</span><button id="crop-magnet" class="crop-magnet" type="button" aria-label="Snap to center" title="Snap to center (on)" aria-pressed="true">${soleusIcon("magnet")}</button></div>
-      <div id="crop-presets" class="crop-presets">
+      <div class="crop-label-row"><span>Aspect presets</span><div class="crop-tool-buttons"><button id="crop-symmetry" class="crop-magnet" type="button" aria-label="Symmetric resize" aria-expanded="false" title="Symmetric resize">${soleusIcon("symmetry")}</button><button id="crop-magnet" class="crop-magnet" type="button" aria-label="Snap to center" title="Snap to center (on)" aria-pressed="true">${soleusIcon("magnet")}</button></div>
+      <div id="crop-symmetry-menu" class="crop-symmetry-menu" hidden><button type="button" data-symmetry="horizontal">Horizontal</button><button type="button" data-symmetry="vertical">Vertical</button><button type="button" data-symmetry="both">Both</button><button type="button" data-symmetry="off">Off</button></div><div id="crop-presets" class="crop-presets">
         <button type="button" data-ratio="source">Original</button>
         <button type="button" data-ratio="free" class="selected" aria-pressed="true">Free</button>
         <button type="button" data-ratio="16:9">16:9</button>
@@ -95,7 +95,7 @@
   const batchButton = $("crop-apply-to");
   const guides = { x: $("crop-center-x"), y: $("crop-center-y") };
   const layout = window.soleusCropLayout;
-  let snapEnabled = true;
+  let snapEnabled = true;\n  let symmetryMode = "off";\n  const symmetryButton = $("crop-symmetry");\n  const symmetryMenu = $("crop-symmetry-menu");\n  symmetryButton.addEventListener("click", () => { symmetryMenu.hidden = !symmetryMenu.hidden; symmetryButton.setAttribute("aria-expanded", String(!symmetryMenu.hidden)); });\n  symmetryMenu.addEventListener("click", event => { const button = event.target.closest("[data-symmetry]"); if (!button || isExporting) return; symmetryMode = button.dataset.symmetry; symmetryButton.dataset.mode = symmetryMode; symmetryButton.title = "Symmetric resize: " + symmetryMode; symmetryMenu.hidden = true; symmetryButton.setAttribute("aria-expanded", "false"); });
   function clearGuides() {
     if (drag) drag.guides = {};
     guides.x.hidden = guides.y.hidden = true;
@@ -272,7 +272,7 @@
       if (request !== token || sourcePath !== currentFile?.path) return;
       info = result;
       compatibility.dataset.state = info.supported ? "ready" : "blocked";
-      compatibility.textContent = info.supported ? (info.codec === "hevc" ? "HEVC / H.265" : "AVC / H.264") + " · Compatible" : info.reason;
+      compatibility.textContent = info.supported ? "" : info.reason;\n      compatibility.hidden = info.supported;
       if (info.supported) {
         $("crop-source-size").textContent = "Source: " + info.width + " × " + info.height + " px";
         fields.x.max = info.width - 2;
