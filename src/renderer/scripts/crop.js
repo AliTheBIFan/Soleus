@@ -62,6 +62,18 @@
     <button id="crop-apply-to" class="secondary-button crop-apply-to" type="button" disabled>${soleusIcon("duplicate")} Apply to…</button>
     <p id="crop-hint" class="crop-hint" aria-live="polite"></p>
     <div class="crop-notice"><strong>No re-encode · Display crop</strong><p>Changes the visible frame in the encoded video. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p></div>
+    <section class="crop-rotate-tools" aria-label="Video rotation">
+      <div class="crop-label-row"><span>Rotate</span><small>90° per click</small></div>
+      <div class="crop-rotate-group"><strong>Entire video</strong><div>
+        <button type="button" class="secondary-button" id="rotate-video-left" disabled>${soleusIcon("rotateLeft")} Left</button>
+        <button type="button" class="secondary-button" id="rotate-video-right" disabled>${soleusIcon("rotateRight")} Right</button>
+      </div></div>
+      <div class="crop-rotate-group"><strong>Selected frame</strong><div>
+        <button type="button" class="secondary-button" id="rotate-frame-left" disabled>${soleusIcon("rotateLeft")} Left</button>
+        <button type="button" class="secondary-button" id="rotate-frame-right" disabled>${soleusIcon("rotateRight")} Right</button>
+      </div></div>
+      <p class="crop-rotate-note">Whole video: tries metadata-only rotation first (no re-encode). If unsupported, Soleus re-encodes and warns you. Selected-frame rotation always re-encodes the video; audio is copied.</p>
+    </section>
   `;
   inspector.append(panel);
   // Like Merge's export area, these controls stay outside the scrolling
@@ -91,6 +103,10 @@
   const controls = $("crop-controls");
   const cropExport = $("crop-export");
   const cropDone = $("crop-done");
+  const rotateButtons = {
+    whole: { left: $("rotate-video-left"), right: $("rotate-video-right") },
+    frame: { left: $("rotate-frame-left"), right: $("rotate-frame-right") }
+  };
   const magnet = $("crop-magnet");
   const batchButton = $("crop-apply-to");
   const guides = { x: $("crop-center-x"), y: $("crop-center-y") };
@@ -223,6 +239,8 @@
     const encodingStatus = $("crop-encoding-status");
     encodingStatus.dataset.state = fillMode === "crop" ? "copy" : "warning";
     encodingStatus.textContent = fillMode === "crop" ? "No re-encode · Display crop" : "Video re-encode · "+fillMode+" fill";
+    for (const button of Object.values(rotateButtons.whole)) button.disabled = !currentFile || isExporting;
+    for (const button of Object.values(rotateButtons.frame)) button.disabled = !currentFile || !info?.supported || !valid(rect) || isFull(rect) || isExporting;
     controls.disabled = !info?.supported || isExporting;
     presets.forEach(button => {
       if (!info?.supported || button.dataset.ratio === "source" || button.dataset.ratio === "free") return;
@@ -497,6 +515,75 @@
   });
   $("crop-playhead").addEventListener("input", event => seekTo(Number(event.target.value) / 1000 * durationSeconds));
 
+  async function runRotation(scope, direction) {
+    if (!currentFile || isExporting) return;
+    const selected = scope === "frame" ? rect : null;
+    if (scope === "frame" && (!info?.supported || !valid(selected) || isFull(selected))) return;
+    const source = currentFile;
+    isExporting = true;
+    activeJobId = crypto.randomUUID();
+    importButton.disabled = changeVideoButton.disabled = navCrop.disabled = navTrim.disabled = true;
+    sync();
+    progressCard.hidden = false;
+    progressCard.classList.remove("completed");
+    progressPercent.hidden = false;
+    progressFill.style.width = "0%";
+    progressPercent.textContent = "0%";
+    progressTitle.textContent = "Choose a save location…";
+    cancelButton.hidden = true;
+    status.textContent = "Rotating…";
+    setMessage(scope === "frame"
+      ? "Selected-frame rotation requires video re-encoding. Audio will be copied."
+      : "Trying a metadata-only rotation first. If the container cannot preserve it, Soleus will re-encode the video.");
+    let cancelRequested = false;
+    const onCancel = () => { cancelRequested = true; window.soleus.media.cancelRotate(activeJobId); };
+    cancelButton.addEventListener("click", onCancel);
+    const unsubscribe = window.soleus.media.onTrimProgress(payload => {
+      if (payload.jobId !== activeJobId || cancelRequested) return;
+      progressFill.style.width = payload.percent + "%";
+      progressPercent.textContent = payload.percent + "%";
+      progressTitle.textContent = payload.percent >= 97 ? "Verifying rotated output…" :
+        scope === "frame" ? "Re-encoding selected frame · Copying audio" : "Rotating video…";
+      cancelButton.hidden = payload.percent >= 97;
+    });
+    try {
+      const result = await window.soleus.media.rotateVideo({
+        jobId: activeJobId, inputPath: source.path, scope, direction,
+        rect: selected ? { x:selected.x, y:selected.y, width:selected.width, height:selected.height } : undefined
+      });
+      if (result.canceled) {
+        status.textContent = "Ready";
+        setMessage("Rotation canceled before export.");
+        progressCard.hidden = true;
+        return;
+      }
+      progressCard.classList.add("completed");
+      progressFill.style.width = "100%";
+      progressPercent.hidden = true;
+      progressTitle.textContent = "✓ Rotation complete";
+      status.textContent = "Rotation complete";
+      const encoding = result.reencoded ? "Video re-encoded; audio copied." : "Metadata-only rotation; no re-encoding.";
+      setMessage("Saved " + result.outputPath + " · " + result.width + " × " + result.height + " · " + formatBytes(result.size) + ". " + encoding, "success");
+    } catch (error) {
+      status.textContent = cancelRequested ? "Rotation canceled" : "Rotation failed";
+      progressTitle.textContent = status.textContent;
+      setMessage(cancelRequested ? "Rotation canceled. No incomplete output was published." : error.message, cancelRequested ? "" : "error");
+    } finally {
+      unsubscribe();
+      cancelButton.removeEventListener("click", onCancel);
+      cancelButton.disabled = false;
+      cancelButton.hidden = true;
+      isExporting = false;
+      activeJobId = null;
+      importButton.disabled = changeVideoButton.disabled = navCrop.disabled = navTrim.disabled = false;
+      sync();
+    }
+  }
+  for (const [scope, directions] of Object.entries(rotateButtons)) {
+    for (const direction of ["left", "right"]) {
+      directions[direction].addEventListener("click", () => runRotation(scope, direction));
+    }
+  }
   cropExport.addEventListener("click", async () => {
     if (mode !== "crop" || isExporting || importButton.disabled || !valid(readFields()) || isFull(rect)) return;
     isExporting = true;

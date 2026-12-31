@@ -21,8 +21,6 @@ Object.assign(soleusIcons, {
   fileVideo:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 12l6 3-6 3z"/>',
   magnet:'<path d="M6 9V4h4v9a2 2 0 0 0 4 0V4h4v9a6 6 0 0 1-12 0V9zm0 0h4m4 0h4"/>',
   symmetry:'<path d="M12 3v18M4 7l4 5-4 5m16-10-4 5 4 5"/>',
-  rotateLeft:'<path d="M3 10a9 9 0 1 1 2.6 6.4M3 4v6h6"/>',
-  rotateRight:'<path d="M21 10a9 9 0 1 0-2.6 6.4M21 4v6h-6"/>',
   range:'<path d="M4 6v12m16-12v12M4 12h16"/>'
 });
 function soleusIcon(name) { return '<svg class="soleus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + soleusIcons[name] + '</svg>'; }

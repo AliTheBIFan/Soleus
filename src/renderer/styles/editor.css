@@ -408,3 +408,13 @@
 
 /* Crop inspector refinements */
 .crop-tool-buttons{display:flex;align-items:center;gap:6px;position:relative}.crop-symmetry-menu{position:absolute;z-index:20;right:38px;top:100%;display:grid;min-width:132px;padding:5px;background:#21192d;border:1px solid #655080;border-radius:8px;box-shadow:0 8px 24px #0008}.crop-symmetry-menu[hidden]{display:none}.crop-symmetry-menu button{border:0;background:transparent;color:#eee6fc;text-align:left;padding:7px 9px;border-radius:5px;cursor:pointer}.crop-symmetry-menu button:hover{background:#403052}.crop-magnet[data-mode]:not([data-mode="off"]){color:#d5baff;border-color:#a987df}
+
+/* Rotation controls: distinct targets, compact directional actions. */
+#editor .crop-rotate-tools { display:grid;gap:8px;padding:9px;border:1px solid #48375f;border-radius:7px;background:#1d1628; }
+#editor .crop-rotate-tools > .crop-label-row { margin:0; }
+#editor .crop-rotate-tools .crop-rotate-group { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px; }
+#editor .crop-rotate-group > strong { color:#d8c9ec;font-size:10px;font-weight:650; }
+#editor .crop-rotate-group > div { display:flex;gap:5px; }
+#editor .crop-rotate-group button { min-width:68px;padding:6px 8px;font-size:10px; }
+#editor .crop-rotate-group button .soleus-icon { width:13px;height:13px; }
+#editor .crop-rotate-note { margin:0;color:#b9accb;font-size:9px;line-height:1.5; }
