@@ -2,7 +2,8 @@
 (() => {
   const navCrop = $("nav-crop");
   const navTrim = $("nav-trimmer");
-  const inspector = editor.querySelector(".editor-inspector-panel");
+  const inspector = $("editor-inspector-scroll");
+  const actionHost = $("editor-inspector-actions");
   const stage = previewCard.querySelector(".preview-stage");
   const panel = document.createElement("section");
   panel.className = "crop-panel";
@@ -11,7 +12,7 @@
     <div class="crop-title"><span class="crop-title-icon">${soleusIcon("crop")}</span><div><h3>Crop area</h3><span>Adjust the visible frame</span></div></div>
     <div id="crop-compatibility" class="crop-compatibility" role="status">Checking source…</div>
     <fieldset id="crop-controls" aria-label="Crop dimensions and aspect presets" disabled>
-      <div class="crop-label-row"><span>Frame coordinates</span><button id="crop-reset" class="text-button" type="button">Reset</button></div>
+      <div class="crop-label-row"><span>Frame coordinates</span><button id="crop-reset" class="text-button" type="button">${soleusIcon("reset")} Reset</button></div>
       <div class="crop-fields">
         <label>Left (X)<input id="crop-x" type="number" min="0" step="2" inputmode="numeric"></label>
         <label>Top (Y)<input id="crop-y" type="number" min="0" step="2" inputmode="numeric"></label>
@@ -59,11 +60,16 @@
       </button>
     </div><div id="crop-fill-position" class="crop-fill-position" hidden><span>Fill positioning</span><div class="crop-fill-position-options"><button type="button" data-fill-position="keep" class="selected" aria-pressed="true">Keep selection</button><button type="button" data-fill-position="center" aria-pressed="false">Center image</button></div><small>Center image distributes the filled area evenly around the frame.</small></div></fieldset>
     <p id="crop-hint" class="crop-hint" aria-live="polite"></p>
-    <div class="crop-output"><span>VISIBLE OUTPUT</span><strong id="crop-resolution">—</strong><small id="crop-source-size">—</small></div>
     <div class="crop-notice"><strong>No re-encode · Display crop</strong><p>Changes the visible frame in the encoded video. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p></div>
-    <button id="crop-done" class="secondary-button" type="button" disabled>Done</button><button id="crop-export" class="primary-button crop-export" type="button" disabled>Export cropped video →</button>
   `;
-  inspector.insertBefore(panel, progressCard);
+  inspector.append(panel);
+  // Like Merge's export area, these controls stay outside the scrolling
+  // Inspector body. All existing handlers and IDs are kept.
+  const cropActions = document.createElement("div");
+  cropActions.className = "crop-actions";
+  cropActions.hidden = true;
+  cropActions.innerHTML = `<div class="crop-output"><span>Visible output</span><strong id="crop-resolution">—</strong><small id="crop-source-size">—</small><small id="crop-encoding-status" data-state="copy">No re-encode · Display crop</small></div><button id="crop-done" class="secondary-button" type="button" disabled>${soleusIcon("crop")} Done</button><button id="crop-export" class="primary-button crop-export" type="button" disabled>${soleusIcon("download")} Export cropped video</button>`;
+  actionHost.insertBefore(cropActions, progressCard);
   const overlay = document.createElement("div");
   overlay.className = "crop-overlay";
   overlay.hidden = true;
@@ -85,7 +91,7 @@
   const cropExport = $("crop-export");
   const cropDone = $("crop-done");
   let cropSaved = false;
-  function markCropChanged() { cropSaved = false; cropDone.textContent = "Done"; cropDone.classList.remove("crop-done-saved"); }
+  function markCropChanged() { cropSaved = false; editorButtonLabel(cropDone, "crop", "Done"); cropDone.classList.remove("crop-done-saved"); }
   window.soleusEditDraft = null;
   const compatibility = $("crop-compatibility");
   const hint = $("crop-hint");
@@ -115,7 +121,7 @@
     navCrop.toggleAttribute("aria-current", active);
     navTrim.toggleAttribute("aria-current", !active);
     (active ? navCrop : navTrim).setAttribute("aria-current", "page");
-    panel.hidden = seek.hidden = !active;
+    panel.hidden = seek.hidden = cropActions.hidden = !active;
     progressCard.hidden = true;
     streamOptionsPanel.hidden = true;
     streamOptionsButton.setAttribute("aria-expanded", "false");
@@ -182,6 +188,9 @@
     shade.style.setProperty("--crop-mask", fillMode === "crop" ? "rgba(8,4,16,.68)" : fillMode);
     box.style.removeProperty("--crop-mask");
     panel.querySelector(".crop-notice").innerHTML = fillMode === "crop" ? "<strong>No re-encode · Display crop</strong><p>Changes the visible frame. Hidden pixels remain in the file; some players may display them. Not suitable for redacting private content.</p>" : "<strong>Re-encode required · " + fillMode + " fill</strong><p>Keeps the original frame size and replaces everything outside the selected area with solid " + fillMode + ". Audio is copied.</p>";
+    const encodingStatus = $("crop-encoding-status");
+    encodingStatus.dataset.state = fillMode === "crop" ? "copy" : "warning";
+    encodingStatus.textContent = fillMode === "crop" ? "No re-encode · Display crop" : "Video re-encode · "+fillMode+" fill";
     controls.disabled = !info?.supported || isExporting;
     presets.forEach(button => {
       if (!info?.supported || button.dataset.ratio === "source" || button.dataset.ratio === "free") return;
@@ -331,7 +340,7 @@
         detail: { path: source.path, crop, previewFileUrl: preview.fileUrl, width: preview.width, height: preview.height }
       }));
       cropSaved = true;
-      cropDone.textContent = "Done ✓";
+      editorButtonLabel(cropDone, "check", "Done");
       cropDone.classList.add("crop-done-saved");
       setMessage("Crop saved. The temporary cropped preview is ready for Trim or Merge; you can keep adjusting the crop here.", "success");
     } catch (error) {

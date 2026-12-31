@@ -6,7 +6,18 @@ Object.assign(soleusIcons, {
   waveform:'<path d="M3 10v4M7 5v14M12 8v8M17 4v16M21 10v4"/>',
   duplicate:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/>',
   fullscreen:'<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>',
-  exitFullscreen:'<path d="M3 8h5V3m8 0v5h5M8 21v-5H3m13 5v-5h5"/>'
+  exitFullscreen:'<path d="M3 8h5V3m8 0v5h5M8 21v-5H3m13 5v-5h5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  film:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4m-4 8h4M17 8h4m-4 8h4"/>',
+  stepBack:'<path d="M5 5v14m14-14-11 7 11 7z"/>',
+  stepForward:'<path d="M19 5v14M5 5l11 7-11 7z"/>',
+  markIn:'<path d="M7 4H4v16h3m3-8h10m-4-4 4 4-4 4"/>',
+  markOut:'<path d="M17 4h3v16h-3m-13-8h10m-4-4 4 4-4 4"/>',
+  reset:'<path d="M3 11a9 9 0 1 1 2 6M3 5v6h6"/>',
+  download:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
+  check:'<path d="m5 12 4 4L19 6"/>',
+  more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  range:'<path d="M4 6v12m16-12v12M4 12h16"/>'
 });
 function soleusIcon(name) { return '<svg class="soleus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + soleusIcons[name] + '</svg>'; }
 const $ = id => document.getElementById(id);
@@ -67,54 +78,39 @@ const selectionPreviewTime = $("selection-preview-time");
 const selectionPreviewRangeLabel = $("selection-preview-range-label");
 const editModeInputs = [...document.querySelectorAll('input[name="edit-mode"]')];
 
-/* Build the CapCut-style three-panel editing workspace with a dedicated bottom timeline. */
-function buildEditorLayout() {
-  if (editor.dataset.layoutBuilt === "true") return;
-  const left = document.createElement("aside");
-  left.className = "editor-panel editor-media-panel";
-  left.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("media")+' MEDIA</span><span>PROJECT</span></div>';
-  const center = document.createElement("section");
-  center.className = "editor-panel editor-preview-panel";
-  center.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("player")+' PLAYER</span><span>PREVIEW</span></div>';
-  const right = document.createElement("aside");
-  right.className = "editor-panel editor-inspector-panel";
-  right.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("inspector")+' INSPECTOR</span><button type="button" class="inspector-details-button" id="inspector-details-button" aria-expanded="false" aria-controls="inspector-details">'+soleusIcon("details")+'Details</button></div><section id="inspector-details" class="inspector-details" aria-label="Video details" hidden></section>';
-  const detailsButton = right.querySelector("#inspector-details-button");
-  const detailsPanel = right.querySelector("#inspector-details");
-  detailsButton.addEventListener("click", () => {
-    detailsPanel.hidden = !detailsPanel.hidden;
-    detailsButton.setAttribute("aria-expanded", String(!detailsPanel.hidden));
-  });
-  const timeline = document.createElement("section");
-  timeline.className = "editor-panel editor-timeline-panel";
-  timeline.innerHTML = '<div class="panel-heading"><span>'+soleusIcon("timeline")+' TIMELINE</span><span>EDIT</span></div>';
-  const top = document.createElement("div");
-  top.className = "editor-top-grid";
-  top.append(left, center, right);
-  editor.insertBefore(top, editor.firstChild);
-  editor.append(timeline);
-
-  const sourceCard = editor.querySelector(".source-card");
-  if (sourceCard) left.append(sourceCard);
-  if (mediaBin) left.append(mediaBin);
-  if (previewCard) center.append(previewCard);
-
-  const children = [...editor.children];
-  for (const child of children) {
-    if (child !== top && child !== timeline) right.append(child);
-  }
-  const rangeWrap = editor.querySelector(".range-wrap");
-  const markActions = editor.querySelector(".mark-actions");
-  const quickActions = editor.querySelector(".quick-actions");
-  if (rangeWrap) timeline.append(rangeWrap);
-  if (markActions) timeline.append(markActions);
-  if (quickActions) timeline.append(quickActions);
-  const rangeHeading = [...right.querySelectorAll(".section-title")].find(node => node.textContent.includes("Set trim range"));
-  if (rangeHeading) timeline.insertBefore(rangeHeading, timeline.children[1] || null);
-  editor.dataset.layoutBuilt = "true";
+// Static panel structure is shared with the visual system used in Merge.
+const detailsButton = $("inspector-details-button");
+const detailsPanel = $("inspector-details");
+detailsButton.addEventListener("click", () => {
+  detailsPanel.hidden = !detailsPanel.hidden;
+  detailsButton.setAttribute("aria-expanded", String(!detailsPanel.hidden));
+});
+function editorButtonLabel(button, icon, label = "") {
+  button.innerHTML = soleusIcon(icon) + (label ? " " + label : "");
 }
-buildEditorLayout();
+document.querySelectorAll("[data-editor-icon]").forEach(element => {
+  element.insertAdjacentHTML("afterbegin", soleusIcon(element.dataset.editorIcon) + " ");
+});
 document.querySelectorAll(".nav-icon").forEach((node, i) => { node.innerHTML = soleusIcon(["scissors", "crop", "merge"][i]); });
+editorButtonLabel(importButton, "plus", "Import video");
+editorButtonLabel(emptyImportButton, "plus", "Choose video");
+editor.querySelector(".source-icon").innerHTML = soleusIcon("film");
+editorButtonLabel(detailsButton, "details", "Details");
+editorButtonLabel(stepBackButton, "stepBack");
+editorButtonLabel(stepForwardButton, "stepForward");
+editorButtonLabel(muteButton, "volume");
+editorButtonLabel(fullscreenButton, "fullscreen");
+editorButtonLabel(streamOptionsButton, "more");
+editorButtonLabel($("reset-range"), "reset", "Reset range");
+editorButtonLabel(previewRangeButton, "play", "Preview Selection");
+markInButton.querySelector("span").innerHTML = soleusIcon("markIn");
+markOutButton.querySelector("span").innerHTML = soleusIcon("markOut");
+openSplitToolButton.querySelector(".stream-tool-icon").innerHTML = soleusIcon("scissors");
+editorButtonLabel(splitVideoButton, "scissors", "Equal Split Video");
+for (const input of editModeInputs) {
+  input.closest("label").querySelector("strong").insertAdjacentHTML("afterbegin", soleusIcon(input.value === "keep" ? "range" : "trash") + " ");
+}
+editor.querySelector(".mode-pill").insertAdjacentHTML("afterbegin",soleusIcon("check")+" ");
 
 let editMode = "keep";
 let isRangePreviewing = false;
@@ -126,7 +122,7 @@ const FRAME_STEP = 1 / 30;
 let currentFile = null;
 window.soleusEditDraft = null;
 const trimDoneButton = document.createElement("button");
-trimDoneButton.type = "button"; trimDoneButton.className = "secondary-button"; trimDoneButton.textContent = "Done · Continue to Crop";
+trimDoneButton.type = "button"; trimDoneButton.className = "secondary-button"; editorButtonLabel(trimDoneButton, "check", "Done · Continue to Crop");
 exportButton.before(trimDoneButton);
 trimDoneButton.addEventListener("click", () => { const range = readRange(); if (!range || !currentFile || isExporting) return; window.soleusEditDraft = window.soleusEditDraft?.path === currentFile.path ? window.soleusEditDraft : { path: currentFile.path }; window.soleusEditDraft.trim = { start: range.start, end: range.end, mode: editMode }; $("nav-crop").click(); setMessage("Trim selection saved. Set the crop and export both edits."); });
 let importedFiles = [];
@@ -250,7 +246,7 @@ function updateRangeDisplay() {
   outputEstimate.textContent = currentFile?.size && outputDuration > 0
     ? `~${formatBytes(currentFile.size * outputDuration / durationSeconds)}`
     : "No output remains";
-  exportButton.textContent = hasCrop ? "Export Trim + Crop →" : editMode === "keep" ? "Export kept section →" : "Export with selection removed →";
+  editorButtonLabel(exportButton, "download", hasCrop ? "Export Trim + Crop" : editMode === "keep" ? "Export kept section" : "Export with selection removed");
   exportButton.disabled = isExporting || outputDuration <= 0;
 }
 
@@ -258,19 +254,20 @@ function renderMediaBin() {
   mediaBinList.replaceChildren();
   mediaCount.textContent = importedFiles.length + (importedFiles.length === 1 ? " file" : " files");
   mediaBin.hidden = importedFiles.length === 0;
-  importedFiles.forEach((file, index) => {
+  importedFiles.forEach(file => {
     const item = document.createElement("button");
     item.type = "button";
     item.className = "media-bin-item" + (currentFile && currentFile.path === file.path ? " active" : "");
     item.title = file.path;
+    item.setAttribute("aria-pressed", String(currentFile?.path === file.path));
     const name = document.createElement("strong");
     name.textContent = file.name;
     const details = document.createElement("small");
     details.textContent = formatTime(Number(file.duration), false) + " · " + formatBytes(file.size);
-    const number = document.createElement("span");
-    number.className = "media-bin-index";
-    number.textContent = String(index + 1).padStart(2, "0");
-    item.append(number, name, details);
+    const info = document.createElement("span");
+    info.className = "media-bin-info";
+    info.append(name, details);
+    item.append(window.soleusEditorThumbnails(file), info);
     item.addEventListener("click", () => {
       if (isExporting) return;
       renderFile(file);
@@ -327,12 +324,15 @@ function renderFile(file) {
   videoPreview.src = file.fileUrl;
   videoPreview.load();
   previewPlaceholder.hidden = false;
+  previewPlaceholder.innerHTML = '<span class="preview-empty-icon">'+soleusIcon("player")+'</span><strong>Loading preview…</strong><small>Preparing the selected video.</small>';
   playerStatus.textContent = "Loading preview…";
   playbackTime.textContent = `00:00:00.000 / ${formatTime(durationSeconds)}`;
   playheadRange.value = "0";
   playheadIndicator.style.left = "0%";
   playPauseButton.innerHTML = soleusIcon("play");
   $("file-name").textContent = file.name;
+  $("editor-preview-label").textContent = file.name;
+  $("editor-preview-label").title = file.name;
   const video = file.streams.find(stream => stream.type === "video");
   const resolution = video?.width && video?.height ? `${video.width} × ${video.height}` : "Unknown resolution";
   $("file-summary").textContent = `${formatBytes(file.size)} · ${formatTime(durationSeconds, false)} · ${resolution}`;
@@ -626,15 +626,15 @@ videoPreview.addEventListener("timeupdate", () => {
   updatePlaybackDisplay();
 });
 videoPreview.addEventListener("play", () => { playPauseButton.innerHTML = soleusIcon("pause"); playPauseButton.setAttribute("aria-label", "Pause"); playerStatus.textContent = "Playing"; });
-videoPreview.addEventListener("pause", () => { playPauseButton.textContent = "▶"; playPauseButton.setAttribute("aria-label", "Play"); playerStatus.textContent = "Paused"; });
-videoPreview.addEventListener("error", () => { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = "Preview unavailable<small>This format may not be supported by the built-in player. Trimming may still work.</small>"; playerStatus.textContent = "Preview unavailable"; });
+videoPreview.addEventListener("pause", () => { playPauseButton.innerHTML = soleusIcon("play"); playPauseButton.setAttribute("aria-label", "Play"); playerStatus.textContent = "Paused"; });
+videoPreview.addEventListener("error", () => { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = '<span class="preview-empty-icon">'+soleusIcon("player")+'</span><strong>Preview unavailable</strong><small>This format may not be supported by the built-in player. Trimming may still work.</small>'; playerStatus.textContent = "Preview unavailable"; });
 function stopRangePreview() {
   isRangePreviewing = false;
   if (previewStopTimer) clearInterval(previewStopTimer);
   previewStopTimer = null;
   if (selectionPreviewVideo) selectionPreviewVideo.pause();
   if (selectionPreviewOverlay) selectionPreviewOverlay.hidden = true;
-  if (previewRangeButton) previewRangeButton.textContent = "▶ Preview Selection";
+  if (previewRangeButton) editorButtonLabel(previewRangeButton, "play", "Preview Selection");
 }
 function updateSelectionPreviewDisplay() {
   const elapsed = Math.max(0, Math.min(selectionPreviewEnd - selectionPreviewStart, selectionPreviewVideo.currentTime - selectionPreviewStart));
@@ -702,7 +702,7 @@ selectionPreviewVideo.addEventListener("timeupdate", () => {
   updateSelectionPreviewDisplay();
 });
 selectionPreviewVideo.addEventListener("play", () => { selectionPreviewPlay.innerHTML = soleusIcon("pause") + " Pause"; });
-selectionPreviewVideo.addEventListener("pause", () => { selectionPreviewPlay.textContent = "▶ Play"; });
+selectionPreviewVideo.addEventListener("pause", () => { editorButtonLabel(selectionPreviewPlay, "play", "Play"); });
 selectionPreviewSeek.addEventListener("input", () => {
   const span = selectionPreviewEnd - selectionPreviewStart;
   selectionPreviewVideo.currentTime = selectionPreviewStart + span * Number(selectionPreviewSeek.value) / 1000;
@@ -726,12 +726,13 @@ fullscreenButton.addEventListener("click", async () => {
 });
 document.addEventListener("fullscreenchange", () => {
   const active = document.fullscreenElement === previewCard;
-  fullscreenButton.textContent = active ? "⤢" : "⛶";
+  editorButtonLabel(fullscreenButton, active ? "exitFullscreen" : "fullscreen");
+  fullscreenButton.setAttribute("aria-pressed", String(active));
   fullscreenButton.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
   fullscreenButton.title = active ? "Exit fullscreen (Esc)" : "Enter fullscreen";
 });
 
-muteButton.addEventListener("click", () => { videoPreview.muted = !videoPreview.muted; muteButton.textContent = videoPreview.muted ? "🔇" : "🔊"; });
+muteButton.addEventListener("click", () => { videoPreview.muted = !videoPreview.muted; editorButtonLabel(muteButton, videoPreview.muted ? "mute" : "volume"); muteButton.setAttribute("aria-label",videoPreview.muted?"Unmute":"Mute"); muteButton.title=videoPreview.muted?"Unmute":"Mute"; });
 let timelineScrubbing = false;
 function seekFromTimeline(event) { const rect = timelineTrack.getBoundingClientRect(); const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)); seekTo(ratio * durationSeconds); }
 timelineTrack.addEventListener("pointerdown", event => { if (event.target === startRange || event.target === endRange) return; timelineScrubbing = true; timelineTrack.setPointerCapture(event.pointerId); seekFromTimeline(event); });

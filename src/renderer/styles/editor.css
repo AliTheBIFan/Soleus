@@ -1,0 +1,281 @@
+/* Trim and Crop use the same visual hierarchy as Merge. Scope the newer
+   surfaces to #editor so the merge sequence and the existing crop mask/
+   trim handles remain independent. */
+#editor {
+  --editor-bg: #171320;
+  --editor-inset: #0c0a11;
+  --editor-card: #211a2d;
+  --editor-border: #362b49;
+  --editor-muted: #a49ab5;
+  --editor-accent: #b697ff;
+  color: #f0eafd;
+  gap: 12px;
+}
+#editor[hidden], #editor [hidden] { display:none !important; }
+#editor .editor-top-grid {
+  display:grid;
+  grid-template-columns:minmax(184px,.8fr) minmax(300px,1.7fr) minmax(232px,.94fr);
+  gap:12px;
+  align-items:stretch;
+}
+#editor .editor-panel { background:var(--editor-bg);border-color:var(--editor-border);min-width:0; }
+#editor .panel-heading {
+  min-height:39px;
+  flex:none;
+  padding:9px 13px;
+  gap:8px;
+  color:#d6c9ee;
+  border-bottom-color:var(--editor-border);
+}
+#editor .panel-heading > span:first-child {
+  display:inline-flex;align-items:center;
+  color:#d6c9ee;font-size:11px;letter-spacing:.85px;white-space:nowrap;
+}
+#editor .panel-heading > span:last-child:not(:first-child) {
+  color:#a195b5;max-width:62%;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;font-size:10px;font-weight:600;letter-spacing:0;
+}
+#editor button:disabled { opacity:.38;cursor:not-allowed; }
+#editor .secondary-button { border-color:#554071;background:#211a2d;color:#e4d7f7;box-shadow:none; }
+#editor .secondary-button:hover:not(:disabled) { background:#34264b;border-color:#8f71c6; }
+#editor .secondary-button,#editor .primary-button { display:inline-flex;align-items:center;justify-content:center;gap:5px;line-height:1.4; }
+#editor .secondary-button .soleus-icon,#editor .primary-button .soleus-icon { width:15px;height:15px;flex:none; }
+
+/* Media uses genuine video thumbnails, matching Merge's compact rows. */
+#editor .editor-media-panel { min-height:0; }
+#editor .editor-media-panel .media-bin {
+  padding:10px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;
+}
+#editor .media-bin-heading { margin:0; }
+#editor .media-import-button { width:100%;padding:9px 10px; }
+#editor .media-bin-list {
+  min-height:0;max-height:330px;
+  gap:6px;overflow:auto;scrollbar-color:#604880 #201929;
+}
+#editor .media-bin-item {
+  display:grid;grid-template-columns:64px minmax(0,1fr);grid-template-rows:auto;
+  align-items:center;gap:8px;min-width:0;padding:6px;
+  background:#211a2d;border:1px solid #382c48;border-radius:7px;color:#e9ddff;
+}
+#editor .media-bin-item:hover:not(:disabled) { border-color:#9574d5;background:#2b203d; }
+#editor .media-bin-item.active { border-color:#b99aff;background:#302344; }
+#editor .media-bin-thumb {
+  display:flex;align-items:center;justify-content:center;height:38px;width:100%;
+  overflow:hidden;border-radius:4px;color:#bda9e8;background:linear-gradient(140deg,#3c2b59,#181321);
+  flex:none;
+}
+#editor .media-bin-thumb img { width:100%;height:100%;object-fit:cover;display:block; }
+#editor .media-bin-info { display:grid;min-width:0;gap:4px; }
+#editor .media-bin-info strong { font-size:11px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+#editor .media-bin-info small { margin:0;font-size:10px;color:#b8a9cb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+
+/* Consistent player and transport. Crop's image bounds are measured from
+   the actual video rectangle; padding keeps the edge handles on-screen. */
+#editor .editor-preview-panel { min-height:0; }
+#editor .preview-card {
+  margin:0;display:flex;flex-direction:column;flex:1;min-height:0;
+  border:0;border-radius:0;background:var(--editor-inset);
+}
+#editor .preview-stage {
+  display:grid;grid-template-rows:minmax(0,1fr);place-items:center;
+  flex:1 1 auto;min-height:220px;height:clamp(230px,35vh,360px);max-height:none;
+  aspect-ratio:auto;background:var(--editor-inset);overflow:hidden;
+}
+#editor #video-preview {
+  display:block;min-width:0;min-height:0;width:100%;height:100%;
+  max-height:100%;object-fit:contain;background:var(--editor-inset);
+}
+#editor.crop-mode .preview-stage { padding:12px; }
+#editor .preview-placeholder {
+  gap:10px;padding:20px;background:var(--editor-inset);color:#d3c5ed;
+  font-size:13px;text-align:center;
+}
+#editor .preview-placeholder strong { font-size:13px; }
+#editor .preview-placeholder small { color:var(--editor-muted);line-height:1.5; }
+#editor .preview-empty-icon {
+  width:52px;height:52px;display:grid;place-items:center;border-radius:14px;
+  border:1px solid #3d2e53;color:#c5a8ff;background:#21182e;
+}
+#editor .preview-empty-icon .soleus-icon { width:24px;height:24px; }
+#editor .player-controls {
+  flex:none;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:6px;padding:9px 10px;background:var(--editor-bg);border-top:1px solid var(--editor-border);
+}
+#editor #playback-time { color:#bfb3d0;font-size:10px;white-space:nowrap;font-variant-numeric:tabular-nums; }
+#editor .player-buttons,#editor .player-right-controls { display:flex;align-items:center;gap:3px; }
+#editor .player-button {
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:28px;width:28px;height:28px;padding:4px;flex:none;
+  border:1px solid transparent;border-radius:5px;
+  background:transparent;color:#d9caef;box-shadow:none;transform:none;
+}
+#editor .player-button:hover { background:#34264b;border-color:#5c467d; }
+#editor .play-button { min-width:34px;background:#382759; }
+#editor .player-status { display:none; }
+#editor .crop-seek { flex:none;background:var(--editor-bg);padding:6px 10px 10px;border-top:0; }
+#editor .crop-seek input { accent-color:#ad85fa; }
+#editor .preview-card:fullscreen {
+  position:relative;width:100%;height:100%;min-height:0;max-height:none;min-width:0;
+  display:flex;flex-direction:column;margin:0;border:0;border-radius:0;background:var(--editor-inset);
+}
+#editor .preview-card:fullscreen .preview-stage { flex:1 1 0;min-height:0;height:0;max-height:none; }
+#editor .preview-card:fullscreen #video-preview { max-height:100%; }
+#editor .preview-card:fullscreen .player-controls { flex:none;padding:12px 20px; }
+#editor .preview-card:fullscreen .crop-seek { flex:none;padding:8px 20px 14px; }
+
+/* Inspector mirrors Merge: heading and actions are fixed, settings scroll. */
+#editor .editor-inspector-panel {
+  display:flex;flex-direction:column;grid-column:auto;overflow:hidden;
+  height:clamp(400px,58vh,560px);max-height:none;
+}
+#editor .editor-inspector-body { display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden; }
+#editor .editor-inspector-scroll {
+  min-height:0;flex:1 1 auto;overflow:auto;overscroll-behavior:contain;
+  scrollbar-color:#604880 #201929;display:flex;flex-direction:column;
+  gap:10px;padding:11px;
+}
+#editor .editor-inspector-scroll > * { flex:none;min-width:0; }
+#editor .editor-inspector-actions {
+  flex:none;display:flex;flex-direction:column;gap:9px;padding:10px 11px;
+  border-top:1px solid var(--editor-border);background:#181321;
+}
+#editor .source-card { display:flex;align-items:flex-start;gap:7px;padding:0 0 9px;margin:0;background:none;border:0;border-bottom:1px solid var(--editor-border);border-radius:0; }
+#editor .source-icon { display:grid;place-items:center;flex:none;width:26px;height:26px;background:#34264c;color:#d2b9ff;border-radius:5px; }
+#editor .source-details { flex:1;gap:4px;min-width:0; }
+#editor .source-details strong { font-size:12px;line-height:1.4;overflow-wrap:anywhere; }
+#editor .source-details span { color:#b9a9cb;font-size:10px;line-height:1.4;overflow-wrap:anywhere; }
+#editor #change-video-button { flex:none;font-size:10px;color:#cbb9ec;padding:3px 0;margin:0; }
+#editor .inspector-details { margin:0;padding:6px 8px;background:var(--editor-card);border-color:#3c304e;border-radius:6px; }
+#editor .inspector-detail-row { padding:5px 0;font-size:11px;line-height:1.4;border-color:#362b49; }
+#editor .inspector-detail-row span:first-child { color:#ad9fc0; }
+#editor .trim-inspector { display:grid;gap:9px;min-width:0; }
+#editor .editor-settings-title { color:#d8c6f0;font-size:11px;line-height:1.4;margin:0; }
+#editor .edit-mode-card { display:grid;grid-template-columns:1fr;gap:6px;margin:0;padding:0;border:0;background:transparent; }
+#editor .edit-mode-option { min-width:0;gap:7px;padding:8px;border:1px solid #534165;background:#1c1627;border-radius:6px; }
+#editor .edit-mode-option:has(input:checked) { background:#35234d;border-color:#bd9aff;box-shadow:inset 0 0 0 1px #bd9aff55; }
+#editor .edit-mode-option > span { min-width:0;gap:4px; }
+#editor .edit-mode-option strong { color:#e6d9f7;line-height:1.4;font-size:11px; }
+#editor .edit-mode-option strong .soleus-icon { width:14px;height:14px;color:var(--editor-accent); }
+#editor .edit-mode-option small { color:#c5b7d7;font-size:10px;line-height:1.45; }
+#editor .export-status-card { margin:0;padding:9px;min-height:0;border-radius:6px;border-color:#875ecb;background:#2d1e43; }
+#editor .export-status-card .mode-pill { display:inline-flex;align-items:center;gap:5px;border:0;border-radius:0;padding:0;background:none;font-size:11px;letter-spacing:0;color:#d1baff; }
+#editor .export-status-card .soleus-icon { width:15px;height:15px; }
+#editor .action-row { display:flex;flex-direction:column;align-items:stretch;gap:7px;margin:0; }
+#editor .estimate { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px; }
+#editor .estimate span { color:var(--editor-muted);font-size:11px;letter-spacing:0; }
+#editor .estimate strong { font-variant-numeric:tabular-nums;font-size:12px;text-align:right; }
+#editor .estimate small { grid-column:1/-1;color:#a49ab5;font-size:10px;line-height:1.4; }
+#editor .action-row button { min-width:0;width:100%;padding:9px 7px;font-size:11px; }
+#editor .action-row .primary-button,#editor .crop-actions .primary-button { padding:11px 7px; }
+#editor .progress-card { padding:7px 0 0;margin:0;border:0;background:transparent;border-radius:0; }
+#editor .progress-heading { color:#d4c6e7;gap:6px;margin-bottom:6px;font-size:10px; }
+#editor .progress-heading span { color:#baa1ec; }
+#editor .progress-track { height:7px;background:#362b49; }
+#editor #progress-fill { background:#ad85fa; }
+#editor .progress-card.completed .progress-heading strong { color:#67d89c; }
+#editor .cancel-button { color:#c5b2e7;font-size:10px;padding:3px 0;margin-top:6px; }
+
+/* Crop controls have their own scroll body and reachable Done/Export actions. */
+#editor.crop-mode .trim-inspector,
+#editor.crop-mode .action-row,
+#editor.crop-mode .editor-timeline-panel { display:none; }
+#editor .crop-panel { min-width:0;display:flex;flex-direction:column;gap:10px;padding:0;background:transparent; }
+#editor .crop-title { gap:7px; }
+#editor .crop-title-icon { width:26px;height:26px;border-radius:6px;background:#34264c;border:0;box-shadow:none; }
+#editor .crop-title h3 { font-size:12px;margin:0 0 2px; }
+#editor .crop-title div > span { font-size:10px;color:var(--editor-muted); }
+#editor .crop-compatibility { padding:8px;border-radius:6px; }
+#editor .crop-panel fieldset { gap:8px; }
+#editor .crop-label-row .soleus-icon { width:13px;height:13px; }
+#editor .crop-fields { gap:6px; }
+#editor .crop-fields input { padding:7px 6px;border-radius:6px;background:#181321;border-color:#635080;font-size:12px; }
+#editor .crop-presets { gap:5px; }
+#editor .crop-presets button { min-height:29px;border-radius:6px; }
+#editor .crop-fill-options { gap:5px;margin-top:2px; }
+#editor .crop-fill-option { padding:5px 3px 7px;border-radius:6px;gap:4px; }
+#editor .crop-fill-name { font-size:10px; }
+#editor .crop-fill-option small { font-size:9px; }
+#editor .crop-fill-position { padding:7px;border-radius:6px; }
+#editor .crop-hint { min-height:0; }
+#editor .crop-output { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;padding:8px;border-radius:6px; }
+#editor .crop-output > span { color:var(--editor-muted);letter-spacing:0;font-size:10px; }
+#editor .crop-output strong { font-size:14px;letter-spacing:0;text-align:right; }
+#editor .crop-output small { grid-column:1/-1; }
+#editor #crop-encoding-status { color:#d1baff;font-weight:650; }
+#editor #crop-encoding-status[data-state="warning"] { color:#f0c890; }
+#editor .crop-notice { border:1px solid #48375f;border-radius:6px;padding:8px;background:#211830; }
+#editor .crop-notice strong { color:#d1baff; }
+#editor .crop-actions { display:grid;gap:7px; }
+#editor .crop-actions button { width:100%;padding:9px 7px;font-size:11px; }
+#editor .crop-actions #crop-done { border-color:#9b72ff;background:linear-gradient(135deg,#a17aff,#8052df);color:white; }
+#editor .crop-actions #crop-done:hover:not(:disabled) { background:linear-gradient(135deg,#b194ff,#9167eb); }
+#editor .crop-actions #crop-done.crop-done-saved { border-color:#55505f;background:#393641;color:#e2dfea;box-shadow:none; }
+#editor .crop-actions #crop-done.crop-done-saved:hover:not(:disabled) { background:#45414d; }
+
+/* Trim's existing time fields and range controls use the full-width timeline.
+   No change to range geometry, pointer events, or trim/split calculations. */
+#editor .editor-timeline-panel { padding:0;overflow:visible; }
+#editor .editor-timeline-panel .trim-card { padding:11px 12px 12px;margin:0;border:0;background:transparent;border-radius:0; }
+#editor .editor-timeline-panel .trim-card > .time-fields {
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) minmax(95px,.4fr);
+  align-items:end;gap:12px;min-width:0;
+}
+#editor .editor-timeline-panel .time-group { min-width:0; }
+#editor .time-group-title { color:#b3a3c9;font-size:10px;letter-spacing:.5px;margin-bottom:6px; }
+#editor .time-code input { padding:7px 4px;border-radius:6px;background:#181321;border-color:#534165;font-size:13px;color:#f0eafd; }
+#editor .time-code small { color:#ad9fc0; }
+#editor .time-code b,#editor .range-separator { color:#a398b8; }
+#editor .duration-box { min-width:0;padding:8px 10px;border:1px solid #48375f;background:#211830;border-radius:6px;align-self:center;gap:5px; }
+#editor .duration-box span { color:#b3a3c9;letter-spacing:.3px;white-space:nowrap;font-size:9px; }
+#editor .duration-box strong { font-size:14px;overflow-wrap:anywhere; }
+#editor .editor-timeline-panel .range-wrap { margin-top:12px; }
+#editor .range-labels { color:#c6b6df;font-size:10px;letter-spacing:0; }
+#editor #total-duration { color:#bfb3d0;font-variant-numeric:tabular-nums;white-space:nowrap; }
+#editor .range-menu-button { display:grid;place-items:center;color:#d9caef;background:#211a2c;border-color:#49385f; }
+#editor .range-menu-button:hover,#editor .range-menu-button[aria-expanded="true"] { background:#34264b;border-color:#9b72ff; }
+#editor .editor-timeline-panel .range-track::before { background:#3b304b; }
+#editor .editor-timeline-panel .range-track.remove-mode::before { background:#9b72ff; }
+#editor .editor-timeline-panel .range-track.remove-mode .range-selected { background:#46505f; }
+#editor .range-hints { color:#ab9ac1; }
+#editor .editor-timeline-panel .mark-actions,#editor .editor-timeline-panel .quick-actions { gap:6px;margin-top:8px; }
+#editor .mark-button,#editor .chip-button,#editor .preview-range-button {
+  display:inline-flex;align-items:center;gap:5px;padding:7px 9px;
+  border:1px solid #49385f;background:#211a2c;border-radius:5px;color:#dfd0f4;font-size:11px;line-height:1.3;
+}
+#editor .mark-button:hover,#editor .chip-button:hover,#editor .preview-range-button:hover { background:#34264b;border-color:#8f71c6; }
+#editor .mark-button > span { display:flex;color:var(--editor-accent); }
+#editor .mark-button .soleus-icon,#editor .chip-button .soleus-icon,#editor .preview-range-button .soleus-icon { width:14px;height:14px; }
+#editor .mark-help,#editor .quick-actions > span { color:var(--editor-muted);font-size:10px;line-height:1.5; }
+#editor .editor-timeline-panel .stream-options-panel {
+  width:min(360px,calc(100vw - 48px));max-height:min(360px,65vh);
+  padding:10px;border-color:#655083;background:#21182e;border-radius:9px;
+  box-shadow:0 12px 34px #000a;
+}
+#editor .stream-options-heading { color:#eee3ff;margin-bottom:8px; }
+#editor .stream-tool-option { padding:8px;gap:8px;border-radius:6px;background:#261e32;border-color:#493a50;color:#eee3ff; }
+#editor .stream-tool-option:hover { background:#35234d;border-color:#a884ed; }
+#editor .stream-tool-option small,#editor .split-help { color:#bcaec9; }
+#editor .split-config-heading { color:#e8d8ff; }
+#editor .split-back-button { color:#decdf8;background:#2c2043;border-color:#6e5292; }
+#editor .split-duration-label { color:#c8b7db; }
+#editor .split-time-fields { width:100%;min-width:0; }
+#editor .split-time-fields .time-code label { width:auto;min-width:0; }
+#editor .split-button { width:100%; }
+
+/* Selection playback modal and empty-state accents follow Soleus purple. */
+.selection-preview-window { background:#171320;border-color:#48375f;border-radius:12px; }
+.selection-preview-header .eyebrow { color:#b697ff; }
+.selection-preview-header p,#selection-preview-time { color:#bfb3d0; }
+.selection-preview-window .secondary-button { background:#211a2d;border-color:#554071;color:#e4d7f7; }
+#selection-preview-video { background:#0c0a11; }
+.empty-state { border-color:#49385f;background:#171320; }
+.empty-icon { background:#21182e;color:#c5a8ff;border:1px solid #3d2e53; }
+.empty-state p,.supported { color:#a49ab5; }
+
+/* Same sizing strategy as Merge at the application's 960px minimum width. */
+@media(max-width:1050px){
+  #editor .editor-top-grid { grid-template-columns:minmax(175px,.8fr) minmax(290px,1.4fr) minmax(215px,.94fr);gap:8px; }
+  #editor .media-bin-item { grid-template-columns:48px minmax(0,1fr);gap:5px; }
+  #editor .player-controls { padding-inline:5px; }
+  #editor .editor-timeline-panel .trim-card > .time-fields { gap:8px; }
+}
