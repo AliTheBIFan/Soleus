@@ -25,7 +25,7 @@ Object.assign(soleusIcons, {
 function soleusIcon(name) { return '<svg class="soleus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + soleusIcons[name] + '</svg>'; }
 const $ = id => document.getElementById(id);
 for (const element of document.querySelectorAll("[data-media-icon]")) element.innerHTML = soleusIcon(element.dataset.mediaIcon);
-const runtimeInfo = $("runtime-info");
+
 const status = $("app-status");
 const importButton = $("import-button");
 const emptyImportButton = $("empty-import-button");
@@ -774,6 +774,14 @@ function showStreamTool(tool = "menu") {
   $("distance-config-panel").hidden = tool !== "distance";
   openSplitToolButton.hidden = $("open-distance-tool").hidden = tool !== "menu";
 }
+document.addEventListener("pointerdown", event => {
+  if (streamOptionsPanel.hidden) return;
+  if (!streamOptionsPanel.contains(event.target) && !streamOptionsButton.contains(event.target)) {
+    streamOptionsPanel.hidden = true;
+    streamOptionsButton.setAttribute("aria-expanded", "false");
+    showStreamTool();
+  }
+});
 streamOptionsButton.addEventListener("click", () => {
   const open = streamOptionsPanel.hidden;
   streamOptionsPanel.hidden = !open;
