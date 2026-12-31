@@ -395,7 +395,7 @@ test("Symmetric resize opens beside its control, shows the active mode and resiz
   el("crop-symmetry").click();
   assert.equal(el("crop-symmetry-menu").hidden,false);
   const both=document.querySelector('[data-symmetry="both"]');
-  both.click();
+  el("crop-symmetry-menu").fire("click",{target:both});
   assert.equal(el("crop-symmetry").getAttribute("aria-pressed"),"true");
   assert.equal(both.getAttribute("aria-pressed"),"true");
   assert.equal(both.classList.contains("selected"),true);
