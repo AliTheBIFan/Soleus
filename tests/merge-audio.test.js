@@ -9,7 +9,7 @@ const path=require("node:path");
 const os=require("node:os");
 
 const video=(overrides={})=>({index:0,codec_type:"video",codec_name:"h264",width:160,height:96,pix_fmt:"yuv420p",time_base:"1/12800",duration:"1",extradata_hash:"v",...overrides});
-const audio=(overrides={})=>({index:1,codec_type:"audio",codec_name:"aac",profile:"LC",sample_rate:"48000",channels:2,channel_layout:"stereo",time_base:"1/48000",extradata_hash:"a",...overrides});
+const audio=(overrides={})=>({index:1,codec_type:"audio",codec_name:"aac",profile:"LC",sample_rate:"48000",channels:2,channel_layout:"stereo",time_base:"1/48000",extradata_hash:"a",extradata_size:5,extradata:"\n00000000: 1190 56e5 00                             ..V..\n",...overrides});
 const source=(file,streams)=>({file,duration:1,format:{size:"1000",format_name:"mov,mp4"},streams});
 const a=source("a.mp4",[video(),audio()]), b=source("b.mp4",[video()]);
 const match={kind:"silence",codec:"aac",sampleRate:48000,channels:2};
@@ -107,8 +107,9 @@ test("actual track repairs: remove, match silence (both AAC header forms), conve
     ffmpeg(["-i",av,"-map","0:a:0","-c","copy","-f","adts",adts]);
     ffmpeg(["-i",av,"-i",adts,"-map","0:v:0","-map","1:a:0","-c","copy",fromAdts]);
     assert.equal(probe(fromAdts,["-show_streams"]).streams.find(t=>t.codec_type==="audio").extradata_size,2);
-    const asc=await out("filled-asc",match,[fromAdts,silent]);
-    assert.deepEqual(hashes(asc.file),[...hashes(fromAdts),...hashes(silent)]);
+    const asc=await out("filled-asc",match,[silent,fromAdts]);
+    assert.deepEqual(hashes(asc.file),[...hashes(silent),...hashes(fromAdts)]);
+    assert.deepEqual(packets(asc.file).slice(-packets(fromAdts).length),packets(fromAdts));
     const mp3Match={kind:"silence",codec:"mp3",sampleRate:44100,channels:1};
     const mp3Filled=await out("mp3-silence",mp3Match,[mp3,silent,mp3]);
     assert.equal(mp3Filled.result.audioReencoded,false);
@@ -158,4 +159,68 @@ test("actual track repairs: remove, match silence (both AAC header forms), conve
     assert.deepEqual(await fs.readFile(av),before);
     assert.equal((await fs.readdir(dir)).some(n=>n.startsWith(".soleus-merge-")),false);
   } finally {await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test("regression: first clip has no audio, second AAC-LC mono 44.1 kHz with equivalent but different ASC",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"soleus-aac-regression-"));
+  try{
+    const silent=path.join(dir,"video only.mp4"), native=path.join(dir,"native.mp4");
+    ffmpeg(["-f","lavfi","-i","testsrc2=s=160x96:r=25:d=3.2","-c:v","libx264","-pix_fmt","yuv420p",silent]);
+    const make=(file,channels=1,pce=false)=>ffmpeg(["-f","lavfi","-i","testsrc2=s=160x96:r=25:d=2.4","-f","lavfi","-i","sine=frequency=523:sample_rate=44100","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac","-ac",String(channels),...(pce?["-aac_pce","1"]:[]),"-t","2.4",file]);
+    make(native);
+    const audioMeta=file=>probe(file,["-select_streams","a:0","-show_streams","-show_data_hash","sha256"]).streams[0];
+    // Change only the decoder metadata in an MP4 esds descriptor; no
+    // packet is changed. Both configurations are ordinary AAC-LC. In
+    // the old build this file triggers the user's exact export error.
+    const padded=path.join(dir,"padded ASC.mp4");
+    const bytes=await fs.readFile(native);
+    const header=Buffer.from("120856e500","hex");
+    const esds=bytes.indexOf(Buffer.from("esds")), offset=bytes.indexOf(header,esds);
+    assert.ok(esds>0 && offset>esds && offset-esds<128);
+    Buffer.from("1208000000","hex").copy(bytes,offset);
+    await fs.writeFile(padded,bytes);
+    assert.notEqual(audioMeta(padded).extradata_hash,audioMeta(native).extradata_hash);
+    assert.equal(audioMeta(padded).profile,"LC");
+    assert.deepEqual(packets(padded),packets(native));
+    assert.ok(peak(padded,.5)>1000);
+    const mono={kind:"silence",codec:"aac",sampleRate:44100,channels:1};
+    const run=async(name,files,repair,silentAt,toneAt)=>{
+      const plan=await inspectMerge(files,repair);
+      assert.ok(plan.canCopy,plan.repairError||plan.reason);
+      assert.equal(plan.repairOptions.match.codec,"aac");
+      const output=path.join(dir,name+plan.extension);
+      const originals=await Promise.all([...new Set(files)].map(async file=>[file,await fs.readFile(file)]));
+      const result=await mergeVideo({jobId:name,files,outputPath:output,mode:"copy",audioRepair:repair});
+      assert.equal(result.mode,"copy");
+      assert.equal(result.audioReencoded,false);
+      assert.deepEqual(hashes(output),files.flatMap(hashes));
+      const joined=packets(output);
+      const first=files[0],last=files.at(-1);
+      if(first!==silent)assert.deepEqual(joined.slice(0,packets(first).length),packets(first));
+      if(last!==silent)assert.deepEqual(joined.slice(-packets(last).length),packets(last));
+      for(const file of [...new Set(files.filter(file=>file!==silent))]){
+        const original=packets(file);
+        // Each original packet sequence has to occur unchanged at least
+        // once for each use of this clip on the timeline.
+        const count=joined.reduce((n,value,i)=>n+(value===original[0]&&original.every((hash,j)=>joined[i+j]===hash)?1:0),0);
+        assert.ok(count>=files.filter(f=>f===file).length);
+      }
+      assert.equal(audioMeta(output).channels,repair.channels);
+      assert.equal(Number(audioMeta(output).sample_rate),repair.sampleRate);
+      assert.ok(peak(output,silentAt)<20);
+      assert.ok(peak(output,toneAt)>1000);
+      for(const [file,original] of originals)assert.deepEqual(await fs.readFile(file),original);
+    };
+    await run("first-silent",[silent,padded],mono,.5,3.7);
+    await run("last-silent",[padded,silent],mono,2.9,.5);
+    await run("different-asc-repeated",[silent,padded,native,padded],mono,.5,3.7);
+    for(const channels of [1,2]){
+      const pce=path.join(dir,"pce-"+channels+".mp4");
+      make(pce,channels,true);
+      const plan={...mono,channels};
+      await run("pce- first-"+channels,[silent,pce],plan,.5,3.7);
+      await run("pce-last-"+channels,[pce,silent],plan,2.9,.5);
+    }
+    assert.equal((await fs.readdir(dir)).some(n=>n.startsWith(".soleus-merge-")),false);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });

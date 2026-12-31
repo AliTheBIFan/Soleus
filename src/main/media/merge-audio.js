@@ -2,6 +2,7 @@
 
 const path = require("node:path");
 const { describe } = require("./merge-compatibility");
+const {aacLcConfig,sameDecoderConfiguration}=require("./aac-config");
 
 // A fixed list of encoders and parameters, rather than accepting FFmpeg
 // arguments from the renderer. Filter options are built only from these values.
@@ -61,13 +62,20 @@ function repairOptions(sources, encoders=DEFAULT_ENCODERS) {
   })) : [];
   const present = tracks.flatMap(a=>a.slice(0,1));
   const first = targetFrom(present[0]);
-  const exact = first && formatFor(first.codec).match && encoders.has(formatFor(first.codec).encoder) &&
-    extra===0 && present.every(s=>matches(s,first)) &&
-    new Set(present.map(s=>s.extradata_hash??null)).size===1;
+  const common = first && extra===0 && present.every(s=>matches(s,first));
+  const supportedConfig = common && (first.codec!=="aac" || present.every(s=>aacLcConfig(s)));
+  const exact = supportedConfig && formatFor(first.codec).match && encoders.has(formatFor(first.codec).encoder) &&
+    present.every(s=>sameDecoderConfiguration(present[0],s));
   const match = eligible && exact ? {...first,kind:"silence",label:formatLabel(first)} : null;
+  const matchReason=match?null:!eligible?"Audio repair is unavailable for this track layout.":!present.length?"No existing audio track to match.":extra?
+    "Clips with multiple audio tracks cannot be matched by this option.":common && !supportedConfig?
+    "This AAC decoder configuration cannot be reproduced safely by the silence encoder. Use Convert audio only or remove audio.":
+    supportedConfig && formatFor(first.codec).match && !encoders.has(formatFor(first.codec).encoder)?
+    "The matching silence encoder is not available. Choose an available audio format or remove audio.":
+    "Existing audio does not share one supported decoder configuration. Convert audio only or remove it.";
   const preferred = first && formats.some(f=>f.codec===first.codec) ? first :
     formats.length ? {codec:formats.some(f=>f.codec==="aac")?"aac":formats[0].codec,sampleRate:48000,channels:2} : null;
-  return {eligible,hasAudio,missing,extra,canRemove:eligible&&hasAudio>0,match,formats,preferred,
+  return {eligible,hasAudio,missing,extra,canRemove:eligible&&hasAudio>0,match,matchReason,formats,preferred,
     unavailable:!eligible?"Audio repair supports one video track per clip, with no subtitles, cover art or other non-audio tracks. Those tracks are never silently removed.":null};
 }
 function validate(sources, repair, options) {
@@ -80,7 +88,7 @@ function validate(sources, repair, options) {
   // Pin the chosen target: reordering clips must never change the format or
   // implicitly authorize transcoding. Adding a mismatching clip invalidates it.
   if (!options.match || !["codec","sampleRate","channels"].every(k=>options.match[k]===repair[k])) {
-    return "The existing audio no longer matches the selected silence format. Edit the repair or choose Convert audio only.";
+    return "The existing audio no longer matches the selected silence format. "+(options.matchReason||"Edit the repair or choose Convert audio only.");
   }
   return null;
 }

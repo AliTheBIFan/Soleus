@@ -446,7 +446,7 @@
     let note="";
     if (kind==="silence") {
       repairDraft={kind,codec:options.match.codec,sampleRate:options.match.sampleRate,channels:options.match.channels};
-      note=countClips(options.missing)+" receive a newly encoded silent track ("+options.match.label+"). Existing video and audio are copied. Matching headers are verified before saving.";
+      note=countClips(options.missing)+" receive a newly encoded silent track ("+options.match.label+"). Existing video and audio are copied. Decoder compatibility is verified before saving.";
     } else if (kind==="remove") {
       repairDraft={kind};
       note="Remove sound from "+countClips(options.hasAudio)+". No video or audio re-encode. Video frames are preserved.";
@@ -470,7 +470,7 @@
     el("repair-remove").hidden=!options.canRemove && audioRepair?.kind!=="remove";
     el("repair-convert").hidden=!options.formats.length;
     text("repair-scope",countClips(clips.length)+" · "+options.hasAudio+" with audio · "+options.missing+" without audio");
-    text("repair-silence-note",options.match?"Match "+options.match.label+". Generate silence only for missing audio.":"Existing audio does not share one supported configuration. Convert audio only or remove it.");
+    text("repair-silence-note",options.match?"Match "+options.match.label+". Generate silence only for missing audio.":options.matchReason||"Existing audio does not share one supported configuration. Convert audio only or remove it.");
     const candidate=audioRepair?.kind;
     const validCandidate=candidate && !el("repair-"+candidate).hidden && !el("repair-"+candidate).disabled;
     const kind=validCandidate?candidate:!el("repair-silence").hidden&&!el("repair-silence").disabled?"silence":!el("repair-convert").hidden?"convert":"remove";

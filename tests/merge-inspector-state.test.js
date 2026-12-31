@@ -65,7 +65,7 @@ function fixture(benignDifferences=false,trackFix=false) {
   if(trackFix) for(const [index,codec,sampleRate,channels] of [[0,"aac",48000,2],[2,"mp3",44100,1]]) {
     importedFiles[index].streams.push({type:"audio",codec,sampleRate,channels});
     mediaSources[index].streams.push({codec_type:"audio",codec_name:codec,profile:codec==="aac"?"LC":null,channels,
-      channel_layout:channels===1?"mono":"stereo",sample_rate:String(sampleRate),time_base:"1/"+sampleRate,extradata_hash:codec==="aac"?"asc":null,duration:"10"});
+      channel_layout:channels===1?"mono":"stereo",sample_rate:String(sampleRate),time_base:"1/"+sampleRate,extradata_hash:codec==="aac"?"asc":null,extradata_size:codec==="aac"?5:0,extradata:codec==="aac"?"\n00000000: 1190 56e5 00                             ..V..\n":undefined,duration:"10"});
   }
   const requests=[],exports=[],timers=new Map();let timerId=0;
   const window={soleusMergeSequence:sequence,soleusMergeInspector:inspector,addEventListener(){},

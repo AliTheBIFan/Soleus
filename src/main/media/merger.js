@@ -4,6 +4,7 @@ const path = require("node:path");
 const { getMediaBinary } = require("./binaries");
 const { describe, timeBase } = require("./merge-compatibility");
 const { describeMerge, parseRepair, encoderArgs, layoutFor } = require("./merge-audio");
+const {aacLcConfig,sameDecoderConfiguration}=require("./aac-config");
 const { createHash } = require("node:crypto");
 
 const jobs = new Map();
@@ -59,7 +60,7 @@ function run(binary, args, job, onLine = () => {}, collect = false, onStderrLine
 }
 
 async function inspect(file, job) {
-  const data = JSON.parse(await run("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-show_data_hash", "sha256", "-of", "json", file], job, undefined, true));
+  const data = JSON.parse(await run("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-show_data", "-show_data_hash", "sha256", "-of", "json", file], job, undefined, true));
   const v = videoStream(data);
   if (!v || !positive(v.width) || !positive(v.height) || !positive(data.format?.duration)) {
     throw new Error(path.basename(file) + ": no usable video or duration.");
@@ -165,20 +166,11 @@ async function prepareCopy(sources, plan, directory, job, report) {
     const v = videoStream(source), a = audioStream(source);
     const generate = repair && repair.kind!=="remove" && !a;
     const args = ["-xerror","-i",source.file];
-    // AAC-LC is often stored with a two-byte AudioSpecificConfig instead
-    // of the native encoder's five-byte config. ADTS carries the same LC
-    // configuration and muxing it produces the two-byte form. No original
-    // audio is transcoded. The actual resulting hash must still match.
-    const adts=generate && repair.kind==="silence" && repair.codec==="aac" && Number(referenceAudio?.extradata_size)===2;
-    if (adts) {
-      const silent=path.join(directory,"silence-"+prepared.size+".aac");
-      await ffmpeg(["-f","lavfi","-i","anullsrc=r="+repair.sampleRate+":cl="+layoutFor(repair.channels),
-        "-t",String(source.duration),...encoderArgs(repair),"-f","adts","-n",silent],job,source.duration,()=>{});
-      args.push("-i",silent);
-    }
-    // Limit the *input* silence, not the output. -shortest or output -t can
-    // accidentally drop reordered video frames or cut a longer input track.
-    if (generate && !adts) args.push("-f","lavfi","-t",String(source.duration),"-i",
+    // Generate only missing audio. The reference AAC-LC may use a
+    // Program Config Element; reproduce that mode when necessary. Plain
+    // ASC headers with padding or an inactive SBR flag are equivalent,
+    // so no ADTS round-trip or packet-timestamp loss is needed.
+    if (generate) args.push("-f","lavfi","-t",String(source.duration),"-i",
       "anullsrc=r="+repair.sampleRate+":cl="+layoutFor(repair.channels));
     args.push("-map","0:" + v.index,"-c:v","copy","-map_chapters","-1");
     if (repair?.kind==="remove") args.push("-an");
@@ -186,8 +178,10 @@ async function prepareCopy(sources, plan, directory, job, report) {
       args.push("-map",a?"0:"+a.index:"1:a:0","-c:a","pcm_f32le",
         "-af","aresample="+repair.sampleRate+":async=1:first_pts=0,apad,atrim=duration="+source.duration,
         "-ar",String(repair.sampleRate),"-ac",String(repair.channels));
-    } else if (adts) args.push("-map","1:a:0","-c:a","copy","-bsf:a","aac_adtstoasc");
-    else if (generate) args.push("-map","1:a:0",...encoderArgs(repair));
+    } else if (generate) {
+      args.push("-map","1:a:0",...encoderArgs(repair));
+      if(repair.codec==="aac" && aacLcConfig(referenceAudio)?.pce)args.push("-aac_pce","1");
+    }
     else if (a) args.push("-map","0:"+a.index,"-c:a","copy");
     // Each clip must supply its own SPS/PPS(/VPS), not the first clip's
     // extradata. avc3/hev1 explicitly permit in-band parameter sets in MP4.
@@ -223,13 +217,12 @@ function checkCopyInputs(sources) {
       throw new Error("Stream copy could not align track order, codecs or packet time bases. No output was saved.");
     }
   }
-  // Audio codecs can have global decoder configuration (AAC ASC, Vorbis
-  // codebooks, etc.). A different hash is not itself a preflight blocker.
-  // After remuxing, however, we must not interpret packets using an unrelated
-  // global audio header. If it is still different, fail safely, not silently.
+  // Exact match or proven decoder-equivalent AAC-LC configuration. Do not
+  // reject harmless ASC padding/comments, or ignore real channel-map,
+  // frame-length or profile differences merely to get an output file.
   const audio = sources.map(audioStream).filter(Boolean);
-  if (audio.length > 1 && new Set(audio.map(s=>s.extradata_hash ?? null)).size > 1) {
-    throw new Error("Could not verify a common audio decoder configuration after stream-copy preparation. No output was saved. Choose Convert audio only in Edit tracks, or explicitly allow re-encode.");
+  if (audio.length > 1 && !audio.every(s=>sameDecoderConfiguration(audio[0],s))) {
+    throw new Error("The prepared "+audio[0].codec_name.toUpperCase()+" tracks have different decoder settings that cannot safely share one output track. No output was saved. Choose Convert audio only in Edit tracks.");
   }
 }
 
@@ -406,6 +399,12 @@ async function mergeVideo({ jobId, files, outputPath, mode, audioRepair=null, on
     }
     if (mode === "copy" || repair) {
       verifyTrackStructure(copyInputs,verified,repair?.kind==="convert"?repair:null);
+      // The muxer must retain a decoder configuration compatible with
+      // every copied AAC track, not just the advertised rate/channels.
+      if (repair?.kind==="silence" && repair.codec==="aac" &&
+          !copyInputs.every(s=>sameDecoderConfiguration(audioStream(s),audioStream(verified)))) {
+        throw new Error("The final AAC track does not preserve a common decoder configuration. No output was saved.");
+      }
       if (plan.copy.verify || repair) await verifyCopy(videoVerificationSources,verified,job,p=>report(copyEnd + p*(99-copyEnd)),copyInputs);
     }
     if (job.canceled) throw new Error("Merge canceled.");
