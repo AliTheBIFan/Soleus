@@ -11,7 +11,7 @@
   let jobId = null, cancelRequested = false, shouldPlay = false, pendingSeek = 0, generation = 0, loadedUrl = "";
   const indexOf = id => clips.findIndex(clip => clip.id === id);
   const sourceTracks = file => (file.streams || []).filter(stream => stream.type === "audio");
-  const valid = file => Number(file.duration) > 0 && Number.isFinite(Number(file.duration)) && file.streams.some(stream => stream.type === "video");
+  const valid = file => Number(file.duration) > 0 && Number.isFinite(Number(file.duration)) && file.streams.some(stream => stream.type === "audio" || stream.type === "video" && !stream.attachedPic);
   const sum = values => values.reduce((total, value) => total + value, 0);
   const videoDuration = () => sum(clips.map(clip => Number(clip.file.duration)));
   const offset = index => sum(clips.slice(0, Math.max(0, index)).map(clip => Number(clip.file.duration)));
@@ -221,7 +221,8 @@
   }
   function resetPlayer() {
     generation++;shouldPlay=false;playing=null;loadedUrl="";player.pause();player.removeAttribute("src");player.load();
-    playerEmpty("Source preview","Add videos to the audio timeline");text("preview-label","Source preview");updateTime();updateSelection();
+    preview.classList.remove("audio-only-source");el("audio-preview").hidden=true;
+    playerEmpty("Source preview","Add media to the audio timeline");text("preview-label","Source preview");updateTime();updateSelection();
   }
   function tryPlay(token) {
     if(token!==generation||!active||!shouldPlay)return;
@@ -231,12 +232,16 @@
     const clip=clips[indexOf(id)];if(!clip)return resetPlayer();
     const token=++generation;player.pause();playing=id;shouldPlay=play;pendingSeek=time;
     text("preview-label",clip.file.name);
+    const hasVideo=clip.file.streams.some(stream=>stream.type==="video"&&!stream.attachedPic);
+    preview.classList.toggle("audio-only-source",!hasVideo);el("audio-preview").hidden=hasVideo;
     if(loadedUrl!==clip.file.fileUrl||player.error){loadedUrl=clip.file.fileUrl;playerEmpty("Loading preview…",clip.file.name);player.src=loadedUrl;player.load();}
     else if(player.readyState>=1){player.currentTime=Math.min(time,Number.isFinite(player.duration)?player.duration:time);if(play)tryPlay(token);}
     updateTime(time);updateSelection();
   }
   player.addEventListener("loadedmetadata",()=>{
     if(!active||!playing)return;
+    const clip=clips[indexOf(playing)],hasVideo=clip?.file.streams.some(stream=>stream.type==="video"&&!stream.attachedPic);
+    preview.classList.toggle("audio-only-source",!hasVideo);el("audio-preview").hidden=!!hasVideo;
     el("player-empty").hidden=true;player.currentTime=Math.min(pendingSeek,Number.isFinite(player.duration)?player.duration:pendingSeek);
     if(shouldPlay)tryPlay(generation);updateTime();
   });
@@ -281,14 +286,14 @@
     const locked=busy||importing;otherNav.forEach(item=>{item.disabled=locked;});el("import").disabled=locked;renderMedia();renderTrack();
   }
   el("import").addEventListener("click",async()=>{
-    if(busy||importing)return;importing=true;lock();msg("Reading video files…");
+    if(busy||importing)return;importing=true;lock();msg("Reading media files…");
     try{
-      const result=await window.soleus.media.importMergeVideos();
+      const result=await window.soleus.media.importMedia();
       if(result.canceled){msg("Import canceled.");return;}
       mediaLibrary.import(result.files);
       if(result.files.some(file=>clips.some(clip=>clip.file.path===file.path))){clips.forEach(clip=>{clip.file=mediaLibrary.get(clip.file.path)||clip.file;});changed();}
-      msg(result.errors.length?result.errors.join(" · "):result.files.length+" video(s) imported. Add them to the timeline.",!!result.errors.length);
-    }catch(error){msg(error.message||"Could not import videos.",true);}finally{importing=false;lock();}
+      msg(result.errors.length?result.errors.join(" · "):result.files.length+" media file(s) imported. Add them to the timeline.",!!result.errors.length);
+    }catch(error){msg(error.message||"Could not import media.",true);}finally{importing=false;lock();}
   });
   el("export").addEventListener("click",async()=>{
     if(busy||importing||checking||!plan?.ready)return;

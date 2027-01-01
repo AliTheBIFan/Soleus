@@ -151,6 +151,10 @@ async function saveTrimVersion(source, range, mode) {
   return {file, reused: false};
 }
 function selectEditorMedia(file) {
+  if (editor.classList.contains("crop-mode") && !file.streams?.some(stream => stream.type === "video" && !stream.attachedPic)) {
+    setMessage("Crop and Rotate require a video source. Audio files can be trimmed in the Trim panel.", "error");
+    return;
+  }
   automaticCropSource = null;
   if (currentFile !== file) renderFile(file);
   setMessage("Previewing " + file.name + ".", "success");
@@ -414,7 +418,7 @@ function renderMediaBin() {
   const oldScroll = mediaLibrary.scrollPosition();
   mediaBinList.replaceChildren();
   syncMediaFilter("editor-media");
-  const files = mediaLibrary.list();
+  const files = mediaLibrary.list().filter(file => !editor.classList.contains("crop-mode") || file.streams?.some(stream => stream.type === "video" && !stream.attachedPic));
   mediaCount.textContent = files.length + (files.length === 1 ? " file" : " files");
   mediaBin.hidden = false;
   if (!files.length) {
@@ -496,9 +500,6 @@ function renderFile(file) {
   videoPreview.pause();
   videoPreview.src = file.fileUrl;
   videoPreview.load();
-  previewPlaceholder.hidden = false;
-  previewPlaceholder.innerHTML = '<span class="preview-empty-icon">'+soleusIcon("player")+'</span><strong>Loading preview…</strong><small>Preparing the selected video.</small>';
-  playerStatus.textContent = "Loading preview…";
   playbackTime.textContent = `00:00:00.000 / ${formatTime(durationSeconds)}`;
   playheadRange.value = "0";
   playheadIndicator.style.left = "0%";
@@ -506,8 +507,23 @@ function renderFile(file) {
   $("file-name").textContent = file.name;
   $("editor-preview-label").textContent = file.name;
   $("editor-preview-label").title = file.name;
-  const video = file.streams.find(stream => stream.type === "video");
-  const resolution = video?.width && video?.height ? `${video.width} × ${video.height}` : "Unknown resolution";
+  const video = file.streams.find(stream => stream.type === "video" && !stream.attachedPic);
+  const audioOnly = !video;
+  const stage = videoPreview.closest(".preview-stage");
+  stage?.classList.toggle("audio-only-source", audioOnly);
+  $("audio-preview-placeholder").hidden = !audioOnly;
+  previewPlaceholder.hidden = audioOnly;
+  if (audioOnly) {
+    $("audio-preview-placeholder").querySelector("strong").textContent = file.name;
+    $("audio-preview-placeholder").querySelector("small").textContent = "Audio-only source · " + (file.streams.find(stream => stream.type === "audio")?.codec || "Audio");
+    playerStatus.textContent = "Audio preview";
+  } else {
+    previewPlaceholder.innerHTML = '<span class="preview-empty-icon">'+soleusIcon("player")+'</span><strong>Loading preview…</strong><small>Preparing the selected video.</small>';
+    playerStatus.textContent = "Loading preview…";
+  }
+  stepBackButton.disabled = stepForwardButton.disabled = audioOnly;
+  splitVideoButton.disabled = audioOnly;
+  const resolution = video?.width && video?.height ? `${video.width} × ${video.height}` : (audioOnly ? "Audio-only" : "Unknown resolution");
   $("file-summary").textContent = `${formatBytes(file.size)} · ${formatTime(durationSeconds, false)} · ${resolution}`;
   totalDuration.textContent = formatTime(durationSeconds, false);
   $("start-hint").textContent = "00:00:00";
@@ -568,9 +584,9 @@ async function chooseVideo() {
   emptyImportButton.disabled = true;
   changeVideoButton.disabled = true;
   status.textContent = "Inspecting…";
-  setMessage("Choose a video. FFprobe is reading its streams…");
+  setMessage("Choose a video or audio file. FFprobe is reading its streams…");
   try {
-    const result = await window.soleus.media.importMergeVideos();
+    const result = await window.soleus.media.importMedia();
     if (result.canceled) {
       setMessage("No file selected.");
       status.textContent = currentFile ? "Video loaded" : "Ready";
@@ -579,10 +595,10 @@ async function chooseVideo() {
     mediaLibrary.import(result.files);
     if (!currentFile && result.files.length) renderFile(result.files[0]);
     status.textContent = currentFile ? "Video loaded" : "Ready";
-    setMessage(result.errors.length ? result.errors.join(" · ") : result.files.length + " video(s) available in Imported Videos.", result.errors.length ? "error" : "success");
+    setMessage(result.errors.length ? result.errors.join(" · ") : result.files.length + " media file(s) available in Imported Media.", result.errors.length ? "error" : "success");
   } catch (error) {
     status.textContent = "Error";
-    setMessage(error.message || "Could not inspect this video.", "error");
+    setMessage(error.message || "Could not inspect this media file.", "error");
   } finally {
     importButton.disabled = false;
     emptyImportButton.disabled = false;
@@ -695,6 +711,7 @@ async function exportTrim() {
 
 async function splitCurrentVideo() {
   if (!currentFile || isExporting) return;
+  if (!currentFile.streams?.some(stream => stream.type === "video" && !stream.attachedPic)) { setMessage("Equal Split is available for video files only.", "error"); return; }
   const segmentTime = readTime("split");
   if (!segmentTime.valid || segmentTime.seconds <= 0) {
     setMessage(segmentTime.valid ? "Segment duration must be greater than zero." : segmentTime.error, "error");

@@ -216,8 +216,15 @@
 
   function setMode(next) {
     if (isExporting || importButton.disabled || next === mode) return;
+    if (next === "crop" && currentFile && !currentFile.streams?.some(stream => stream.type === "video" && !stream.attachedPic)) {
+      const videoFile = mediaLibrary.list().find(file => file.streams?.some(stream => stream.type === "video" && !stream.attachedPic));
+      if (!videoFile) { setMessage("Crop and Rotate require a video source. Import a video or stay in Trim.", "error"); return; }
+      renderFile(videoFile);
+    }
     mode = next;
     const active = next === "crop";
+    $("editor-guide-open").dataset.guide = active ? "crop" : "trim";
+    renderMediaBin();
     editor.classList.toggle("crop-mode", active);
     navCrop.classList.toggle("active", active);
     navTrim.classList.toggle("active", !active);
