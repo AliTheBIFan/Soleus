@@ -64,11 +64,14 @@ test("Preview style matrix covers position, size, font, color, margin and burn p
   for(const setting of ["position","color","font-size","font","margin","padding-enabled","padding-position","padding-size","padding-color"])
     assert.match(html,new RegExp('id="stt-'+setting+'"'),"Missing setting "+setting);
   const overlay=extractFunction("updateOverlay");
-  for(const token of ["padding-size","padding-position","padTop","padBottom","totalHeight","fontFamily","unicodeBidi","scaledMargin","translateY(-50%)","stt-video-top","stt-video-height"])
+  for(const token of ["padding-size","padding-position","padTop","padBottom","totalHeight","fontFamily","unicodeBidi","scaledMargin","totalHeight*scale/288","canvasHeight/2","stt-video-top","stt-video-height"])
     assert.ok(overlay.includes(token),"Preview layout must account for "+token);
   assert.match(overlay,/pos==="top"/);
   assert.match(overlay,/pos==="center"/);
   assert.match(overlay,/pos==="bottom"/);
+  assert.match(overlay,/overlay\.style\.bottom=pos==="bottom"\?scaledMargin\+"px"/);
+  assert.match(js,/addEventListener\("input",updateOverlay\)/);
+  assert.match(html,/id="stt-font-size" type="number" min="1" max="200"/);
   assert.match(css,/\.stt-overlay\[data-color="yellow"\]/);
   assert.match(css,/\.stt-overlay\[data-color="black"\]/);
   for(const size of ["18","26","32","40"])assert.match(css,new RegExp('data-size="'+size+'"'));
