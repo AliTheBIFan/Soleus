@@ -70,8 +70,9 @@ test("STT actions are guarded and report cancellation and partial failures",()=>
   assert.match(js,/el\("context-menu"\)/);
   assert.match(js,/api\.importMedia\(\)/);
   assert.match(js,/const audioOnlyTarget=targets\(\)/);
-  assert.match(js,/el\("stt-audio-preview"\)/);
-  assert.doesNotMatch(js,/el\("audio-preview"\)/);
+  assert.match(js,/const el=id=>\$\("stt-"\+id\)/);
+  assert.match(js,/el\("audio-preview"\)/);
+  assert.match(section,/id="stt-audio-preview"/);
   assert.match(sttIpc,/results\.push\(\{id:item\.id,path:item\.file\.path,\.\.\.result\}\)/);
   assert.match(sttIpc,/results\.push\(\{id:item\.id,path:item\.file\.path,error:error\.message\}\)/);
 });
