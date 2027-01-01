@@ -97,13 +97,20 @@ function exportSettings(request) {
   if(!["fa","en","und"].includes(request.language))throw Error("Invalid subtitle language.");
   const result={mode,format,extension:"."+format,language:request.language,defaultTrack:request.defaultTrack===true};
   if(mode==="burn"){
-    if(![18,22,26,32,40].includes(request.fontSize)||!["bottom","top"].includes(request.position)||![18,23,28].includes(request.crf)||!["white","yellow"].includes(request.color)||!["Arial","Tahoma","DejaVu Sans"].includes(request.font))throw Error("Invalid burn-in subtitle style.");
-    Object.assign(result,{fontSize:request.fontSize,position:request.position,crf:request.crf,color:request.color,font:request.font});
+    if(![14,16,18,22,26,32,40].includes(request.fontSize)||!["bottom","center","top"].includes(request.position)||![18,23,28].includes(request.crf)||!["white","yellow","black"].includes(request.color)||!["Arial","Tahoma","DejaVu Sans","Vazirmatn","B Nazanin","B Koodak"].includes(request.font)||!Number.isInteger(request.margin)||request.margin<0||request.margin>500)throw Error("Invalid burn-in subtitle style.");
+    const padding=request.padding===true,paddingPosition=request.paddingPosition||"bottom",paddingSize=request.paddingSize??100,paddingColor=request.paddingColor||"black";
+    if(!["bottom","top","both"].includes(paddingPosition)||!Number.isInteger(paddingSize)||paddingSize<40||paddingSize>500||paddingSize%2!==0||!["black","white"].includes(paddingColor))throw Error("Invalid subtitle background padding.");
+    Object.assign(result,{fontSize:request.fontSize,position:request.position,crf:request.crf,color:request.color,font:request.font,margin:request.margin,padding,paddingPosition,paddingSize,paddingColor});
   }return result;
 }
 function styleFilter(s){
-  const color=s.color==="yellow"?"&H0000FFFF":"&H00FFFFFF";
-  return "subtitles=caption.srt:force_style='FontName="+s.font+",FontSize="+s.fontSize+",PrimaryColour="+color+",OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,Alignment="+(s.position==="top"?8:2)+",MarginV=18'";
+  const color=s.color==="yellow"?"&H0000FFFF":s.color==="black"?"&H00000000":"&H00FFFFFF";
+  const alignment=s.position==="top"?8:s.position==="center"?5:2;
+  const top=s.padding&&(s.paddingPosition==="top"||s.paddingPosition==="both")?s.paddingSize:0;
+  const bottom=s.padding&&(s.paddingPosition==="bottom"||s.paddingPosition==="both")?s.paddingSize:0;
+  const filters=[];if(top||bottom)filters.push("pad=iw:ih+"+(top+bottom)+":0:"+top+":color="+s.paddingColor);
+  filters.push("subtitles=caption.srt:force_style='FontName="+s.font+",FontSize="+s.fontSize+",PrimaryColour="+color+",OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,Alignment="+alignment+",MarginV="+s.margin+"'");
+  return filters.join(",");
 }
 async function saveExclusive(temp,target,job){
   check(job);

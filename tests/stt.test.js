@@ -60,6 +60,11 @@ test("Real subtitle exports: sidecars, selectable MKV and MP4, burn-in, cancella
     assert.deepEqual(await fs.readFile(source),before);assert.ok(!(await fs.readdir(dir)).some(f=>f.startsWith(".soleus-subtitle-")));
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+test("Burn-in settings validate font, alignment, margin and canvas padding",()=>{
+  const base={mode:"burn",format:"mkv",language:"fa",font:"Vazirmatn",fontSize:14,position:"center",color:"black",crf:23,margin:24,padding:true,paddingPosition:"both",paddingSize:100,paddingColor:"white"};
+  const accepted=speech.exportSettings(base);assert.equal(accepted.position,"center");assert.equal(accepted.padding,true);assert.equal(accepted.paddingPosition,"both");
+  assert.throws(()=>speech.exportSettings({...base,font:"Arial,evil"}),/style/);assert.throws(()=>speech.exportSettings({...base,paddingSize:41}),/padding/);
+});
 test("FFmpeg transcription prep keeps delayed speech aligned; worker protocol, errors and cancellation are enforced",{skip:process.platform==="win32",timeout:120000},async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"soleus-stt-protocol-"));
   const originalLocations=models.locations,originalUnpack=models.unpackModels;
