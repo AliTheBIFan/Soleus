@@ -43,10 +43,6 @@ jobs:
       - name: Run STT UI, accessibility and responsive-layout regression tests
         run: npm run test:stt-ui
       - name: Run STT engine, subtitle and real FFmpeg export tests
-        env:
-          SOLEUS_FFMPEG_DIR: /usr/bin
         run: npm run test:stt
       - name: Run complete project regression suite
-        env:
-          SOLEUS_FFMPEG_DIR: /usr/bin
         run: npm test
