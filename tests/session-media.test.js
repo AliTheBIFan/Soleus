@@ -39,7 +39,8 @@ test("Exact Cut honors sub-keyframe timestamps and Equal Split forces keyframes 
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"soleus-exact-trim-test-"));
  try{
   const source=path.join(dir,"long-gop.mp4");
-  ffmpeg(["-f","lavfi","-i","testsrc2=size=160x120:rate=10:duration=4","-c:v","libx264","-g","40","-keyint_min","40","-sc_threshold","0","-bf","0","-pix_fmt","yuv420p",source]);
+  ffmpeg(["-f","lavfi","-i","testsrc2=size=160x120:rate=10:duration=4","-f","lavfi","-i","anullsrc=r=48000:cl=stereo",
+   "-t","4","-c:v","libx264","-g","40","-keyint_min","40","-sc_threshold","0","-bf","0","-pix_fmt","yuv420p","-c:a","aac",source]);
   const original=await fs.readFile(source),out=path.join(dir,"exact.mp4");
   await trimVideo({jobId:"exact-cut",inputPath:source,outputPath:out,start:1.3,end:2.7,duration:4,mode:"keep",quality:"exact",onProgress:()=>{}});
   assert.equal(frameHashes(out).length,14);

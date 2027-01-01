@@ -183,7 +183,7 @@ function registerMediaHandlers() {
       const result = await trimVideo({
         jobId: request.jobId, inputPath: selectedPath, outputPath: intermediate,
         start: request.start, end: request.end, duration: request.duration, mode, quality,
-        onProgress: percent => {}
+        onProgress: percent => {
           if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent: combined ? percent / 2 : percent });
         }
       });

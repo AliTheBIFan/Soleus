@@ -73,14 +73,15 @@ function reencodeCodecArgs(inputPath,metadata){
  else if(ext===".opus"||ext===".webm")audio={codec:"libopus",options:[["-b:a","160k"]]};
  else if(ext===".wma")audio={codec:"wmav2",options:[["-b:a","192k"]]};
  const args=["-c","copy"];let vi=0,ai=0;
+ const scoped=(option,type,index)=>option.includes(":")?option+":"+index:option+":"+type+":"+index;
  for(const stream of metadata.streams||[]){
   if(stream.codec_type==="video"){
    const i=vi++;
    if(stream.disposition?.attached_pic===1)args.push("-c:v:"+i,"copy");
-   else{args.push("-c:v:"+i,video.codec);for(const [o,v] of video.options)args.push(o+":v:"+i,v);}
+   else{args.push("-c:v:"+i,video.codec);for(const [o,v] of video.options)args.push(scoped(o,"v",i),v);}
   }else if(stream.codec_type==="audio"){
    const i=ai++;args.push("-c:a:"+i,audio.codec);
-   for(const [o,v] of audio.options)args.push(o+":a:"+i,v);
+   for(const [o,v] of audio.options)args.push(scoped(o,"a",i),v);
   }
  }
  return args;

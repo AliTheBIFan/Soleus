@@ -99,7 +99,7 @@ class MediaSession {
         await trimVideo({
           jobId, inputPath: source.path, outputPath, start: request.start,
           end: Math.min(request.end, source.duration), duration: source.duration, mode: request.mode,
-          quality: request.quality == null ? "stream-copy" : request.quality, onProgress: () => {}
+          quality, onProgress: () => {}
         });
       } else {
         rotationResult = await rotateVideo({
