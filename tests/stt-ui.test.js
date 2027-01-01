@@ -6,7 +6,9 @@ const fs=require("node:fs");
 const html=fs.readFileSync("src/renderer/index.html","utf8");
 const js=fs.readFileSync("src/renderer/scripts/stt.js","utf8");
 const css=fs.readFileSync("src/renderer/styles/stt.css","utf8");
-const section=html.match(/<section id="stt-workspace"[\s\S]*?(?=<\/section>\s*<section class="editor-panel stt-queue-panel")/)?.[0]||"";
+const sectionStart=html.indexOf('<section id="stt-workspace"');
+const sectionEnd=html.indexOf('<dialog class="stt-guide-dialog"',sectionStart);
+const section=sectionStart>=0&&sectionEnd>sectionStart?html.slice(sectionStart,sectionEnd):"";
 const ids=[...section.matchAll(/\bid="(stt-[^"]+)"/g)].map(m=>m[1]);
 
 test("STT workspace exposes unique, labelled controls for every user workflow",()=>{
@@ -42,7 +44,7 @@ test("STT UI handles loading, playback, fullscreen, seeking and preview failures
   assert.match(js,/readyState>=1/);
   assert.match(js,/Preview unavailable/);
   assert.match(js,/dir="auto"/);
-  assert.match(js,/unicode-bidi:plaintext/);
+  assert.match(css,/unicode-bidi:plaintext/);
 });
 
 test("STT actions are guarded and report cancellation and partial failures",()=>{
