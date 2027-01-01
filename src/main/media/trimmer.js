@@ -4,6 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { getMediaBinary } = require("./binaries");
 const { cropVideo } = require("./cropper");
+const { probeVideo } = require("./probe");
 const ffmpegPath = getMediaBinary("ffmpeg");
 const activeJobs = new Map();
 
@@ -53,7 +54,43 @@ function runFfmpeg(args, jobId, onProgress, progressStart, progressWeight, total
   });
 }
 
-function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = "keep", crop = null, onProgress }) {
+function normalizeQuality(value){
+ if(value==null||value==="stream-copy")return "stream-copy";
+ if(value==="exact")return "exact";
+ throw new Error("Unknown trim quality mode.");
+}
+function reencodeCodecArgs(inputPath,metadata){
+ const ext=path.extname(inputPath).toLowerCase();
+ let video={codec:"libx264",options:[["-preset","veryfast"],["-crf","18"],["-pix_fmt","yuv420p"]]};
+ if(ext===".webm")video={codec:"libvpx-vp9",options:[["-crf","30"],["-b:v","0"]]};
+ else if(ext===".avi")video={codec:"mpeg4",options:[["-q:v","3"]]};
+ let audio={codec:"aac",options:[["-b:a","192k"]]};
+ if(ext===".wav")audio={codec:"pcm_s24le",options:[]};
+ else if(ext===".aiff"||ext===".aif")audio={codec:"pcm_s24be",options:[]};
+ else if(ext===".flac")audio={codec:"flac",options:[]};
+ else if(ext===".mp3"||ext===".avi")audio={codec:"libmp3lame",options:[["-q:a","2"]]};
+ else if(ext===".ogg")audio={codec:"libvorbis",options:[["-q:a","5"]]};
+ else if(ext===".opus"||ext===".webm")audio={codec:"libopus",options:[["-b:a","160k"]]};
+ else if(ext===".wma")audio={codec:"wmav2",options:[["-b:a","192k"]]};
+ const args=["-c","copy"];let vi=0,ai=0;
+ for(const stream of metadata.streams||[]){
+  if(stream.codec_type==="video"){
+   const i=vi++;
+   if(stream.disposition?.attached_pic===1)args.push("-c:v:"+i,"copy");
+   else{args.push("-c:v:"+i,video.codec);for(const [o,v] of video.options)args.push(o+":v:"+i,v);}
+  }else if(stream.codec_type==="audio"){
+   const i=ai++;args.push("-c:a:"+i,audio.codec);
+   for(const [o,v] of audio.options)args.push(o+":a:"+i,v);
+  }
+ }
+ return args;
+}
+function exactSegmentArgs(input,start,duration,output,codecs){
+ return ["-hide_banner","-loglevel","error","-i",input,...(start>0?["-ss",String(start)]:[]),
+  "-t",String(duration),"-map","0","-map_metadata","0","-map_chapters","0",...codecs,
+  "-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",output];
+}
+function trimVideo({jobId,inputPath,outputPath,start,end,duration,mode="keep",quality="stream-copy",crop=null,onProgress}) {
   return new Promise(async (resolve, reject) => {
     let tempDirectory = null;
     let outputMayBeOwned = false;
@@ -75,6 +112,7 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
       if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) throw new Error("The selected range is invalid.");
       if (!Number.isFinite(duration) || duration <= 0 || end > duration + 0.05) throw new Error("The video duration or selected range is invalid.");
       if (!["keep", "remove"].includes(mode)) throw new Error("Unknown edit mode.");
+      const qualityMode=normalizeQuality(quality);
       if (!fs.existsSync(inputPath) || !fs.statSync(inputPath).isFile()) throw new Error("The source video could not be found.");
       if (fs.existsSync(outputPath)) throw new Error("The output file already exists. Choose a different name.");
 
@@ -93,12 +131,12 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
         });
       }
 
-      if (mode === "keep") {
-        const segmentDuration = end - start;
-        await runFfmpeg(
-          ["-hide_banner","-loglevel","error","-ss",String(start),"-i",workingInputPath,"-t",String(segmentDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",outputPath],
-          jobId, p => onProgress(crop ? 30 + Math.round(p * 0.7) : p), 0, segmentDuration, segmentDuration
-        );
+      const codecs=qualityMode==="exact"?reencodeCodecArgs(workingInputPath,await probeVideo(workingInputPath)):null;
+      if(mode==="keep"){
+       const segmentDuration=end-start;
+       const args=qualityMode==="exact"?exactSegmentArgs(workingInputPath,start,segmentDuration,outputPath,codecs):
+        ["-hide_banner","-loglevel","error","-ss",String(start),"-i",workingInputPath,"-t",String(segmentDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",outputPath];
+       await runFfmpeg(args,jobId,p=>onProgress(crop?30+Math.round(p*.7):p),0,segmentDuration,segmentDuration);
       } else {
         const firstDuration = start;
         const secondDuration = duration - end;
@@ -110,19 +148,17 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
 
         if (firstDuration > 0.02) {
           const first = path.join(tempDirectory, "part-1" + path.extname(outputPath));
-          await runFfmpeg(
-            ["-hide_banner","-loglevel","error","-i",workingInputPath,"-t",String(firstDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",first],
-            jobId, p => onProgress(crop ? 30 + Math.round(p * 0.7) : p), 0, firstDuration, remainingDuration
-          );
+          const args=qualityMode==="exact"?exactSegmentArgs(workingInputPath,0,firstDuration,first,codecs):
+           ["-hide_banner","-loglevel","error","-i",workingInputPath,"-t",String(firstDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",first];
+          await runFfmpeg(args,jobId,p=>onProgress(crop?30+Math.round(p*.7):p),0,firstDuration,remainingDuration);
           parts.push(first);
         }
 
         if (secondDuration > 0.02) {
           const second = path.join(tempDirectory, "part-2" + path.extname(outputPath));
-          await runFfmpeg(
-            ["-hide_banner","-loglevel","error","-ss",String(end),"-i",workingInputPath,"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",second],
-            jobId, p => onProgress(crop ? 30 + Math.round(p * 0.7) : p), firstDuration, secondDuration, remainingDuration
-          );
+          const args=qualityMode==="exact"?exactSegmentArgs(workingInputPath,end,secondDuration,second,codecs):
+           ["-hide_banner","-loglevel","error","-ss",String(end),"-i",workingInputPath,"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",second];
+          await runFfmpeg(args,jobId,p=>onProgress(crop?30+Math.round(p*.7):p),firstDuration,secondDuration,remainingDuration);
           parts.push(second);
         }
 
@@ -149,7 +185,7 @@ function trimVideo({ jobId, inputPath, outputPath, start, end, duration, mode = 
 }
 
 
-function splitVideo({ jobId, inputPath, outputDirectory, segmentSeconds, duration, onProgress }) {
+function splitVideo({jobId,inputPath,outputDirectory,segmentSeconds,duration,quality="stream-copy",onProgress}) {
   return new Promise(async (resolve, reject) => {
     let outputFiles = [];
     const cleanup = () => {
@@ -158,6 +194,7 @@ function splitVideo({ jobId, inputPath, outputDirectory, segmentSeconds, duratio
     };
     try {
       if (!Number.isFinite(segmentSeconds) || segmentSeconds <= 0) throw new Error("Segment duration must be greater than zero.");
+      const qualityMode=normalizeQuality(quality);
       if (!Number.isFinite(duration) || duration <= 0) throw new Error("The source video duration is invalid.");
       if (!fs.existsSync(inputPath) || !fs.statSync(inputPath).isFile()) throw new Error("The source video could not be found.");
       if (!outputDirectory || fs.existsSync(outputDirectory)) throw new Error("The output folder already exists or is invalid.");
@@ -165,10 +202,14 @@ function splitVideo({ jobId, inputPath, outputDirectory, segmentSeconds, duratio
       const extension = path.extname(inputPath);
       const pattern = path.join(outputDirectory, "segment-%03d" + extension);
       activeJobs.set(jobId, { child: null, outputPath: outputDirectory, cancelRequested: false });
-      await runFfmpeg(
-        ["-hide_banner","-loglevel","error","-i",inputPath,"-map","0","-c","copy","-f","segment","-segment_time",String(segmentSeconds),"-reset_timestamps","1","-segment_start_number","1","-progress","pipe:1","-nostats","-n",pattern],
-        jobId, onProgress, 0, duration, duration
-      );
+      const args=["-hide_banner","-loglevel","error","-i",inputPath,"-map","0"];
+      if(qualityMode==="exact"){
+       const metadata=await probeVideo(inputPath);
+       if(!(metadata.streams||[]).some(s=>s.codec_type==="video"&&s.disposition?.attached_pic!==1))throw new Error("Equal Split is available for video files only.");
+       args.push(...reencodeCodecArgs(inputPath,metadata),"-force_key_frames","expr:gte(t,n_forced*"+segmentSeconds+")");
+      }else args.push("-c","copy");
+      args.push("-f","segment","-segment_time",String(segmentSeconds),"-reset_timestamps","1","-segment_start_number","1","-progress","pipe:1","-nostats","-n",pattern);
+      await runFfmpeg(args,jobId,onProgress,0,duration,duration);
       outputFiles = fs.readdirSync(outputDirectory).filter(name => name.startsWith("segment-") && name.endsWith(extension)).sort().map(name => path.join(outputDirectory, name));
       if (!outputFiles.length || outputFiles.some(file => !fs.statSync(file).size)) throw new Error("FFmpeg did not create valid segment files.");
       const files = outputFiles.map(file => ({ path: file, name: path.basename(file), size: fs.statSync(file).size }));

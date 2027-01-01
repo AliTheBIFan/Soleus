@@ -158,8 +158,9 @@ function registerMediaHandlers() {
     if (!request || typeof request.jobId !== "string" || typeof request.inputPath !== "string") {
       throw new Error("Invalid trim request.");
     }
-
-    const file = session(event).get(request.inputPath);
+    const quality=request.quality==null?"stream-copy":request.quality;
+    if(!["stream-copy","exact"].includes(quality))throw new Error("Unknown trim quality mode.");
+    const file=session(event).get(request.inputPath);
     const selectedPath = file.path;
     const extension = path.extname(selectedPath);
     if (!extension) throw new Error("The source video has no file extension.");
@@ -181,8 +182,8 @@ function registerMediaHandlers() {
     try {
       const result = await trimVideo({
         jobId: request.jobId, inputPath: selectedPath, outputPath: intermediate,
-        start: request.start, end: request.end, duration: request.duration, mode,
-        onProgress: percent => {
+        start: request.start, end: request.end, duration: request.duration, mode, quality,
+        onProgress: percent => {}
           if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent: combined ? percent / 2 : percent });
         }
       });
@@ -204,6 +205,8 @@ function registerMediaHandlers() {
   ipcMain.handle("media:split", async (event, request) => {
     const ownerWindow = BrowserWindow.fromWebContents(event.sender);
     if (!request || typeof request.jobId !== "string" || typeof request.inputPath !== "string") throw new Error("Invalid split request.");
+    const quality=request.quality==null?"stream-copy":request.quality;
+    if(!["stream-copy","exact"].includes(quality))throw new Error("Unknown split quality mode.");
     const inputPath = session(event).get(request.inputPath).path;
     const selection = await dialog.showOpenDialog(ownerWindow, {
       title: "Choose a folder for video segments",
@@ -221,6 +224,7 @@ function registerMediaHandlers() {
       outputDirectory,
       segmentSeconds: request.segmentSeconds,
       duration: request.duration,
+      quality,
       onProgress: percent => { if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent }); }
     });
     return { canceled: false, outputDirectory: result.outputDirectory, files: result.files };

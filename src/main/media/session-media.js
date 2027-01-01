@@ -72,6 +72,8 @@ class MediaSession {
     }
     if (request.kind === "trim") {
       const { start, end, mode } = request;
+      const quality=request.quality==null?"stream-copy":request.quality;
+      if(!["stream-copy","exact"].includes(quality))throw new Error("Unknown trim quality mode.");
       if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start ||
           end > source.duration + .001 || !["keep", "remove"].includes(mode) ||
           (mode === "remove" && source.duration - (end - start) <= .02)) throw new Error("Select a valid range with media remaining.");
@@ -96,7 +98,8 @@ class MediaSession {
       } else if (request.kind === "trim") {
         await trimVideo({
           jobId, inputPath: source.path, outputPath, start: request.start,
-          end: Math.min(request.end, source.duration), duration: source.duration, mode: request.mode, onProgress: () => {}
+          end: Math.min(request.end, source.duration), duration: source.duration, mode: request.mode,
+          quality: request.quality == null ? "stream-copy" : request.quality, onProgress: () => {}
         });
       } else {
         rotationResult = await rotateVideo({
