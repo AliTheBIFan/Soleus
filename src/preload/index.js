@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("soleus", {
     node: process.versions.node
   },
   media: {
+    importMedia: () => ipcRenderer.invoke("media:import"),
     importMergeVideos: () => ipcRenderer.invoke("media:merge-import"),
     inspectMerge: (clips, audioRepair=null) => ipcRenderer.invoke("media:inspect-merge", clips,audioRepair),
     mergeVideos: request => ipcRenderer.invoke("media:merge", request),

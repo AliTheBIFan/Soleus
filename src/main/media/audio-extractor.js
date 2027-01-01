@@ -208,8 +208,11 @@ async function readSources(clips, job, cached = false) {
   for (const clip of clips) {
     if (!cache.has(clip.path)) cache.set(clip.path, await (cached ? inspectSource(clip.path) : probe(clip.path, job)));
     const data = cache.get(clip.path);
-    if (!(data.streams || []).some(stream => stream.codec_type === "video" && !stream.disposition?.attached_pic) ||
-        !positive(data.format?.duration)) throw new Error(path.basename(clip.path) + ": no usable video or duration.");
+    const hasVideo = (data.streams || []).some(stream => stream.codec_type === "video" && !stream.disposition?.attached_pic);
+    const hasAudio = audioStreams(data).length > 0;
+    if ((!hasVideo && !hasAudio) || !positive(data.format?.duration)) {
+      throw new Error(path.basename(clip.path) + ": no usable audio or video stream or duration.");
+    }
     const tracks = audioStreams(data);
     // The absence of audio is valid only for track zero. A stale selection
     // must never silently fall back to another language or commentary track.

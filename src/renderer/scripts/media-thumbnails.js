@@ -1,4 +1,4 @@
-/* Local, display-only video thumbnails for the shared Trim/Crop Media pane.
+/* Local, display-only media thumbnails for the shared Trim/Crop, Audio and STT Media panes.
    Decode at most two previews at a time. Never seek or reload the editor's
    player, make temporary files, or start an export to generate a thumbnail. */
 (function (root, factory) {
@@ -67,7 +67,9 @@
       const thumb = document.createElement("span");
       thumb.className = "media-bin-thumb";
       thumb.setAttribute("aria-hidden", "true");
-      thumb.textContent = "▶";
+      const hasVideo = !Array.isArray(file?.streams) || file.streams.some(stream => stream.type === "video" && !stream.attachedPic);
+      thumb.textContent = hasVideo ? "▶" : "♫";
+      if (!hasVideo) { thumb.className += " media-audio-thumb"; return thumb; }
       if (!file?.fileUrl) return thumb;
       // A changed size/duration after a re-import requests a fresh image.
       const key = JSON.stringify([file.fileUrl, file.size, file.duration, file.revision]);

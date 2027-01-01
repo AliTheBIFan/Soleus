@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { getMediaBinary } = require("./binaries");
 const { probeVideo } = require("./probe");
+const { captureOutputSnapshot, publishOutput } = require("./output-file");
 const { streamRotation } = require("./rotator");
 
 const activeJobs = new Map();
@@ -99,7 +100,7 @@ async function inspect(inputPath, job) {
   if (!extensions.has(path.extname(inputPath).toLowerCase())) {
     throw new Error("This mode currently supports MP4, MOV, M4V and MKV containers.");
   }
-  const metadata = await probeVideo(inputPath);
+  const metadata = await probeVideo(inputPath, job);
   const videos = (metadata.streams || []).filter(s => s.codec_type === "video");
   const stream = videos[0];
   if (videos.length !== 1 || stream.disposition?.attached_pic || !["h264", "hevc"].includes(stream.codec_name)) {
@@ -188,13 +189,14 @@ function calculateCrop(geometry, rect) {
   };
 }
 
-async function cropVideo({ jobId, inputPath, outputPath, rect, onProgress = () => {} }) {
+async function cropVideo({ jobId, inputPath, outputPath, rect, overwrite = false, expectedOutput = null, onProgress = () => {} }) {
   if (activeJobs.has(jobId)) throw new Error("A crop with this ID is already running.");
   if (path.extname(outputPath).toLowerCase() !== path.extname(inputPath).toLowerCase()) {
     throw new Error("Keep the original file extension.");
   }
-  if (path.resolve(inputPath) === path.resolve(outputPath) || fs.existsSync(outputPath)) {
-    throw new Error("Choose a new output file. Existing files are never overwritten.");
+  const existingOutput = captureOutputSnapshot(outputPath);
+  if (existingOutput && !overwrite) {
+    throw new Error("The output file already exists. Confirm replacement in the Save dialog to overwrite it.");
   }
   const fill = rect?.fill ?? "crop";
   if (!["crop", "black", "white"].includes(fill)) throw new Error("Invalid outside-area mode.");
@@ -236,10 +238,7 @@ async function cropVideo({ jobId, inputPath, outputPath, rect, onProgress = () =
       const size=fs.statSync(tempPath).size;
       if(!size) throw new Error("FFmpeg created an empty file.");
       checkCanceled();
-      try { fs.linkSync(tempPath,outputPath); } catch(error) {
-        if(!["EPERM","ENOTSUP","EOPNOTSUPP","EXDEV","ENOSYS"].includes(error.code)) throw error;
-        await fs.promises.copyFile(tempPath,outputPath,fs.constants.COPYFILE_EXCL);
-      }
+      publishOutput(tempPath, outputPath, { overwrite, expectedOutput });
       onProgress(100);
       return {outputPath,size,width:geometry.width,height:geometry.height};
     }
@@ -293,13 +292,7 @@ async function cropVideo({ jobId, inputPath, outputPath, rect, onProgress = () =
     checkCanceled();
     const size = fs.statSync(tempPath).size;
     if (!size) throw new Error("FFmpeg created an empty file.");
-    // Publish atomically without replacing an existing file, even if it appeared
-    // after the save dialog. FAT/exFAT may not support hard links.
-    try { fs.linkSync(tempPath, outputPath); }
-    catch (error) {
-      if (!["EPERM", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "ENOSYS"].includes(error.code)) throw error;
-      await fs.promises.copyFile(tempPath, outputPath, fs.constants.COPYFILE_EXCL);
-    }
+    publishOutput(tempPath, outputPath, { overwrite, expectedOutput });
     onProgress(100);
     return { outputPath, size, width: target.width, height: target.height };
   } finally {

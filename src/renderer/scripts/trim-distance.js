@@ -42,7 +42,7 @@
     $("distance-durations").textContent = noMedia || result.issue ? "—" : seconds(result.removed) + " / " + seconds(result.remaining);
     $("distance-hint").textContent = spec.error || (noMedia ? "Select a video first." : result.issue
       ? result.issue + " You can still apply to other videos."
-      : "0 leaves that edge unchanged. Stream-copy cuts may snap to keyframes.");
+      : "0 leaves that edge unchanged. " + (trimQualityMode==="stream-copy"?"Stream Copy cuts may snap to keyframes.":"Exact Cut re-encodes media to honor the selected timestamps."));
     $("distance-hint").classList.toggle("distance-error", !!spec.error || !!result.issue);
     setButton.disabled = !!result.issue || noMedia || isExporting;
     applyButton.disabled = !!spec.error || isExporting || !(mediaLibrary.list("imported").length + mediaLibrary.list("edited").length);
@@ -56,6 +56,7 @@
   }
   for (const field of [fromStart, fromEnd]) field.addEventListener("input", updateDistance);
   document.addEventListener("soleus:source-changed", updateDistance);
+  document.addEventListener("soleus:trim-quality-changed", updateDistance);
   mediaLibrary.subscribe(updateDistance);
   $("open-distance-tool").addEventListener("click", () => {
     showStreamTool("distance");
@@ -73,14 +74,15 @@
     setMessage("Trim range set. Click Done to save an Edited Video or Export to save a file.", "success");
   });
   applyButton.addEventListener("click", () => {
-    const spec = getSpec();
-    if (isExporting || spec.error) return;
+    const spec=getSpec();
+    if(isExporting||spec.error)return;
+    const quality=trimQualityMode;
     window.soleusOpenMediaBatch({
-      title: "Apply trim to videos",
-      specLabel: "From start: " + seconds(spec.fromStart / 1000) + " · From end: " + seconds(spec.fromEnd / 1000) +
-        " · No re-encode (keyframe-dependent cuts)",
-      opener: applyButton,
-      runningLabel: "Trimming without re-encode…",
+      title:"Apply trim to media",
+      specLabel:"From start: "+seconds(spec.fromStart/1000)+" · From end: "+seconds(spec.fromEnd/1000)+
+        (quality==="stream-copy"?" · Stream Copy (keyframe-dependent)":" · Exact Cut (re-encode)"),
+      opener:applyButton,
+      runningLabel:quality==="stream-copy"?"Trimming with Stream Copy…":"Re-encoding exact trims…",
       sync: updateDistance,
       check(file) {
         const result = rangeForDuration(file.duration, spec);
@@ -90,7 +92,7 @@
         };
       },
       async apply(file, range) {
-        const result = await saveTrimVersion(file, range, "keep");
+        const result=await saveTrimVersion(file,range,"keep",quality);
         if (currentFile?.path === file.path) selectRange(range);
         return result;
       }

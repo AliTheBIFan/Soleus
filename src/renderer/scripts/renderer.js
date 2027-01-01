@@ -25,6 +25,8 @@ Object.assign(soleusIcons, {
   rotateLeft:'<path d="M3 10a9 9 0 1 1 2.6 6.4M3 4v6h6"/>',
   rotateRight:'<path d="M21 10a9 9 0 1 0-2.6 6.4M21 4v6h-6"/>',
   range:'<path d="M4 6v12m16-12v12M4 12h16"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
   moveLeft:'<path d="M19 12H5m7-7-7 7 7 7"/>',
   moveRight:'<path d="M5 12h14m-7-7 7 7-7 7"/>',
   clearTimeline:'<path d="M4 6h16M7 6V4h10v2m-11 0 1 14h10l1-14M10 10v6m4-6v6"/>'
@@ -88,6 +90,23 @@ const selectionPreviewSeek = $("selection-preview-seek");
 const selectionPreviewTime = $("selection-preview-time");
 const selectionPreviewRangeLabel = $("selection-preview-range-label");
 const editModeInputs = [...document.querySelectorAll('input[name="edit-mode"]')];
+let trimQualityMode="stream-copy";
+const trimQualityInputs=[...document.querySelectorAll("[data-trim-quality-input]")];
+const trimQualityNotes=[...document.querySelectorAll("[data-trim-quality-note]")];
+function setTrimQualityMode(value){
+ if(!["stream-copy","exact"].includes(value))return;
+ trimQualityMode=value;
+ trimQualityInputs.forEach(input=>{input.checked=input.value===value;});
+ const note=value==="stream-copy"
+  ?"Fast, no re-encode. Cuts can only start on keyframes, so the boundary may move by a few frames or, with long GOPs, around a second."
+  :"Exact timing: FFmpeg decodes to the requested timestamps and re-encodes the selected audio/video streams. Export takes longer; the original file stays unchanged.";
+ trimQualityNotes.forEach(element=>{element.textContent=note;});
+ const pill=$("trim-quality-pill");
+ if(pill)pill.textContent=value==="stream-copy"?"Stream Copy · no re-encode":"Exact Cut · re-encode";
+ document.dispatchEvent(new CustomEvent("soleus:trim-quality-changed"));
+ updateRangeDisplay();
+}
+trimQualityInputs.forEach(input=>input.addEventListener("change",()=>{if(input.checked)setTrimQualityMode(input.value);}));
 
 // Static panel structure is shared with the visual system used in Merge.
 const detailsButton = $("inspector-details-button");
@@ -103,7 +122,7 @@ document.querySelectorAll("[data-editor-icon]").forEach(element => {
   element.insertAdjacentHTML("afterbegin", soleusIcon(element.dataset.editorIcon) + " ");
 });
 document.querySelectorAll(".nav-icon").forEach((node, i) => { node.innerHTML = soleusIcon(["scissors", "crop", "merge", "waveform", "captions"][i]); });
-editorButtonLabel(importButton, "plus", "Import videos");
+editorButtonLabel(importButton, "plus", "Import media");
 editorButtonLabel(emptyImportButton, "plus", "Choose video");
 editor.querySelector(".source-icon").innerHTML = soleusIcon("film");
 editorButtonLabel(detailsButton, "details", "Details");
@@ -118,6 +137,10 @@ markInButton.querySelector("span").innerHTML = soleusIcon("markIn");
 markOutButton.querySelector("span").innerHTML = soleusIcon("markOut");
 openSplitToolButton.querySelector(".stream-tool-icon").innerHTML = soleusIcon("scissors");
 editorButtonLabel(splitVideoButton, "scissors", "Equal Split Video");
+editorButtonLabel($("distance-back-button"), "moveLeft", "All tools");
+editorButtonLabel(splitBackButton, "moveLeft", "All tools");
+editorButtonLabel(changeVideoButton, "film", "Change");
+editorButtonLabel(cancelButton, "close", "Cancel export");
 for (const input of editModeInputs) {
   input.closest("label").querySelector("strong").insertAdjacentHTML("afterbegin", soleusIcon(input.value === "keep" ? "range" : "trash") + " ");
 }
@@ -139,18 +162,20 @@ editorButtonLabel(trimDoneButton, "check", "Done");
 exportButton.before(trimDoneButton);
 const savedTrim = new Map();
 const trimSettingsByPath = new Map();
-const trimKey = (file, range, mode) => JSON.stringify([file?.path, file?.revision, Math.round(range.start * 1000), Math.round(range.end * 1000), mode]);
+const trimKey = (file, range, mode, quality = trimQualityMode) => JSON.stringify([file?.path, file?.revision, Math.round(range.start * 1000), Math.round(range.end * 1000), mode, quality]);
 let automaticCropSource = null;
 function savedTrimForCurrentRange() { const range = readRange(); const file = range && currentFile ? savedTrim.get(trimKey(currentFile, range, editMode)) : null; return file && mediaLibrary.get(file.path) ? file : null; }
-async function saveTrimVersion(source, range, mode) {
-  const key = trimKey(source, range, mode);
-  const existing = savedTrim.get(key);
-  if (existing && mediaLibrary.get(existing.path)) return {file: existing, reused: true};
-  const file = mediaLibrary.addEdit(await window.soleus.media.createEditPreview({kind: "trim", inputPath: source.path, start: range.start, end: range.end, mode}));
-  savedTrim.set(key, file);
-  return {file, reused: false};
+async function saveTrimVersion(source,range,mode,quality=trimQualityMode){
+ const key=trimKey(source,range,mode,quality),existing=savedTrim.get(key);
+ if(existing&&mediaLibrary.get(existing.path))return {file:existing,reused:true};
+ const file=mediaLibrary.addEdit(await window.soleus.media.createEditPreview({kind:"trim",inputPath:source.path,start:range.start,end:range.end,mode,quality}));
+ savedTrim.set(key,file);return {file,reused:false};
 }
 function selectEditorMedia(file) {
+  if (editor.classList.contains("crop-mode") && !file.streams?.some(stream => stream.type === "video" && !stream.attachedPic)) {
+    setMessage("Crop and Rotate require a video source. Audio files can be trimmed in the Trim panel.", "error");
+    return;
+  }
   automaticCropSource = null;
   if (currentFile !== file) renderFile(file);
   setMessage("Previewing " + file.name + ".", "success");
@@ -167,6 +192,7 @@ trimDoneButton.addEventListener("click", async () => {
   if (!range || !currentFile || isExporting || trimDoneButton.disabled) return;
   const source = currentFile;
   const mode = editMode;
+  const quality = trimQualityMode;
   const existing = savedTrimForCurrentRange();
   if (existing) { setMessage("Already saved in Edited Videos: " + existing.name, "success"); return; }
   lockEditorSave(true);
@@ -174,8 +200,8 @@ trimDoneButton.addEventListener("click", async () => {
   editorButtonLabel(trimDoneButton, "check", "Saving…");
   setMessage("Creating a temporary trimmed video…");
   try {
-    const {file} = await saveTrimVersion(source, range, mode);
-    setMessage("Saved to Edited Videos: " + file.name + ". Select it in Crop, Trim or Merge.", "success");
+    const {file}=await saveTrimVersion(source,range,mode,quality);
+    setMessage("Saved to Edited Media: "+file.name+(quality==="exact"?" · exact cut re-encoded.":" · original streams copied without re-encoding."),"success");
   } catch (error) { setMessage(error.message || "Could not save the trim edit.", "error"); }
   finally { trimDoneButton.setAttribute("aria-busy", "false"); lockEditorSave(false); }
 });
@@ -317,7 +343,7 @@ function mediaRowDetails(file) {
   return version + formatTime(Number(file.duration), false) + " · " + formatBytes(file.size);
 }
 function mediaEmptyMessage() {
-  return mediaLibrary.filter === "edited" ? "No edited videos yet. Use Done in Trim or Crop & Rotate to create a temporary edited video." : "Import videos to start editing.";
+  return mediaLibrary.filter === "edited" ? "No edited media yet. Use Done in Trim or Crop & Rotate to create a temporary edited version." : "Import media to start editing.";
 }
 const deleteDialog = $("media-delete-dialog");
 let pendingDelete = null;
@@ -337,7 +363,7 @@ function makeMediaDeleteButton(file, disabled = false) {
     const sttCount = window.soleusSttUsage?.(file.path) || 0;
     pendingDelete = {file, opener: button, count, busy: false};
     $("media-delete-name").textContent = file.name;
-    $("media-delete-impact").textContent = (file.editKind ? "Only this temporary edited video will be deleted. Other versions stay unchanged." : "Only the media library entry will be removed. The original file on disk will not be deleted.") +
+    $("media-delete-impact").textContent = (file.editKind ? "Only this temporary edited media file will be deleted. Other versions stay unchanged." : "Only the media library entry will be removed. The original file on disk will not be deleted.") +
       (count ? " This also removes " + count + " clip" + (count === 1 ? "" : "s") + " from the Merge timeline." : "") +
       (audioCount ? " This also removes " + audioCount + " clip" + (audioCount === 1 ? "" : "s") + " from the Audio timeline." : "") + (sttCount ? " Its Speech to Text draft will also be removed." : "");
     $("media-delete-error").hidden = true;
@@ -405,7 +431,7 @@ document.addEventListener("soleus:media-removed", event => {
       document.dispatchEvent(new CustomEvent("soleus:source-changed"));
     }
     if (wasMerge) { editor.hidden = true; emptyState.hidden = true; }
-    status.textContent = currentFile || wasMerge ? "Video loaded" : "Ready";
+    status.textContent = currentFile || wasMerge ? "Media loaded" : "Ready";
   }
   updateRangeDisplay();
   renderMediaBin();
@@ -414,7 +440,7 @@ function renderMediaBin() {
   const oldScroll = mediaLibrary.scrollPosition();
   mediaBinList.replaceChildren();
   syncMediaFilter("editor-media");
-  const files = mediaLibrary.list();
+  const files = mediaLibrary.list().filter(file => !editor.classList.contains("crop-mode") || file.streams?.some(stream => stream.type === "video" && !stream.attachedPic));
   mediaCount.textContent = files.length + (files.length === 1 ? " file" : " files");
   mediaBin.hidden = false;
   if (!files.length) {
@@ -496,9 +522,6 @@ function renderFile(file) {
   videoPreview.pause();
   videoPreview.src = file.fileUrl;
   videoPreview.load();
-  previewPlaceholder.hidden = false;
-  previewPlaceholder.innerHTML = '<span class="preview-empty-icon">'+soleusIcon("player")+'</span><strong>Loading preview…</strong><small>Preparing the selected video.</small>';
-  playerStatus.textContent = "Loading preview…";
   playbackTime.textContent = `00:00:00.000 / ${formatTime(durationSeconds)}`;
   playheadRange.value = "0";
   playheadIndicator.style.left = "0%";
@@ -506,8 +529,23 @@ function renderFile(file) {
   $("file-name").textContent = file.name;
   $("editor-preview-label").textContent = file.name;
   $("editor-preview-label").title = file.name;
-  const video = file.streams.find(stream => stream.type === "video");
-  const resolution = video?.width && video?.height ? `${video.width} × ${video.height}` : "Unknown resolution";
+  const video = file.streams.find(stream => stream.type === "video" && !stream.attachedPic);
+  const audioOnly = !video;
+  const stage = videoPreview.closest(".preview-stage");
+  stage?.classList.toggle("audio-only-source", audioOnly);
+  $("audio-preview-placeholder").hidden = !audioOnly;
+  previewPlaceholder.hidden = audioOnly;
+  if (audioOnly) {
+    $("audio-preview-placeholder").querySelector("strong").textContent = file.name;
+    $("audio-preview-placeholder").querySelector("small").textContent = "Audio-only source · " + (file.streams.find(stream => stream.type === "audio")?.codec || "Audio");
+    playerStatus.textContent = "Audio preview";
+  } else {
+    previewPlaceholder.innerHTML = '<span class="preview-empty-icon">'+soleusIcon("player")+'</span><strong>Loading preview…</strong><small>Preparing the selected video.</small>';
+    playerStatus.textContent = "Loading preview…";
+  }
+  stepBackButton.disabled = stepForwardButton.disabled = audioOnly;
+  splitVideoButton.disabled = audioOnly;
+  const resolution = video?.width && video?.height ? `${video.width} × ${video.height}` : (audioOnly ? "Audio-only" : "Unknown resolution");
   $("file-summary").textContent = `${formatBytes(file.size)} · ${formatTime(durationSeconds, false)} · ${resolution}`;
   totalDuration.textContent = formatTime(durationSeconds, false);
   $("start-hint").textContent = "00:00:00";
@@ -568,21 +606,21 @@ async function chooseVideo() {
   emptyImportButton.disabled = true;
   changeVideoButton.disabled = true;
   status.textContent = "Inspecting…";
-  setMessage("Choose a video. FFprobe is reading its streams…");
+  setMessage("Choose a video or audio file. FFprobe is reading its streams…");
   try {
-    const result = await window.soleus.media.importMergeVideos();
+    const result = await window.soleus.media.importMedia();
     if (result.canceled) {
       setMessage("No file selected.");
-      status.textContent = currentFile ? "Video loaded" : "Ready";
+      status.textContent = currentFile ? "Media loaded" : "Ready";
       return;
     }
     mediaLibrary.import(result.files);
     if (!currentFile && result.files.length) renderFile(result.files[0]);
     status.textContent = currentFile ? "Video loaded" : "Ready";
-    setMessage(result.errors.length ? result.errors.join(" · ") : result.files.length + " video(s) available in Imported Videos.", result.errors.length ? "error" : "success");
+    setMessage(result.errors.length ? result.errors.join(" · ") : result.files.length + " media file(s) available in Imported Media.", result.errors.length ? "error" : "success");
   } catch (error) {
     status.textContent = "Error";
-    setMessage(error.message || "Could not inspect this video.", "error");
+    setMessage(error.message || "Could not inspect this media file.", "error");
   } finally {
     importButton.disabled = false;
     emptyImportButton.disabled = false;
@@ -628,6 +666,7 @@ async function exportTrim() {
     return;
   }
 
+  const quality = trimQualityMode;
   isExporting = true;
   activeJobId = crypto.randomUUID();
   exportButton.disabled = true;
@@ -640,13 +679,15 @@ async function exportTrim() {
   progressPercent.textContent = "0%";
   progressTitle.textContent = "Waiting for save location…";
   status.textContent = "Exporting…";
-  setMessage("Stream copy is active. The original source file will not be changed.");
+  setMessage(quality==="stream-copy"
+    ?"Stream Copy is active: no re-encoding. Cut points depend on keyframes and may shift. The source file will not be changed."
+    :"Exact Cut is active: audio/video will be re-encoded to honor the selected timestamps. The source file will not be changed.");
 
   removeProgressListener = window.soleus.media.onTrimProgress(payload => {
     if (payload.jobId !== activeJobId) return;
     progressFill.style.width = `${payload.percent}%`;
     progressPercent.textContent = `${payload.percent}%`;
-    progressTitle.textContent = "Copying original streams…";
+    progressTitle.textContent=quality==="stream-copy"?"Copying original streams…":"Re-encoding for exact timing…";
   });
 
   try {
@@ -656,7 +697,8 @@ async function exportTrim() {
       start: range.start,
       end: range.end,
       duration: durationSeconds,
-      mode: editMode
+      mode: editMode,
+      quality
     });
     if (result.canceled) {
       status.textContent = "Ready";
@@ -670,7 +712,9 @@ async function exportTrim() {
     progressTitle.textContent = "✓ Export Complete";
     progressPercent.hidden = true;
     status.textContent = "Export complete";
-    setMessage(`Saved ${result.outputPath} · ${formatBytes(result.size)}. Original streams were copied without re-encoding.`, "success");
+    setMessage(quality==="stream-copy"
+      ?`Saved ${result.outputPath} · ${formatBytes(result.size)}. Original streams were copied; cut points are keyframe-dependent.`
+      :`Saved ${result.outputPath} · ${formatBytes(result.size)}. Exact cut completed with re-encoding.`,"success");
     cancelButton.hidden = true;
   } catch (error) {
     progressCard.classList.remove("completed");
@@ -695,6 +739,7 @@ async function exportTrim() {
 
 async function splitCurrentVideo() {
   if (!currentFile || isExporting) return;
+  if (!currentFile.streams?.some(stream => stream.type === "video" && !stream.attachedPic)) { setMessage("Equal Split is available for video files only.", "error"); return; }
   const segmentTime = readTime("split");
   if (!segmentTime.valid || segmentTime.seconds <= 0) {
     setMessage(segmentTime.valid ? "Segment duration must be greater than zero." : segmentTime.error, "error");
@@ -704,6 +749,7 @@ async function splitCurrentVideo() {
     setMessage("Equal Split Video is unavailable in this app build.", "error");
     return;
   }
+  const quality = trimQualityMode;
   isExporting = true;
   activeJobId = crypto.randomUUID();
   splitVideoButton.disabled = true;
@@ -718,7 +764,9 @@ async function splitCurrentVideo() {
   progressTitle.textContent = "Choose an output folder…";
   status.textContent = "Splitting…";
   cancelButton.hidden = false;
-  setMessage("Splitting with stream copy. No re-encoding is requested.");
+  setMessage(quality==="stream-copy"
+    ?"Splitting with Stream Copy. Segment boundaries depend on keyframes and may shift."
+    :"Splitting with Exact Cut. Video/audio will be re-encoded and keyframes will be forced at each segment boundary.");
   removeProgressListener = window.soleus.media.onTrimProgress(payload => {
     if (payload.jobId !== activeJobId) return;
     progressFill.style.width = `${payload.percent}%`;
@@ -730,7 +778,8 @@ async function splitCurrentVideo() {
       jobId: activeJobId,
       inputPath: currentFile.path,
       duration: durationSeconds,
-      segmentSeconds: segmentTime.seconds
+      segmentSeconds: segmentTime.seconds,
+      quality
     });
     if (result.canceled) {
       status.textContent = "Ready";
@@ -744,7 +793,9 @@ async function splitCurrentVideo() {
     progressTitle.textContent = "✓ Split Complete";
     progressPercent.hidden = true;
     status.textContent = "Split complete";
-    setMessage(`Created ${result.files.length} segments in ${result.outputDirectory}. Original streams were copied without re-encoding.`, "success");
+    setMessage(quality==="stream-copy"
+      ?`Created ${result.files.length} segments in ${result.outputDirectory}. Original streams were copied without re-encoding.`
+      :`Created ${result.files.length} precisely timed segments in ${result.outputDirectory}. Media was re-encoded.`,"success");
     cancelButton.hidden = true;
   } catch (error) {
     progressCard.classList.remove("completed");
@@ -808,7 +859,7 @@ videoPreview.addEventListener("timeupdate", () => {
 });
 videoPreview.addEventListener("play", () => { playPauseButton.innerHTML = soleusIcon("pause"); playPauseButton.setAttribute("aria-label", "Pause"); playerStatus.textContent = "Playing"; });
 videoPreview.addEventListener("pause", () => { playPauseButton.innerHTML = soleusIcon("play"); playPauseButton.setAttribute("aria-label", "Play"); playerStatus.textContent = "Paused"; });
-videoPreview.addEventListener("error", () => { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = '<span class="preview-empty-icon">'+soleusIcon("player")+'</span><strong>Preview unavailable</strong><small>This format may not be supported by the built-in player. Trimming may still work.</small>'; playerStatus.textContent = "Preview unavailable"; });
+videoPreview.addEventListener("error", () => { const audioOnly = !currentFile?.streams?.some(stream => stream.type === "video" && !stream.attachedPic); previewPlaceholder.hidden = audioOnly; if (audioOnly) { $("audio-preview-placeholder").hidden = false; playerStatus.textContent = "Audio preview unavailable"; } else { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = '<span class="preview-empty-icon">'+soleusIcon("player")+'</span><strong>Preview unavailable</strong><small>This format may not be supported by the built-in player. Trimming may still work.</small>'; playerStatus.textContent = "Preview unavailable"; } });
 function stopRangePreview() {
   isRangePreviewing = false;
   if (previewStopTimer) clearInterval(previewStopTimer);

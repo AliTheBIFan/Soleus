@@ -6,7 +6,7 @@ const os = require("node:os");
 const { execFileSync } = require("node:child_process");
 const { getMediaBinary } = require("../src/main/media/binaries");
 const { MediaSession } = require("../src/main/media/session-media");
-const { trimVideo } = require("../src/main/media/trimmer");
+const { trimVideo, splitVideo } = require("../src/main/media/trimmer");
 const { inspectMerge, mergeVideo } = require("../src/main/media/merger");
 const ffmpeg = args => execFileSync(getMediaBinary("ffmpeg"), ["-hide_banner", "-loglevel", "error", ...args]);
 const packetHashes = (file, stream) => ffmpeg(["-i", file, "-map", stream, "-c", "copy", "-f", "framemd5", "-"]).toString()
@@ -14,6 +14,46 @@ const packetHashes = (file, stream) => ffmpeg(["-i", file, "-map", stream, "-c",
 
 const frameHashes = file => ffmpeg(["-i", file, "-map", "0:v", "-f", "framemd5", "-"]).toString()
   .split(/\r?\n/).filter(line => /^\d+,/.test(line)).map(line => line.split(",").pop().trim());
+const mediaDuration=file=>Number(execFileSync(getMediaBinary("ffprobe"),["-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",file]).toString().trim());
+
+test("audio-only media imports and trims, but cannot be cropped",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"soleus-audio-session-test-")),session=new MediaSession(6);
+  try{
+    const source=path.join(dir,"voice.wav");
+    ffmpeg(["-f","lavfi","-i","sine=frequency=440:sample_rate=48000:duration=3","-c:a","pcm_s16le",source]);
+    const before=await fs.readFile(source),file=await session.import(source);
+    assert.ok(file.streams.some(stream=>stream.type==="audio"));
+    assert.equal(file.streams.some(stream=>stream.type==="video"),false);
+    await assert.rejects(session.createEdit({kind:"crop",inputPath:source,rect:{x:0,y:0,width:100,height:100}}),/Crop and rotation require a video source/);
+    const edited=await session.createEdit({kind:"trim",inputPath:source,start:.5,end:2.5,mode:"keep"});
+    assert.ok(edited.streams.some(stream=>stream.type==="audio"));
+    assert.equal(edited.streams.some(stream=>stream.type==="video"),false);
+    assert.ok(Math.abs(edited.duration-2)<.15);
+    const exact=await session.createEdit({kind:"trim",inputPath:source,start:.537,end:2.463,mode:"keep",quality:"exact"});
+    assert.equal(exact.streams.some(stream=>stream.type==="video"),false);
+    assert.ok(Math.abs(exact.duration-1.926)<.08,String(exact.duration));
+    assert.deepEqual(await fs.readFile(source),before);
+  }finally{await session.close();await fs.rm(dir,{recursive:true,force:true});}
+});
+test("Exact Cut honors sub-keyframe timestamps and Equal Split forces keyframes at each segment boundary",async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"soleus-exact-trim-test-"));
+ try{
+  const source=path.join(dir,"long-gop.mp4");
+  ffmpeg(["-f","lavfi","-i","testsrc2=size=160x120:rate=10:duration=4","-f","lavfi","-i","anullsrc=r=48000:cl=stereo",
+   "-t","4","-c:v","libx264","-g","40","-keyint_min","40","-sc_threshold","0","-bf","0","-pix_fmt","yuv420p","-c:a","aac",source]);
+  const original=await fs.readFile(source),out=path.join(dir,"exact.mp4");
+  await trimVideo({jobId:"exact-cut",inputPath:source,outputPath:out,start:1.3,end:2.7,duration:4,mode:"keep",quality:"exact",onProgress:()=>{}});
+  assert.equal(frameHashes(out).length,14);
+  assert.ok(Math.abs(mediaDuration(out)-1.4)<.12,String(mediaDuration(out)));
+  const removed=path.join(dir,"removed.mp4");
+  await trimVideo({jobId:"exact-remove",inputPath:source,outputPath:removed,start:1.3,end:2.7,duration:4,mode:"remove",quality:"exact",onProgress:()=>{}});
+  assert.equal(frameHashes(removed).length,26);
+  const split=await splitVideo({jobId:"exact-split",inputPath:source,outputDirectory:path.join(dir,"segments"),segmentSeconds:1,duration:4,quality:"exact",onProgress:()=>{}});
+  assert.equal(split.files.length,4);
+  assert.deepEqual(split.files.map(file=>frameHashes(file.path).length),[10,10,10,10]);
+  assert.deepEqual(await fs.readFile(source),original);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
 
 test("real session edits are separately authorized, have real metadata, merge and clean up without altering sources", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soleus-session-test-"));

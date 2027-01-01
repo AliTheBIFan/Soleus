@@ -44,7 +44,7 @@ const videoStreams=d=>d.streams.filter(s=>s.codec_type==="video"&&!s.disposition
 const audioStreams=d=>d.streams.filter(s=>s.codec_type==="audio");
 const durationMs=d=>Math.round(Number(d.format?.duration)*1000);
 function validSource(d){
-  const duration=durationMs(d);if(!videoStreams(d).length||!Number.isSafeInteger(duration)||duration<=0||duration>subs.MAX_MS)throw Error("Source has no supported video duration.");return duration;
+  const duration=durationMs(d);if((!videoStreams(d).length&&!audioStreams(d).length)||!Number.isSafeInteger(duration)||duration<=0||duration>subs.MAX_MS)throw Error("Source has no supported audio or video duration.");return duration;
 }
 function transcriptionSettings(request){
   if(!request||!["fa","en"].includes(request.language)||![1,4,8].includes(request.beam)||!Number.isSafeInteger(request.track)||request.track<0)throw Error("Invalid language, quality or audio track.");
@@ -137,6 +137,7 @@ async function exportSubtitle({jobId,inputPath,outputPath,cues,settings,onProgre
       if(typeof outputPath!=="string"||path.extname(outputPath).toLowerCase()!==settings.extension)throw Error("Keep the selected output extension.");
       if(path.resolve(inputPath)===path.resolve(outputPath)||fs.existsSync(outputPath))throw Error("Choose a new file; existing files are never overwritten.");
       const source=await probe(job,inputPath),duration=validSource(source);cues=subs.validate(cues,duration);if(!cues.length)throw Error("Add at least one subtitle cue.");
+      if(settings.mode!=="sidecar"&&!videoStreams(source).length)throw Error("Embedded subtitles and burn-in require a video source. Choose a separate subtitle or text file.");
       directory=await fsp.mkdtemp(path.join(path.dirname(outputPath),".soleus-subtitle-"));
       const output=path.join(directory,"output"+settings.extension);
       report(0,"Preparing subtitle output");

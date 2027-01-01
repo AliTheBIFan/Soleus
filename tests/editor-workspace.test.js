@@ -105,13 +105,14 @@ function fixture(){
     const thumb=document.createElement("span");thumb.className="media-bin-thumb";thumb.setAttribute("data-url",file.fileUrl);return thumb;
   },soleus:{versions:{electron:"test",chrome:"test"},media:{
     importMergeVideos:async()=>({files:[files[sourceIndex++]].filter(Boolean),errors:[],canceled:false}),
+    importMedia:async()=>({files:[files[sourceIndex++]||files[0]],errors:[],canceled:false}),
     removeMedia:async path=>{requests.remove.push(path);return {removed:true,temporary:path.startsWith("/tmp/")};},
     cleanupRemovedMedia:async path=>{requests.cleanup.push(path);return {cleaned:true};},
     sttStatus:async()=>({ready:true,worker:true,models:true,directory:"D:/Soleus/Shared/tinyasr"}),
     sttInstall:async()=>({ready:true,worker:true,models:true,directory:"D:/Soleus/Shared/tinyasr"}),
-    sttTranscribe:async request=>{requests.sttTranscribe.push(request);return {results:request.items.map(item=>({path:item.path,cues:[{start:1000,end:3000,text:"سلام دنیا"},{start:4000,end:6000,text:"Test"}]})),canceled:false};},
+    sttTranscribe:async request=>{requests.sttTranscribe.push(request);return {results:request.items.map(item=>({id:item.id,path:item.path,cues:[{start:1000,end:3000,text:"سلام دنیا"},{start:4000,end:6000,text:"Test"}]})),canceled:false};},
     sttImportSubtitle:async()=>({canceled:false,cues:[{start:100,end:900,text:"Imported subtitle"}],name:"captions.srt"}),
-    sttExport:async request=>{requests.sttExport.push(request);return {results:request.items.map(item=>({path:item.path,outputPath:item.path+".srt",size:10})),canceled:false};},
+    sttExport:async request=>{requests.sttExport.push(request);return {results:request.items.map(item=>({id:item.id,path:item.path,outputPath:item.path+".srt",size:10})),canceled:false};},
     sttCancel:job=>requests.sttCancel.push(job),
     onSttProgress:callback=>{requests.sttProgress=callback;return ()=>{requests.sttProgress=null;};},
     inspectCrop:async inputPath=>{const file=window.soleusMediaLibrary.get(inputPath);return {supported:true,codec:"h264",width:file.streams[0].width,height:file.streams[0].height};},
@@ -153,6 +154,16 @@ function fixture(){
   return {el,document,window,context,requests,files};
 }
 
+test("Crop mode applies the Media filter before rendering and Crop batch ignores audio-only sources",()=>{
+  const crop=fs.readFileSync(path.join(root,"scripts/crop.js"),"utf8");
+  const batch=fs.readFileSync(path.join(root,"scripts/media-batch.js"),"utf8");
+  const modeStart=crop.indexOf('const active = next === "crop";');
+  const filter=crop.indexOf('editor.classList.toggle("crop-mode", active);',modeStart);
+  const render=crop.indexOf("renderMediaBin();",modeStart);
+  assert.ok(modeStart>=0 && filter>modeStart && render>filter,"Media must render after the Crop/Trim filter changes");
+  assert.match(crop,/Choose a local video or audio file to inspect it and set your trim points/);
+  assert.match(batch,/\.filter\(file => file\.streams\?\.some\(stream => stream\.type === "video" && !stream\.attachedPic\)\)/);
+});
 test("Trim/Crop visual panels retain all existing controls and place export actions outside the Inspector scrolling body",()=>{
   const {el,document}=fixture();
   assert.equal(el("media-bin").closest(".editor-media-panel").tagName,"ASIDE");
@@ -233,7 +244,7 @@ test("Shared filters, Done versions, original and edited timeline clips remain i
   el("empty-import-button").click();await tick();
   el("import-button").click();await tick();
   el("editor-media-edited").click();
-  assert.match(el("media-bin-list").textContent,/No edited videos/);
+  assert.match(el("media-bin-list").textContent,/No edited media/);
   el("nav-merge").click();await tick();
   assert.equal(el("merge-media-edited").getAttribute("aria-pressed"),"true");
   el("merge-media-imported").click();
@@ -489,6 +500,23 @@ test("Media category icons are consistent, page headings are removed and Crop de
   assert.equal(document.querySelector(".page-heading"), null);
 });
 
+test("Trim quality choices and navigation actions show consistent icons with improved contrast styling",()=>{
+  const {el,document}=fixture();
+  for(const id of ["distance-back-button","split-back-button","change-video-button","cancel-button"]){
+    assert.ok(el(id).querySelector(".soleus-icon"),id+" should have an SVG icon");
+  }
+  for(const id of ["trim-quality-copy","distance-quality-copy","split-quality-copy"]){
+    assert.ok(el(id).closest("label").querySelector(".soleus-icon"),id+" icon should be inside its option");
+  }
+  for(const id of ["trim-quality-exact","distance-quality-exact","split-quality-exact"]){
+    assert.ok(el(id).closest("label").querySelector(".soleus-icon"),id+" icon should be inside its option");
+  }
+  const css=fs.readFileSync(path.join(__dirname,"../src/renderer/styles/main.css"),"utf8");
+  assert.match(css,/background[^;]*#07060c/i);
+  assert.match(css,/editor-panel[^\{]*\{[^}]*#59456e/s);
+  assert.match(css,/trim-quality-option-icon/);
+});
+
 test("Moving a crop shows independent center guides, snaps, releases, and respects the magnet toggle", async () => {
   const { el, document } = fixture();
   el("empty-import-button").click(); await tick();
@@ -695,6 +723,23 @@ test("a failed deletion leaves the selection and catalogue unchanged and can be 
   assert.equal(window.soleusMediaLibrary.list("imported").length,1);
   assert.equal(el("video-preview").src,files[0].fileUrl);
   el("media-delete-no").click();assert.equal(el("media-delete-dialog").open,false);
+});
+
+test("Trim quality is synchronized across Inspector, Equal Split and By Distance and reaches each media operation",async()=>{
+ const {el,requests}=fixture();el("empty-import-button").click();await tick();
+ el("trim-quality-exact").checked=true;el("trim-quality-exact").fire("change");
+ for(const p of ["trim","distance","split"]){assert.equal(el(p+"-quality-exact").checked,true);assert.equal(el(p+"-quality-copy").checked,false);}
+ assert.match(el("trim-quality-note").textContent,/re-encodes/i);
+ el("export-button").click();await tick();assert.equal(requests.trim[0].quality,"exact");
+ el("stream-options-button").click();el("open-split-tool").click();assert.equal(el("split-quality-exact").checked,true);
+ el("split-seconds").value="3";el("split-video-button").click();await tick();assert.equal(requests.split[0].quality,"exact");
+ el("split-back-button").click();el("open-distance-tool").click();
+ el("distance-start").value="1";el("distance-start").fire("input");
+ el("distance-end").value="1";el("distance-end").fire("input");
+ assert.equal(el("distance-quality-exact").checked,true);
+ el("distance-apply-to").click();await tick();assert.equal(el("crop-batch-dialog").open,true);
+ el("crop-batch-select-all").click();el("crop-batch-apply").click();await tick();await tick();
+ assert.equal(requests.preview.length,1);assert.equal(requests.preview[0].quality,"exact");el("crop-batch-close").click();
 });
 
 test("distance trim sets current keep range, batch computes separately and allows selection across categories",async()=>{

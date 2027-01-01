@@ -7,7 +7,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' file: blob:;"
     />
-    <title>Soleus — Video Toolbox</title>
+    <title>Soleus</title>
     <link rel="icon" type="image/png" href="../../resources/soleus-icon.png" />
     <link rel="stylesheet" href="./styles/main.css" />
     <script src="./scripts/media-thumbnails.js" defer></script>
@@ -29,13 +29,14 @@
     <script src="../shared/subtitles.js" defer></script>
     <script src="./scripts/stt.js" defer></script>
     <script src="./scripts/playback-speed.js" defer></script>
+    <script src="./scripts/tool-guide.js" defer></script>
   </head>
   <body>
     <main class="app-shell">
       <header class="topbar">
         <div class="brand">
           <span class="brand-mark" aria-label="Soleus logo"><img src="../../resources/soleus-icon.png" alt="" width="46" height="46" /></span>
-          <div><h1>Soleus</h1><p>VIDEO TOOLBOX</p></div>
+          <div><h1>Soleus</h1></div>
         </div>
         <div class="topbar-right">
           <span class="engine-pill"><span class="engine-dot"></span> FFmpeg engine</span>
@@ -56,9 +57,9 @@
         <section class="content">
           <section class="empty-state" id="empty-state">
             <div class="empty-icon">▶</div>
-            <h3>Start with a video</h3>
-            <p>Choose a local video to inspect it and set your trim points.</p>
-            <button class="primary-button" id="empty-import-button" type="button">Choose video</button>
+            <h3>Start with media</h3>
+            <p>Choose a local video or audio file to inspect and edit its timeline.</p>
+            <button class="primary-button" id="empty-import-button" type="button">Choose media file</button>
             <span class="supported">MP4 · MKV · MOV · AVI · WEBM · and more</span>
           </section>
 
@@ -66,18 +67,18 @@
             <div class="editor-top-grid">
               <aside class="editor-panel editor-media-panel">
                 <div class="panel-heading"><span data-editor-icon="media">MEDIA</span><span id="media-count">0 files</span></div>
-                <section class="media-bin" id="media-bin" aria-label="Session media"><div class="media-bin-heading"><button class="secondary-button media-import-button" id="import-button" type="button">Import videos</button></div><div class="shared-media-switch" role="group" aria-label="Media source"><button type="button" id="editor-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Videos</span><small>0</small></button><button type="button" id="editor-media-edited" title="Temporary edits for this session; export to keep them" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Videos</span><small>0</small></button></div><div class="media-bin-list" id="media-bin-list"></div></section>
+                <section class="media-bin" id="media-bin" aria-label="Session media"><div class="media-bin-heading"><button class="secondary-button media-import-button" id="import-button" type="button">Import media</button></div><div class="shared-media-switch" role="group" aria-label="Media source"><button type="button" id="editor-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Media</span><small>0</small></button><button type="button" id="editor-media-edited" title="Temporary edits for this session; export to keep them" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Media</span><small>0</small></button></div><div class="media-bin-list" id="media-bin-list"></div></section>
               </aside>
               <section class="editor-panel editor-preview-panel">
                 <div class="panel-heading"><span data-editor-icon="player">PLAYER</span><span id="editor-preview-label">Video preview</span></div>
                 <section class="preview-card" id="preview-card" aria-label="Video preview">
 
-  <div class="preview-stage"><video id="video-preview" preload="metadata" playsinline></video><div class="preview-placeholder" id="preview-placeholder"><span class="preview-empty-icon">▶</span><strong>Video preview</strong><small>Loading source…</small></div></div>
+  <div class="preview-stage"><video id="video-preview" preload="metadata" playsinline></video><div class="preview-placeholder" id="preview-placeholder"><span class="preview-empty-icon">▶</span><strong>Video preview</strong><small>Loading source…</small></div><div class="media-audio-preview" id="audio-preview-placeholder" hidden><span>♫</span><strong>Audio preview</strong><small>Audio-only source</small></div></div>
   <div class="player-controls"><span id="playback-time">00:00:00.000 / 00:00:00.000</span><div class="player-buttons"><button class="player-button" id="step-back-button" type="button" title="Previous frame" aria-label="Previous frame">|◀</button><button class="player-button play-button" id="play-pause-button" type="button" aria-label="Play"><svg class="soleus-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none"/></svg></button><button class="player-button" id="step-forward-button" type="button" title="Next frame" aria-label="Next frame">▶|</button></div><div class="player-status" id="player-status">Ready to preview</div><div class="player-right-controls"><button class="player-button" id="mute-button" type="button" title="Mute" aria-label="Mute">🔊</button><div class="playback-speed" data-speed-player="video-preview"></div><button class="player-button fullscreen-button" id="fullscreen-button" type="button" aria-label="Enter fullscreen" title="Enter fullscreen" aria-pressed="false">⛶</button></div></div>
 </section>
               </section>
               <aside class="editor-panel editor-inspector-panel">
-                <div class="panel-heading"><span data-editor-icon="inspector">INSPECTOR</span><button type="button" class="inspector-details-button" id="inspector-details-button" aria-expanded="false" aria-controls="inspector-details">Details</button></div>
+                <div class="panel-heading"><span data-editor-icon="inspector">INSPECTOR</span><div class="inspector-heading-actions"><button type="button" class="inspector-details-button" id="inspector-details-button" aria-expanded="false" aria-controls="inspector-details">Details</button><button type="button" class="stt-guide-button" id="editor-guide-open" data-guide="trim"><span aria-hidden="true">ⓘ</span> Guide</button></div></div>
                 <div class="editor-inspector-body">
                   <div class="editor-inspector-scroll" id="editor-inspector-scroll" tabindex="0" aria-label="Video details and editing settings">
                     <div class="source-card">
@@ -95,8 +96,14 @@
               <label class="edit-mode-option"><input type="radio" name="edit-mode" value="keep" checked /><span><strong>Keep selected range</strong><small>Keep only the part between Start and End. Remove everything before and after.</small></span></label>
               <label class="edit-mode-option"><input type="radio" name="edit-mode" value="remove" /><span><strong>Remove selected range</strong><small>Delete the part between Start and End, then join the parts before and after.</small></span></label>
             </div>
+                      <section class="trim-quality-card" aria-label="Cut accuracy">
+<div class="trim-quality-heading"><strong>Cut accuracy</strong><small>Choose how precisely FFmpeg cuts the media</small></div>
+<div class="trim-quality-options" role="group" aria-label="Cut accuracy">
+<label class="trim-quality-option"><input id="trim-quality-copy" data-trim-quality-input type="radio" name="trim-quality" value="stream-copy" checked/><span class="trim-quality-option-icon" data-editor-icon="duplicate"></span><span><strong>Stream Copy</strong><small>Fast · no re-encode</small></span></label>
+<label class="trim-quality-option"><input id="trim-quality-exact" data-trim-quality-input type="radio" name="trim-quality" value="exact"/><span class="trim-quality-option-icon" data-editor-icon="target"></span><span><strong>Exact Cut</strong><small>Re-encode · precise timing</small></span></label>
+</div><p id="trim-quality-note" class="trim-quality-note" data-trim-quality-note>Fast, no re-encode. Cuts can only start on keyframes, so the boundary may move by a few frames or, with long GOPs, around a second.</p></section>
                       <div class="export-card export-status-card">
-              <span class="mode-pill">No re-encode needed</span>
+              <span class="mode-pill" id="trim-quality-pill">Stream Copy · no re-encode</span>
             </div>
                     </div>
                   </div>
@@ -154,6 +161,12 @@
                     </div>
                     <div class="distance-preview"><span>Selected range</span><strong id="distance-range">—</strong><span>Removed / Remaining</span><strong id="distance-durations">—</strong></div>
                     <p id="distance-hint" class="split-help" role="status">Enter seconds; 0 leaves that end unchanged.</p>
+                    <section class="trim-quality-card" aria-label="Cut accuracy">
+<div class="trim-quality-heading"><strong>Cut accuracy</strong><small>Choose how precisely FFmpeg cuts the media</small></div>
+<div class="trim-quality-options" role="group" aria-label="Cut accuracy">
+<label class="trim-quality-option"><input id="distance-quality-copy" data-trim-quality-input type="radio" name="distance-quality" value="stream-copy" checked/><span class="trim-quality-option-icon" data-editor-icon="duplicate"></span><span><strong>Stream Copy</strong><small>Fast · no re-encode</small></span></label>
+<label class="trim-quality-option"><input id="distance-quality-exact" data-trim-quality-input type="radio" name="distance-quality" value="exact"/><span class="trim-quality-option-icon" data-editor-icon="target"></span><span><strong>Exact Cut</strong><small>Re-encode · precise timing</small></span></label>
+</div><p id="distance-quality-note" class="trim-quality-note" data-trim-quality-note>Fast, no re-encode. Cuts can only start on keyframes, so the boundary may move by a few frames or, with long GOPs, around a second.</p></section>
                     <div class="distance-buttons"><button id="distance-set-range" class="secondary-button" type="button" disabled>Set range</button><button id="distance-apply-to" class="primary-button" type="button" disabled>Apply to…</button></div>
                   </section>
                   <section class="split-config-panel" id="split-config-panel" hidden>
@@ -168,6 +181,12 @@
                       </div></div>
                     </div>
                     <p class="split-help">Creates consecutive video files in a new folder. The final segment may be shorter.</p>
+                    <section class="trim-quality-card" aria-label="Split accuracy">
+<div class="trim-quality-heading"><strong>Split accuracy</strong><small>Choose how precisely FFmpeg cuts the media</small></div>
+<div class="trim-quality-options" role="group" aria-label="Cut accuracy">
+<label class="trim-quality-option"><input id="split-quality-copy" data-trim-quality-input type="radio" name="split-quality" value="stream-copy" checked/><span class="trim-quality-option-icon" data-editor-icon="duplicate"></span><span><strong>Stream Copy</strong><small>Fast · no re-encode</small></span></label>
+<label class="trim-quality-option"><input id="split-quality-exact" data-trim-quality-input type="radio" name="split-quality" value="exact"/><span class="trim-quality-option-icon" data-editor-icon="target"></span><span><strong>Exact Cut</strong><small>Re-encode · precise timing</small></span></label>
+</div><p id="split-quality-note" class="trim-quality-note" data-trim-quality-note>Fast, no re-encode. Cuts can only start on keyframes, so the boundary may move by a few frames or, with long GOPs, around a second.</p></section>
                     <button class="secondary-button split-button" id="split-video-button" type="button">Equal Split Video</button>
                   </section>
                 </div>
@@ -221,7 +240,7 @@
                 <input id="merge-seek" type="range" min="0" max="1000" value="0" aria-label="Seek through sequence"/>
               </section>
               <aside class="editor-panel merge-inspector">
-                <div class="panel-heading"><span>INSPECTOR</span><button type="button" class="merge-report-jump" id="merge-report-jump" aria-controls="merge-issues" hidden>Issues</button></div>
+                <div class="panel-heading"><span>INSPECTOR</span><div class="inspector-heading-actions"><button type="button" class="merge-report-jump" id="merge-report-jump" aria-controls="merge-issues" hidden>Issues</button><button type="button" class="stt-guide-button" id="merge-guide-open" data-guide="merge"><span aria-hidden="true">ⓘ</span> Guide</button></div></div>
                 <div class="merge-inspector-body">
                   <div class="merge-inspector-scroll" id="merge-inspector-scroll" tabindex="0" aria-label="Clip details and compatibility">
                     <div id="merge-clip-details" class="merge-clip-details"><strong>No clip selected</strong><small>Select an imported video or timeline clip.</small></div>
@@ -292,16 +311,16 @@
             <div class="merge-top">
               <section class="editor-panel merge-media">
                 <div class="panel-heading"><span data-editor-icon="media">MEDIA</span><span id="audio-media-count">0 files</span></div>
-                <div class="merge-media-tools"><button class="secondary-button" id="audio-import" type="button" data-editor-icon="plus">Import videos</button></div>
+                <div class="merge-media-tools"><button class="secondary-button" id="audio-import" type="button" data-editor-icon="plus">Import media</button></div>
                 <div class="shared-media-switch" role="group" aria-label="Media source">
-                  <button type="button" id="audio-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Videos</span><small>0</small></button>
-                  <button type="button" id="audio-media-edited" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Videos</span><small>0</small></button>
+                  <button type="button" id="audio-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Media</span><small>0</small></button>
+                  <button type="button" id="audio-media-edited" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Media</span><small>0</small></button>
                 </div>
                 <div id="audio-media-list" class="merge-media-list"></div>
               </section>
               <section class="editor-panel merge-preview" id="audio-preview">
                 <div class="panel-heading"><span data-editor-icon="player">PLAYER</span><span id="audio-preview-label">Source preview</span></div>
-                <div class="merge-stage"><video id="audio-video" playsinline preload="metadata"></video><div id="audio-player-empty" class="merge-player-empty"><span data-editor-icon="waveform"></span><strong>Source preview</strong><small>Add videos to the audio timeline</small></div></div>
+                <div class="merge-stage"><video id="audio-video" playsinline preload="metadata"></video><div id="audio-audio-preview" class="media-audio-preview" hidden><span>♫</span><strong>Audio preview</strong><small>Audio-only source</small></div><div id="audio-player-empty" class="merge-player-empty"><span data-editor-icon="waveform"></span><strong>Source preview</strong><small>Add media to the audio timeline</small></div></div>
                 <div class="merge-transport">
                   <span id="audio-time">00:00:00 / 00:00:00</span>
                   <div class="merge-player-buttons">
@@ -319,7 +338,7 @@
                 <p class="audio-preview-note" id="audio-preview-note">Preview uses the source video; playback speed does not affect export.</p>
               </section>
               <aside class="editor-panel merge-inspector audio-inspector">
-                <div class="panel-heading"><span data-editor-icon="inspector">INSPECTOR</span><span>Audio output</span></div>
+                <div class="panel-heading"><span data-editor-icon="inspector">INSPECTOR</span><div class="inspector-heading-actions"><span>Audio output</span><button type="button" class="stt-guide-button" id="audio-guide-open" data-guide="audio"><span aria-hidden="true">ⓘ</span> Guide</button></div></div>
                 <div class="merge-inspector-body">
                   <div class="merge-inspector-scroll" id="audio-inspector-scroll" tabindex="0">
                     <section class="audio-track-info">
@@ -369,10 +388,10 @@
             <div class="stt-top merge-top">
               <section class="editor-panel merge-media">
                 <div class="panel-heading"><span data-editor-icon="media">MEDIA</span><span id="stt-media-count">0 files</span></div>
-                <div class="merge-media-tools"><button class="secondary-button" id="stt-import" type="button" data-editor-icon="plus">Import videos</button></div>
+                <div class="merge-media-tools"><button class="secondary-button" id="stt-import" type="button" data-editor-icon="plus">Import media</button></div>
                 <div class="shared-media-switch" role="group" aria-label="Media source">
-                  <button type="button" id="stt-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Videos</span><small>0</small></button>
-                  <button type="button" id="stt-media-edited" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Videos</span><small>0</small></button>
+                  <button type="button" id="stt-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Media</span><small>0</small></button>
+                  <button type="button" id="stt-media-edited" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Media</span><small>0</small></button>
                 </div>
                 <div id="stt-media-list" class="merge-media-list"></div>
               </section>
@@ -380,20 +399,20 @@
                 <div class="panel-heading"><span data-editor-icon="player">PLAYER</span><span id="stt-preview-name">Subtitle preview</span></div>
                 <div class="merge-stage stt-stage">
                   <div id="stt-canvas" class="stt-canvas">
-                    <video id="stt-video" playsinline preload="metadata" aria-label="Speech to Text video preview"></video>
+                    <video id="stt-video" playsinline preload="metadata" aria-label="Speech to Text media preview"></video><div id="stt-audio-preview" class="media-audio-preview" hidden><span>♫</span><strong>Audio preview</strong><small>Audio-only source</small></div>
                     <div id="stt-overlay" class="stt-overlay" dir="auto" hidden></div>
                   </div>
-                  <div id="stt-player-empty" class="merge-player-empty"><span data-editor-icon="player"></span><strong>Subtitle preview</strong><small>Add a video from Media</small></div>
+                  <div id="stt-player-empty" class="merge-player-empty"><span data-editor-icon="player"></span><strong>Subtitle preview</strong><small>Add media from the Media panel</small></div>
                 </div>
                 <div class="merge-transport"><span id="stt-time">00:00:00.000 / 00:00:00.000</span>
-                  <div class="merge-player-buttons"><button type="button" class="merge-icon-button merge-play" id="stt-play" title="Play" aria-label="Play" data-editor-icon="play"></button></div>
+                  <div class="merge-player-buttons"><button type="button" class="merge-icon-button" id="stt-prev" title="Previous media" aria-label="Previous media" data-editor-icon="stepBack"></button><button type="button" class="merge-icon-button merge-play" id="stt-play" title="Play" aria-label="Play" data-editor-icon="play"></button><button type="button" class="merge-icon-button" id="stt-next" title="Next media" aria-label="Next media" data-editor-icon="stepForward"></button></div>
                   <div class="merge-player-buttons merge-player-right">
                     <button type="button" class="merge-icon-button" id="stt-mute" title="Mute" aria-label="Mute" data-editor-icon="volume"></button>
                     <div class="playback-speed" data-speed-player="stt-video"></div>
                     <button type="button" class="merge-icon-button" id="stt-fullscreen" title="Enter fullscreen" aria-label="Enter fullscreen" data-editor-icon="fullscreen" aria-pressed="false"></button>
                   </div>
                 </div>
-                <input type="range" id="stt-seek" min="0" max="1000" value="0" aria-label="Seek through video"/>
+                <input type="range" id="stt-seek" min="0" max="1000" value="0" aria-label="Seek through media"/>
                 <p class="audio-preview-note" id="stt-preview-note">Subtitles are a non-destructive preview until Export.</p>
               </section>
               <aside class="editor-panel merge-inspector stt-inspector">
@@ -405,7 +424,7 @@
                     <label>Recognition language<select id="stt-language"><option value="fa">Persian (فارسی)</option><option value="en">English</option></select></label>
                     <label>Accuracy<select id="stt-beam"><option value="1">Fast</option><option value="4" selected>Balanced (recommended)</option><option value="8">Higher beam width</option></select></label>
                     <label>Optional vocabulary / phrases<textarea id="stt-hotwords" rows="2" maxlength="4000" placeholder="One technical term or phrase per line"></textarea></label>
-                    <label>Process / export scope<select id="stt-scope"><option value="selected">Selected video</option><option value="all">All queued videos</option></select></label>
+                    <label>Process / export scope<select id="stt-scope"><option value="selected">Selected media</option><option value="all">All queued media</option></select></label>
                   </div>
                   <button type="button" class="primary-button" id="stt-transcribe" data-editor-icon="waveform" disabled>Transcribe</button>
                   <div class="merge-inspector-divider"></div>
@@ -430,8 +449,9 @@
               </aside>
             </div>
             <section class="editor-panel stt-queue-panel">
-              <div class="merge-timeline-heading"><strong>VIDEO QUEUE</strong><span id="stt-queue-count">0 videos</span><div class="merge-timeline-actions"><button class="merge-tool" id="stt-remove" type="button" data-editor-icon="trash">Remove selected</button><button class="merge-tool" id="stt-clear" type="button">Clear</button></div></div>
-              <div class="stt-queue" id="stt-queue" aria-label="Queued videos"></div>
+              <div class="merge-timeline-heading"><strong>MEDIA QUEUE</strong><span id="stt-queue-count">0 items</span><div class="merge-timeline-actions"><button class="merge-tool" id="stt-remove" type="button" data-editor-icon="trash">Remove selected</button><button class="merge-tool" id="stt-clear" type="button">Clear</button></div></div>
+              <div class="stt-queue" id="stt-queue" aria-label="Queued media"></div>
+              <div class="merge-context-menu stt-context-menu" id="stt-context-menu" hidden role="menu"><button type="button" data-action="duplicate" role="menuitem"><span class="merge-menu-action">Duplicate</span><kbd>Ctrl+D</kbd></button><button type="button" data-action="left" role="menuitem">← Move left</button><button type="button" data-action="right" role="menuitem">→ Move right</button><button type="button" data-action="remove" role="menuitem"><span class="merge-menu-action">Remove</span><kbd>Del</kbd></button></div>
             </section>
             <section class="editor-panel stt-transcript">
               <div class="merge-timeline-heading stt-transcript-heading"><strong id="stt-transcript-title">SUBTITLE EDITOR</strong><span id="stt-transcript-count">Select a video</span><div class="merge-timeline-actions">
@@ -528,6 +548,10 @@
       </section>
       
     </main>
+    <dialog class="stt-guide-dialog" id="tool-guide-dialog" aria-labelledby="tool-guide-title">
+      <div class="stt-guide-header"><div><h2 id="tool-guide-title">Soleus Guide</h2><p id="tool-guide-description">Open a topic to learn how this panel works.</p></div><button type="button" id="tool-guide-close" aria-label="Close guide">×</button></div>
+      <div class="stt-guide-content" id="tool-guide-content"></div>
+    </dialog>
     <dialog class="media-delete-dialog" id="media-delete-dialog" aria-labelledby="media-delete-title">
       <div class="media-delete-heading"><span class="media-delete-symbol" data-editor-icon="trash"></span><h2 id="media-delete-title">Delete video?</h2></div>
       <p>Are you sure you want to remove <strong id="media-delete-name"></strong>?</p>

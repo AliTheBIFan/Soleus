@@ -10,16 +10,16 @@ const subs=require("../../shared/subtitles");
 function registerSttHandlers({ipcMain,BrowserWindow,dialog,session,destination}){
   const active=new Map();
   function requestItems(event,request,kind){
-    if(!request||typeof request.jobId!=="string"||!request.jobId||!Array.isArray(request.items)||!request.items.length||request.items.length>speech.MAX_FILES)throw Error("Select between 1 and "+speech.MAX_FILES+" videos.");
-    const seen=new Set();
+    if(!request||typeof request.jobId!=="string"||!request.jobId||!Array.isArray(request.items)||!request.items.length||request.items.length>speech.MAX_FILES)throw Error("Select between 1 and "+speech.MAX_FILES+" media files.");
     return request.items.map(item=>{
       const file=session(event).get(item?.path);
-      if(seen.has(file.path))throw Error("Duplicate subtitle target.");seen.add(file.path);
-      if(kind==="transcribe")return {file,settings:speech.transcriptionSettings(item.settings)};
+      const id=typeof item.id==="string"&&item.id.length<=100?item.id:null;
+      if(kind==="transcribe")return {id,file,settings:speech.transcriptionSettings(item.settings)};
       const settings=speech.exportSettings({...request.settings,language:item.language||"und"});
       const cues=subs.validate(item.cues,Math.round(file.duration*1000));
       if(!cues.length)throw Error(file.name+": add subtitle cues first.");
-      return {file,settings,cues};
+      if(settings.mode!=="sidecar"&&!file.streams.some(stream=>stream.type==="video"&&!stream.attachedPic))throw Error(file.name+": embedded subtitles and burn-in require a video source.");
+      return {id,file,settings,cues};
     });
   }
   function send(event,jobId,payload){
@@ -50,8 +50,8 @@ function registerSttHandlers({ipcMain,BrowserWindow,dialog,session,destination})
         try{
           session(event).get(item.file.path);
           const result=await speech.transcribe({jobId:state.current,inputPath:item.file.path,settings:item.settings,onProgress:(p,stage)=>send(event,request.jobId,{percent:Math.round(100*elapsed/total+p*item.file.duration/total),stage,filename:item.file.name,index,count:items.length})});
-          results.push({path:item.file.path,...result});
-        }catch(error){if(!state.canceled)results.push({path:item.file.path,error:error.message});}
+          results.push({id:item.id,path:item.file.path,...result});
+        }catch(error){if(!state.canceled)results.push({id:item.id,path:item.file.path,error:error.message});}
         finally{state.current=null;elapsed+=item.file.duration;}
       }
       return {results,canceled:state.canceled};
@@ -95,8 +95,8 @@ function registerSttHandlers({ipcMain,BrowserWindow,dialog,session,destination})
         try{
           session(event).get(item.file.path);
           const result=await speech.exportSubtitle({jobId:state.current,inputPath:item.file.path,outputPath:outputs[i],cues:item.cues,settings:item.settings,onProgress:(percent,stage)=>send(event,request.jobId,{percent:Math.round((i*100+percent)/items.length),stage,filename:item.file.name,index:i,count:items.length})});
-          results.push({path:item.file.path,...result});
-        }catch(error){if(!state.canceled)results.push({path:item.file.path,error:error.message});}
+          results.push({id:item.id,path:item.file.path,...result});
+        }catch(error){if(!state.canceled)results.push({id:item.id,path:item.file.path,error:error.message});}
         finally{state.current=null;}
       }
       return {results,canceled:state.canceled};
