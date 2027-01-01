@@ -233,7 +233,7 @@
     const token=++generation;player.pause();playing=id;shouldPlay=play;pendingSeek=time;
     text("preview-label",clip.file.name);
     const hasVideo=clip.file.streams.some(stream=>stream.type==="video"&&!stream.attachedPic);
-    preview.classList.toggle("audio-only-source",!hasVideo);el("audio-preview").hidden=hasVideo;
+    preview.classList.toggle("audio-only-source",!hasVideo);el("audio-audio-preview").hidden=hasVideo;
     if(loadedUrl!==clip.file.fileUrl||player.error){loadedUrl=clip.file.fileUrl;playerEmpty("Loading preview…",clip.file.name);player.src=loadedUrl;player.load();}
     else if(player.readyState>=1){player.currentTime=Math.min(time,Number.isFinite(player.duration)?player.duration:time);if(play)tryPlay(token);}
     updateTime(time);updateSelection();
@@ -241,7 +241,7 @@
   player.addEventListener("loadedmetadata",()=>{
     if(!active||!playing)return;
     const clip=clips[indexOf(playing)],hasVideo=clip?.file.streams.some(stream=>stream.type==="video"&&!stream.attachedPic);
-    preview.classList.toggle("audio-only-source",!hasVideo);el("audio-preview").hidden=!!hasVideo;
+    preview.classList.toggle("audio-only-source",!hasVideo);el("audio-audio-preview").hidden=!!hasVideo;
     el("player-empty").hidden=true;player.currentTime=Math.min(pendingSeek,Number.isFinite(player.duration)?player.duration:pendingSeek);
     if(shouldPlay)tryPlay(generation);updateTime();
   });
