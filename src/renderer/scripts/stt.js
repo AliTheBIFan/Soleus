@@ -169,9 +169,9 @@
       canvas.style.background=padded?el("padding-color").value:"#08070d";
       overlay.style.left="7%";overlay.style.right="7%";
       overlay.style.fontSize=Math.max(10,Number(el("font-size").value)*(h*scale)/288)+"px";
-      const scaledMargin=margin*scale;
-      overlay.style.top=pos==="top"?(padTop?Math.max(0,scaledMargin)+"px":scaledMargin+"px"):pos==="center"?(padTop*scale+h*scale/2)+"px":"auto";
-      overlay.style.bottom=pos==="bottom"?(padBottom?Math.max(0,padBottom*scale-scaledMargin)+"px":scaledMargin+"px"):"auto";
+      const scaledMargin=margin*(totalHeight*scale)/288;
+      overlay.style.top=pos==="top"?scaledMargin+"px":pos==="center"?(canvasHeight/2)+"px":"auto";
+      overlay.style.bottom=pos==="bottom"?scaledMargin+"px":"auto";
       overlay.style.transform=pos==="center"?"translateY(-50%)":"none";
       player.style.position="absolute";player.style.left="0";player.style.top="var(--stt-video-top)";
       player.style.width="100%";player.style.height="var(--stt-video-height)";player.style.maxHeight="none";
@@ -211,6 +211,7 @@
   el("language").addEventListener("change",()=>{if(current()&&!busy)current().language=el("language").value;renderQueue();renderInspector();});
   el("mode").addEventListener("change",()=>{updateFormat();renderInspector();});
   for(const id of ["scope","format","font","font-size","position","color","margin","padding-position","padding-size","padding-color"])el(id).addEventListener("change",renderInspector);
+  for(const id of ["font-size","position","margin","padding-position","padding-size"])el(id).addEventListener("input",updateOverlay);
   el("padding-enabled").addEventListener("change",()=>{updateFormat();renderInspector();});
   function lock(value){
     busy=value;otherNav.forEach(x=>x.disabled=value);el("import").disabled=value;player.pause();renderMedia();render();
