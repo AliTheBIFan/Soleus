@@ -13,6 +13,8 @@ const { inspectAudio, extractAudio, cancelAudio, MAX_AUDIO_CLIPS } = require("./
 const { registerSttHandlers } = require("./media/stt-ipc");
 
 const videoExtensions = ["mp4", "mkv", "mov", "avi", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "3gp"];
+const audioExtensions = ["mp3", "wav", "m4a", "aac", "flac", "ogg", "oga", "opus", "wma", "aiff", "aif", "alac", "ape", "ac3", "amr", "caf"];
+const mediaExtensions = [...new Set([...videoExtensions, ...audioExtensions])];
 const sessions = new Map();
 function session(event) {
   const media = sessions.get(event.sender.id);
@@ -25,6 +27,29 @@ function destination(file) {
 
 function registerMediaHandlers() {
   registerSttHandlers({ipcMain,BrowserWindow,dialog,session,destination});
+  ipcMain.handle("media:import", async event => {
+    const selection = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: "Import media", properties: ["openFile", "multiSelections"],
+      filters: [
+        { name: "Supported media", extensions: mediaExtensions },
+        { name: "Video files", extensions: videoExtensions },
+        { name: "Audio files", extensions: audioExtensions }
+      ]
+    });
+    if (selection.canceled) return { canceled: true, files: [], errors: [] };
+    const files = [], errors = [];
+    for (const filePath of selection.filePaths) {
+      try {
+        const file = await session(event).import(filePath);
+        if (!(file.duration > 0) || !file.streams.some(stream => stream.type === "video" || stream.type === "audio")) {
+          throw new Error("No usable audio or video stream or duration.");
+        }
+        files.push(file);
+      } catch (error) { errors.push(path.basename(filePath) + ": " + error.message); }
+    }
+    return { files, errors };
+  });
+
   ipcMain.handle("media:merge-import", async event => {
     const selection = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
       title: "Import videos", properties: ["openFile", "multiSelections"],

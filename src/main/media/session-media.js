@@ -14,15 +14,17 @@ async function describe(filePath) {
   const metadata = await probeVideo(filePath);
   const duration = Number(metadata.format?.duration);
   const streams = (metadata.streams || []).map(stream => ({
-    type: stream.codec_type, codec: stream.codec_name,
+    type: stream.codec_type, codec: stream.codec_name, attachedPic: stream.disposition?.attached_pic === 1,
     frameRate: stream.avg_frame_rate || stream.r_frame_rate || null,
     bitrate: Number(stream.bit_rate) || null,
     width: stream.width || null, height: stream.height || null,
     sampleRate: stream.sample_rate || null, channels: stream.channels || null,
     duration: Number(stream.duration) || null
   }));
-  if (!Number.isFinite(duration) || duration <= 0 || !streams.some(stream => stream.type === "video")) {
-    throw new Error("No usable video or duration.");
+  const hasVideo = streams.some(stream => stream.type === "video" && !stream.attachedPic);
+  const hasAudio = streams.some(stream => stream.type === "audio");
+  if (!Number.isFinite(duration) || duration <= 0 || (!hasVideo && !hasAudio)) {
+    throw new Error("No usable audio or video stream or duration.");
   }
   const stats = await fs.stat(filePath);
   return {
@@ -65,11 +67,14 @@ class MediaSession {
     const source = this.get(request.inputPath);
     const extension = path.extname(source.path);
     if (!extension) throw new Error("The source has no file extension.");
+    if (["crop", "rotate"].includes(request.kind) && !source.streams.some(stream => stream.type === "video" && !stream.attachedPic)) {
+      throw new Error("Crop and rotation require a video source.");
+    }
     if (request.kind === "trim") {
       const { start, end, mode } = request;
       if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start ||
           end > source.duration + .001 || !["keep", "remove"].includes(mode) ||
-          (mode === "remove" && source.duration - (end - start) <= .02)) throw new Error("Select a valid range with video remaining.");
+          (mode === "remove" && source.duration - (end - start) <= .02)) throw new Error("Select a valid range with media remaining.");
     }
     if (request.kind === "rotate" && (
       !["whole", "frame"].includes(request.scope) || (request.degrees === undefined ? !["left", "right"].includes(request.direction) :
