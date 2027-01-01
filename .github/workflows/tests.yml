@@ -1,6 +1,7 @@
 name: Soleus tests
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, New-options, Improving-1]
   pull_request:
