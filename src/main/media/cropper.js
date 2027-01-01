@@ -100,7 +100,7 @@ async function inspect(inputPath, job) {
   if (!extensions.has(path.extname(inputPath).toLowerCase())) {
     throw new Error("This mode currently supports MP4, MOV, M4V and MKV containers.");
   }
-  const metadata = await probeVideo(inputPath);
+  const metadata = await probeVideo(inputPath, job);
   const videos = (metadata.streams || []).filter(s => s.codec_type === "video");
   const stream = videos[0];
   if (videos.length !== 1 || stream.disposition?.attached_pic || !["h264", "hevc"].includes(stream.codec_name)) {
@@ -148,7 +148,7 @@ async function inspectCrop(inputPath) {
     // and explicitly mark that confirming a crop requires encoding.
     if (extensions.has(path.extname(inputPath).toLowerCase()) && /Rotated, mirrored or non-square/.test(error.message)) {
       try {
-        const metadata = await probeVideo(inputPath);
+        const metadata = await probeVideo(inputPath, job);
         const videos = (metadata.streams || []).filter(s => s.codec_type === "video");
         const stream = videos[0];
         const display = stream?.side_data_list?.find(s => s.side_data_type === "Display Matrix");

@@ -95,7 +95,7 @@ async function rotateVideo({ jobId, inputPath, outputPath, scope, direction, deg
     const tempPath = path.join(tempDir, "rotated" + path.extname(outputPath));
     const degrees = requestedDegrees ?? (direction === "right" ? 90 : 270);
     onProgress(0);
-    const metadata = await probeVideo(inputPath);
+    const metadata = await probeVideo(inputPath, job);
     const videos = (metadata.streams || []).filter(stream => stream.codec_type === "video");
     if (videos.length !== 1 || videos[0].disposition?.attached_pic) throw new Error("Rotation requires exactly one regular video stream (cover-art video streams are not supported).");
     const stream = videos[0];
@@ -109,7 +109,7 @@ async function rotateVideo({ jobId, inputPath, outputPath, scope, direction, deg
         "-metadata:s:v:0","rotate=0","-progress","pipe:1","-nostats",...muxerArgs(tempPath),tempPath], job, onProgress, duration);
       if (job.canceled) throw new Error("Rotation canceled.");
       onProgress(97);
-      const verified = await probeVideo(tempPath);
+      const verified = await probeVideo(tempPath, job);
       const out = (verified.streams || []).find(item => item.codec_type === "video");
       if (!out || out.width !== area.height || out.height !== area.width) throw new Error("Rotated frame verification failed.");
       const size = await publish(tempPath, outputPath);

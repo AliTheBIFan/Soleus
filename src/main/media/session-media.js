@@ -62,7 +62,7 @@ class MediaSession {
     return file;
   }
   // Only a successfully created and probed file is published to the catalogue.
-  async createEdit(request, onProgress = () => {}) {
+  async createEdit(request, onProgress = () => {}, control = null) {
     if (!request || !["crop", "trim", "rotate"].includes(request.kind)) throw new Error("Invalid edit request.");
     const source = this.get(request.inputPath);
     const extension = path.extname(source.path);
@@ -90,9 +90,11 @@ class MediaSession {
       request.scope === "frame" ? "frame_rotated" : "rotated";
     const outputPath = path.join(directory, path.basename(originalPath, path.extname(originalPath)).slice(0, 100) + "_" + label + "_" + version + extension);
     const jobId = this.ownerId + ":edit:" + (typeof request.jobId === "string" && request.jobId ? request.jobId : randomUUID());
+    const checkCanceled = () => { if (control?.canceled) throw new Error("Edit canceled because its window is closing."); };
     let rotationResult = null;
     try {
       if (this.closed) throw new Error("The media session is closed.");
+      checkCanceled();
       if (request.kind === "crop") {
         await cropVideo({ jobId, inputPath: source.path, outputPath, rect: request.rect });
       } else if (request.kind === "trim") {
@@ -108,6 +110,7 @@ class MediaSession {
           onProgress: percent => onProgress(percent)
         });
       }
+      checkCanceled();
       const file = {
         ...await describe(outputPath), editKind: request.kind, editVersion: version,
         originalPath, sourcePath: source.path,
@@ -117,6 +120,7 @@ class MediaSession {
         } : {})
       };
       if (this.closed) throw new Error("The media session is closed.");
+      checkCanceled();
       this.directories.add(directory);
       this.files.set(file.path, file);
       return file;

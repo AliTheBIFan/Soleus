@@ -5,7 +5,7 @@ const path = require("node:path");
 const os = require("node:os");
 const { execFileSync } = require("node:child_process");
 const { getMediaBinary } = require("../src/main/media/binaries");
-const { trimVideo } = require("../src/main/media/trimmer");
+const { trimVideo, splitVideo, cancelTrim } = require("../src/main/media/trimmer");
 const { captureOutputSnapshot } = require("../src/main/media/output-file");
 
 const ffmpeg = args => execFileSync(
@@ -66,6 +66,48 @@ test("Trim replaces a confirmed destination only after a successful render", asy
     }
 
     assert(!fs.readdirSync(dir).some(name => name.startsWith(".soleus-trim-")));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("closing/canceling during Trim FFprobe preflight stops the child and removes temp data", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "soleus-trim-cancel-test-"));
+  try {
+    const inputPath = path.join(dir, "source.mp4");
+    const outputPath = path.join(dir, "trimmed.mp4");
+    makeSource(inputPath);
+    const task = trimVideo({
+      jobId: "trim-probe-cancel",
+      inputPath, outputPath,
+      start: 0.1, end: 0.8, duration: 1,
+      mode: "keep", quality: "exact"
+    });
+    assert.equal(cancelTrim("trim-probe-cancel"), true);
+    await assert.rejects(task, /cancel/i);
+    assert.equal(fs.existsSync(outputPath), false);
+    assert.equal(fs.readdirSync(dir).some(name => name.startsWith(".soleus-trim-")), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("closing/canceling during Split FFprobe preflight removes its output folder", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "soleus-split-cancel-test-"));
+  try {
+    const inputPath = path.join(dir, "source.mp4");
+    const outputDirectory = path.join(dir, "segments");
+    makeSource(inputPath);
+    const task = splitVideo({
+      jobId: "split-probe-cancel",
+      inputPath, outputDirectory,
+      segmentSeconds: 0.25, duration: 1,
+      quality: "exact"
+    });
+    assert.equal(cancelTrim("split-probe-cancel"), true);
+    await assert.rejects(task, /cancel/i);
+    assert.equal(fs.existsSync(outputDirectory), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

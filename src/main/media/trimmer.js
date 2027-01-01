@@ -2,7 +2,7 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { getMediaBinary } = require("./binaries");
-const { cropVideo } = require("./cropper");
+const { cropVideo, cancelCrop } = require("./cropper");
 const { probeVideo } = require("./probe");
 const { captureOutputSnapshot, publishOutput } = require("./output-file");
 const ffmpegPath = getMediaBinary("ffmpeg");
@@ -16,10 +16,10 @@ function parseClock(value) {
 
 function runFfmpeg(args, jobId, onProgress, progressStart, progressWeight, totalDuration) {
   return new Promise((resolve, reject) => {
+    const job = activeJobs.get(jobId);
+    if (job?.cancelRequested) return reject(new Error("Trim or Split canceled."));
     const child = spawn(ffmpegPath, args, { windowsHide: true });
-    const job = activeJobs.get(jobId) || {};
-    job.child = child;
-    activeJobs.set(jobId, job);
+    if (job) job.child = child;
     let stdoutBuffer = "";
     let stderr = "";
     let settled = false;
@@ -46,9 +46,14 @@ function runFfmpeg(args, jobId, onProgress, progressStart, progressWeight, total
       }
     });
     child.stderr.on("data", chunk => { stderr += chunk; });
-    child.on("error", error => finish(new Error("Could not start FFmpeg: " + error.message)));
+    child.on("error", error => {
+      if (job?.child === child) job.child = null;
+      finish(new Error("Could not start FFmpeg: " + error.message));
+    });
     child.on("close", code => {
-      if (code === 0) finish();
+      if (job?.child === child) job.child = null;
+      if (job?.cancelRequested) finish(new Error("Trim or Split canceled."));
+      else if (code === 0) finish();
       else finish(new Error(stderr.trim() || "FFmpeg failed with exit code " + code + "."));
     });
   });
@@ -125,6 +130,10 @@ function trimVideo({
         throw new Error("The output file already exists. Confirm replacement in the Save dialog to overwrite it.");
       }
 
+      const job = { child: null, outputPath, cancelRequested: false };
+      activeJobs.set(jobId, job);
+      const checkCanceled = () => { if (job.cancelRequested) throw new Error("Trim canceled."); };
+
       // Keep scratch data on the destination volume. The final rename can then
       // replace an accepted existing file without exposing a partial output.
       tempDirectory = fs.mkdtempSync(path.join(path.dirname(outputPath), ".soleus-trim-"));
@@ -132,7 +141,6 @@ function trimVideo({
       fs.mkdirSync(workDirectory);
       const temporaryOutput = path.join(tempDirectory, "output" + path.extname(outputPath));
 
-      activeJobs.set(jobId, { child: null, outputPath, cancelRequested: false });
       let workingInputPath = inputPath;
       if (crop) {
         workingInputPath = path.join(workDirectory, "cropped" + path.extname(inputPath));
@@ -143,9 +151,12 @@ function trimVideo({
           rect: crop,
           onProgress: percent => onProgress(Math.min(30, Math.round(percent * 0.3)))
         });
+        checkCanceled();
       }
 
-      const codecs = qualityMode === "exact" ? reencodeCodecArgs(workingInputPath, await probeVideo(workingInputPath)) : null;
+      const metadata = qualityMode === "exact" ? await probeVideo(workingInputPath, job) : null;
+      checkCanceled();
+      const codecs = metadata ? reencodeCodecArgs(workingInputPath, metadata) : null;
       if (mode === "keep") {
         const segmentDuration = end - start;
         const args = qualityMode === "exact"
@@ -230,18 +241,21 @@ function splitVideo({jobId,inputPath,outputDirectory,segmentSeconds,duration,qua
       if (!Number.isFinite(duration) || duration <= 0) throw new Error("The source video duration is invalid.");
       if (!fs.existsSync(inputPath) || !fs.statSync(inputPath).isFile()) throw new Error("The source video could not be found.");
       if (!outputDirectory || fs.existsSync(outputDirectory)) throw new Error("The output folder already exists or is invalid.");
+      const job = { child: null, outputPath: outputDirectory, cancelRequested: false };
+      activeJobs.set(jobId, job);
       fs.mkdirSync(outputDirectory, { recursive: false });
       const extension = path.extname(inputPath);
       const pattern = path.join(outputDirectory, "segment-%03d" + extension);
-      activeJobs.set(jobId, { child: null, outputPath: outputDirectory, cancelRequested: false });
       const args=["-hide_banner","-loglevel","error","-i",inputPath,"-map","0"];
       if(qualityMode==="exact"){
-       const metadata=await probeVideo(inputPath);
+       const metadata=await probeVideo(inputPath, job);
+       if (job.cancelRequested) throw new Error("Split canceled.");
        if(!(metadata.streams||[]).some(s=>s.codec_type==="video"&&s.disposition?.attached_pic!==1))throw new Error("Equal Split is available for video files only.");
        args.push(...reencodeCodecArgs(inputPath,metadata),"-force_key_frames","expr:gte(t,n_forced*"+segmentSeconds+")");
       }else args.push("-c","copy");
       args.push("-f","segment","-segment_time",String(segmentSeconds),"-reset_timestamps","1","-segment_start_number","1","-progress","pipe:1","-nostats","-n",pattern);
       await runFfmpeg(args,jobId,onProgress,0,duration,duration);
+      if (job.cancelRequested) throw new Error("Split canceled.");
       outputFiles = fs.readdirSync(outputDirectory).filter(name => name.startsWith("segment-") && name.endsWith(extension)).sort().map(name => path.join(outputDirectory, name));
       if (!outputFiles.length || outputFiles.some(file => !fs.statSync(file).size)) throw new Error("FFmpeg did not create valid segment files.");
       const files = outputFiles.map(file => ({ path: file, name: path.basename(file), size: fs.statSync(file).size }));
@@ -258,7 +272,8 @@ function splitVideo({jobId,inputPath,outputDirectory,segmentSeconds,duration,qua
 
 function cancelTrim(jobId) {
   const job = activeJobs.get(jobId);
-  if (!job) return false;
+  const nestedCropCanceled = cancelCrop(jobId + "-crop");
+  if (!job) return nestedCropCanceled;
   job.cancelRequested = true;
   if (job.child) job.child.kill();
   return true;
