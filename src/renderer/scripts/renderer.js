@@ -103,7 +103,7 @@ document.querySelectorAll("[data-editor-icon]").forEach(element => {
   element.insertAdjacentHTML("afterbegin", soleusIcon(element.dataset.editorIcon) + " ");
 });
 document.querySelectorAll(".nav-icon").forEach((node, i) => { node.innerHTML = soleusIcon(["scissors", "crop", "merge", "waveform", "captions"][i]); });
-editorButtonLabel(importButton, "plus", "Import videos");
+editorButtonLabel(importButton, "plus", "Import media");
 editorButtonLabel(emptyImportButton, "plus", "Choose video");
 editor.querySelector(".source-icon").innerHTML = soleusIcon("film");
 editorButtonLabel(detailsButton, "details", "Details");
@@ -321,7 +321,7 @@ function mediaRowDetails(file) {
   return version + formatTime(Number(file.duration), false) + " · " + formatBytes(file.size);
 }
 function mediaEmptyMessage() {
-  return mediaLibrary.filter === "edited" ? "No edited videos yet. Use Done in Trim or Crop & Rotate to create a temporary edited video." : "Import videos to start editing.";
+  return mediaLibrary.filter === "edited" ? "No edited media yet. Use Done in Trim or Crop & Rotate to create a temporary edited version." : "Import media to start editing.";
 }
 const deleteDialog = $("media-delete-dialog");
 let pendingDelete = null;
@@ -341,7 +341,7 @@ function makeMediaDeleteButton(file, disabled = false) {
     const sttCount = window.soleusSttUsage?.(file.path) || 0;
     pendingDelete = {file, opener: button, count, busy: false};
     $("media-delete-name").textContent = file.name;
-    $("media-delete-impact").textContent = (file.editKind ? "Only this temporary edited video will be deleted. Other versions stay unchanged." : "Only the media library entry will be removed. The original file on disk will not be deleted.") +
+    $("media-delete-impact").textContent = (file.editKind ? "Only this temporary edited media file will be deleted. Other versions stay unchanged." : "Only the media library entry will be removed. The original file on disk will not be deleted.") +
       (count ? " This also removes " + count + " clip" + (count === 1 ? "" : "s") + " from the Merge timeline." : "") +
       (audioCount ? " This also removes " + audioCount + " clip" + (audioCount === 1 ? "" : "s") + " from the Audio timeline." : "") + (sttCount ? " Its Speech to Text draft will also be removed." : "");
     $("media-delete-error").hidden = true;
@@ -409,7 +409,7 @@ document.addEventListener("soleus:media-removed", event => {
       document.dispatchEvent(new CustomEvent("soleus:source-changed"));
     }
     if (wasMerge) { editor.hidden = true; emptyState.hidden = true; }
-    status.textContent = currentFile || wasMerge ? "Video loaded" : "Ready";
+    status.textContent = currentFile || wasMerge ? "Media loaded" : "Ready";
   }
   updateRangeDisplay();
   renderMediaBin();
@@ -589,7 +589,7 @@ async function chooseVideo() {
     const result = await window.soleus.media.importMedia();
     if (result.canceled) {
       setMessage("No file selected.");
-      status.textContent = currentFile ? "Video loaded" : "Ready";
+      status.textContent = currentFile ? "Media loaded" : "Ready";
       return;
     }
     mediaLibrary.import(result.files);

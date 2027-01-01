@@ -95,8 +95,8 @@ function registerSttHandlers({ipcMain,BrowserWindow,dialog,session,destination})
         try{
           session(event).get(item.file.path);
           const result=await speech.exportSubtitle({jobId:state.current,inputPath:item.file.path,outputPath:outputs[i],cues:item.cues,settings:item.settings,onProgress:(percent,stage)=>send(event,request.jobId,{percent:Math.round((i*100+percent)/items.length),stage,filename:item.file.name,index:i,count:items.length})});
-          results.push({path:item.file.path,...result});
-        }catch(error){if(!state.canceled)results.push({path:item.file.path,error:error.message});}
+          results.push({id:item.id,path:item.file.path,...result});
+        }catch(error){if(!state.canceled)results.push({id:item.id,path:item.file.path,error:error.message});}
         finally{state.current=null;}
       }
       return {results,canceled:state.canceled};

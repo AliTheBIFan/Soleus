@@ -6,6 +6,7 @@ const fs=require("node:fs");
 const html=fs.readFileSync("src/renderer/index.html","utf8");
 const js=fs.readFileSync("src/renderer/scripts/stt.js","utf8");
 const css=fs.readFileSync("src/renderer/styles/stt.css","utf8");
+const sttIpc=fs.readFileSync("src/main/media/stt-ipc.js","utf8");
 const sectionStart=html.indexOf('<section id="stt-workspace"');
 const sectionEnd=html.indexOf('<dialog class="stt-guide-dialog"',sectionStart);
 const section=sectionStart>=0&&sectionEnd>sectionStart?html.slice(sectionStart,sectionEnd):"";
@@ -69,6 +70,8 @@ test("STT actions are guarded and report cancellation and partial failures",()=>
   assert.match(js,/el\("context-menu"\)/);
   assert.match(js,/api\.importMedia\(\)/);
   assert.match(js,/const audioOnlyTarget=targets\(\)/);
+  assert.match(sttIpc,/results\.push\(\{id:item\.id,path:item\.file\.path,\.\.\.result\}\)/);
+  assert.match(sttIpc,/results\.push\(\{id:item\.id,path:item\.file\.path,error:error\.message\}\)/);
 });
 
 test("Responsive and accessible styling preserves one scroll owner in the Guide",()=>{
