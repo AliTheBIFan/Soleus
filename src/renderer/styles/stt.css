@@ -64,7 +64,7 @@
 .stt-guide-panel{display:grid;gap:8px;padding:0 14px 14px;border-top:1px solid #382d49}
 .stt-guide-panel p{margin:9px 0 0;color:#cfc3de;font-size:12px;line-height:1.7;overflow-wrap:anywhere}
 .stt-guide-panel strong{color:#f0e6ff}
-.stt-overlay{position:absolute;z-index:4;left:7%;right:7%;margin:0;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;color:white;font-family:Tahoma,"Segoe UI",sans-serif;font-weight:600;font-size:clamp(15px,2vw,25px);line-height:1.45;text-shadow:1px 1px 2px black,-1px -1px 2px black,0 0 5px black;pointer-events:none;unicode-bidi:plaintext;direction:rtl}
+.stt-overlay{position:absolute;z-index:4;left:7%;right:7%;margin:0;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;color:white;font-family:Tahoma,"Segoe UI",sans-serif;font-weight:600;font-size:clamp(15px,2vw,25px);line-height:1.45;text-shadow:1px 1px 2px black,-1px -1px 2px black,0 0 5px black;pointer-events:none;unicode-bidi:plaintext}
 .stt-canvas{position:relative;display:block;flex:none;overflow:hidden;isolation:isolate;background:#08070d}
 .stt-canvas video{display:block;object-fit:contain;max-width:none}
 .stt-overlay[data-color="yellow"]{color:#ffeb56}
