@@ -124,7 +124,7 @@ Use an FFmpeg build with the filters, bitstream filters, and encoders required b
 
 1. Import one or more videos into the shared media library.
 2. Inspect the source metadata and preview the media.
-3. Choose Video Trimmer, Crop & Rotate, Merge & Fix, or Audio Extractor and configure the operation.
+3. Choose Video Trimmer, Crop & Rotate, Merge & Fix, Audio Extractor, or Speech to Text and configure the operation.
 4. Review compatibility and estimated size where available.
 5. Export the result and check it in your target player.
 
@@ -140,6 +140,39 @@ Open Audio Extractor, add videos from Imported Videos or Edited Videos, and arra
 - The Inspector shows audio-track duration and approximate output size. FLAC conversion displays an uncompressed-size reference, not a guaranteed compressed size. Encoder padding and muxer overhead can affect final duration and size.
 - Nothing is exported until **Export audio** is clicked and a save location is confirmed. Exported audio is saved as a separate file; video source files and video edits remain unchanged.
 - All players share a preview-only playback speed control (0.25× to 4×). It never changes the actual duration or speed of an exported video or audio file. Video Trimmer displays clip duration to milliseconds.
+
+### Speech to Text (STT-option)
+
+The STT workspace is an independent queue of up to 50 videos with editable per-video subtitle drafts. It is available for subtitle import/edit/export even before the optional recognition engine is installed. Video sources and the other workspaces remain unchanged.
+
+**Install the optional offline engine once.** On Windows the shared dependency directory defaults to `D:\Soleus\Shared\tinyasr` (override with `SOLEUS_STT_DIR`). For a minimal user download, get the `soleus-stt-worker-windows-x64` artifact from a successful **STT Windows worker** run on GitHub Actions and extract its files, including notices, directly into this directory. Alternatively, if a recent stable Rust toolchain and Windows MSVC linker are already installed, build from source:
+
+```powershell
+npm run stt:worker
+```
+
+The worker checks its exact protocol/upstream revision. In Speech to Text, select **Download verified models** (or run `npm run stt:models`). Only the compressed Persian/English package `en-fa.tzf.gz` (~30.1 MB) and Silero VAD `silero_vad.onnx.gz` (~1.94 MB) are downloaded. Both are pinned to a specific upstream revision and SHA-256 verified; valid existing files are reused. The engine, source video, audio, and recognized text stay on the local device; the worker itself has no networking. Temporary decoded PCM and decompressed model files are deleted after each job. At ~115 MB of temporary PCM per hour, long videos require adequate temporary disk space.
+
+```text
+D:\Soleus\Shared\tinyasr\
+  soleus-stt-worker.exe
+  TINYASR-LICENSE
+  NOTICE.md
+  models\
+    en-fa.tzf.gz
+    silero_vad.onnx.gz
+```
+
+- Add files from Imported or Edited Videos. Choose a per-video audio track and recognition language (Persian **or** English; this model revision recognizes one selected language per run). Choose beam width and optional hotword phrases. Transcribe one video or the entire queue. No recognition or encoding occurs just from navigating or previewing.
+- Review text and millisecond timestamps; click a cue to seek, edit times/text, add at the playhead, delete, search, shift, or copy to other queued videos. Copying clips cues to each target's duration. Preview uses the source player's available codec/default audio and approximately displays captions; actual burn-in font rendering depends on installed fonts/libass.
+- Import SRT/VTT or Soleus JSON (UTF-8 and BOM-marked UTF-16). The editor requires ordered non-overlapping cues. Export JSON to save/reopen a draft across sessions; unsaved drafts live in the current window.
+- **Separate file**: SRT, VTT, TXT, or editable JSON. SRT defaults to the same base filename as the video for external player discovery.
+- **Embedded (soft)**: choose MKV or MP4, add a selectable subtitle stream (SubRip or mov_text respectively); all existing video/audio streams are copied. Existing subtitle tracks are kept if supported by the chosen container. The engine checks track count, duration and relative subtitle timing; incompatible sources fail without fallback encoding.
+- **Burn-in**: choose MKV or MP4, font, font size, top/bottom, color and CRF. Only the first actual video track is re-encoded as H.264 with libass; other streams are copied. This needs an FFmpeg build with libass and libx264. Actual compressed size depends on content. Use an installed font supporting your script (e.g. Tahoma for Persian on Windows).
+- Explicitly choose Export and a new save location. Batch export writes independent files per video into a chosen directory, never overwrites existing files, and reports individual failures. Cancel preserves completed files/drafts and removes interrupted temporary outputs.
+- TinyASR's pinned library and models use Apache-2.0. See `native/stt-worker/NOTICE.md` and `TINYASR-LICENSE`. The task does not require training data, model checkpoints, a Python environment, GPU drivers, or cloud tokens.
+
+**Tests:** `npm run test:stt` exercises subtitle parsing, actual FFmpeg copy/burn exports and a deterministic worker-protocol fixture. The separate Windows GitHub Actions job builds the pinned Rust worker, downloads and verifies both real models, smoke-tests Persian/English model initialization and English generated speech, then uploads the worker-only artifact. Evaluate Persian and mixed-language recognition quality against your own real recordings before relying on it for final subtitles.
 
 ## Project structure
 

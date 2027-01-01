@@ -25,6 +25,9 @@
     <link rel="stylesheet" href="./styles/audio-extractor.css" />
     <script src="../shared/audio-formats.js" defer></script>
     <script src="./scripts/audio-extractor.js" defer></script>
+    <link rel="stylesheet" href="./styles/stt.css" />
+    <script src="../shared/subtitles.js" defer></script>
+    <script src="./scripts/stt.js" defer></script>
     <script src="./scripts/playback-speed.js" defer></script>
   </head>
   <body>
@@ -47,6 +50,7 @@
           <button id="nav-crop" class="nav-item" type="button"><span class="nav-icon">▣</span> Crop &amp; Rotate</button>
           <button id="nav-merge" class="nav-item" type="button"><span class="nav-icon">⇄</span> Merge and Fix</button>
           <button id="nav-audio" class="nav-item" type="button"><span class="nav-icon">♫</span> Audio Extractor</button>
+          <button id="nav-stt" class="nav-item" type="button"><span class="nav-icon">☷</span> Speech to Text</button>
         </aside>
 
         <section class="content">
@@ -359,6 +363,148 @@
               <div class="merge-track-footer"><span>Drag to reorder · Audio is joined left to right</span><span>Original videos stay unchanged</span></div>
             </section>
             <p id="audio-message" class="merge-message" role="status" hidden></p>
+          </section>
+
+          <section id="stt-workspace" class="merge-workspace stt-workspace" hidden aria-label="Speech to Text">
+            <div class="stt-top merge-top">
+              <section class="editor-panel merge-media">
+                <div class="panel-heading"><span data-editor-icon="media">MEDIA</span><span id="stt-media-count">0 files</span></div>
+                <div class="merge-media-tools"><button class="secondary-button" id="stt-import" type="button" data-editor-icon="plus">Import videos</button></div>
+                <div class="shared-media-switch" role="group" aria-label="Media source">
+                  <button type="button" id="stt-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Videos</span><small>0</small></button>
+                  <button type="button" id="stt-media-edited" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Videos</span><small>0</small></button>
+                </div>
+                <div id="stt-media-list" class="merge-media-list"></div>
+              </section>
+              <section class="editor-panel merge-preview" id="stt-preview">
+                <div class="panel-heading"><span data-editor-icon="player">PLAYER</span><span id="stt-preview-name">Subtitle preview</span></div>
+                <div class="merge-stage stt-stage">
+                  <div id="stt-canvas" class="stt-canvas">
+                    <video id="stt-video" playsinline preload="metadata" aria-label="Speech to Text video preview"></video>
+                    <div id="stt-overlay" class="stt-overlay" dir="auto" hidden></div>
+                  </div>
+                  <div id="stt-player-empty" class="merge-player-empty"><span data-editor-icon="player"></span><strong>Subtitle preview</strong><small>Add a video from Media</small></div>
+                </div>
+                <div class="merge-transport"><span id="stt-time">00:00:00.000 / 00:00:00.000</span>
+                  <div class="merge-player-buttons"><button type="button" class="merge-icon-button merge-play" id="stt-play" title="Play" aria-label="Play" data-editor-icon="play"></button></div>
+                  <div class="merge-player-buttons merge-player-right">
+                    <button type="button" class="merge-icon-button" id="stt-mute" title="Mute" aria-label="Mute" data-editor-icon="volume"></button>
+                    <div class="playback-speed" data-speed-player="stt-video"></div>
+                    <button type="button" class="merge-icon-button" id="stt-fullscreen" title="Enter fullscreen" aria-label="Enter fullscreen" data-editor-icon="fullscreen" aria-pressed="false"></button>
+                  </div>
+                </div>
+                <input type="range" id="stt-seek" min="0" max="1000" value="0" aria-label="Seek through video"/>
+                <p class="audio-preview-note" id="stt-preview-note">Subtitles are a non-destructive preview until Export.</p>
+              </section>
+              <aside class="editor-panel merge-inspector stt-inspector">
+                <div class="panel-heading stt-inspector-heading"><span data-editor-icon="inspector">INSPECTOR</span><button type="button" class="stt-guide-button" id="stt-guide-open" aria-haspopup="dialog"><span aria-hidden="true">ⓘ</span> Guide</button></div>
+                <div class="merge-inspector-body"><div class="merge-inspector-scroll" id="stt-inspector-scroll">
+                  <div class="stt-engine-status" id="stt-engine-card"><strong id="stt-engine-title">Checking TinyASR…</strong><small id="stt-engine-detail">Local offline recognition</small><button class="secondary-button" id="stt-install" type="button" hidden>Download verified models (~32 MB)</button><button class="text-button" id="stt-refresh" type="button">Refresh installation status</button></div>
+                  <div class="stt-fields">
+                    <label>Selected audio track<select id="stt-track"></select></label>
+                    <label>Recognition language<select id="stt-language"><option value="fa">Persian (فارسی)</option><option value="en">English</option></select></label>
+                    <label>Accuracy<select id="stt-beam"><option value="1">Fast</option><option value="4" selected>Balanced (recommended)</option><option value="8">Higher beam width</option></select></label>
+                    <label>Optional vocabulary / phrases<textarea id="stt-hotwords" rows="2" maxlength="4000" placeholder="One technical term or phrase per line"></textarea></label>
+                    <label>Process / export scope<select id="stt-scope"><option value="selected">Selected video</option><option value="all">All queued videos</option></select></label>
+                  </div>
+                  <button type="button" class="primary-button" id="stt-transcribe" data-editor-icon="waveform" disabled>Transcribe</button>
+                  <div class="merge-inspector-divider"></div>
+                  <div class="stt-fields">
+                    <label>Output mode<select id="stt-mode"><option value="sidecar">Separate subtitle / text file</option><option value="soft">Embedded subtitle (stream copy)</option><option value="burn">Burn-in (video re-encode)</option></select></label>
+                    <label>Output format<select id="stt-format"></select></label>
+                    <label id="stt-default-row" hidden><span><input type="checkbox" id="stt-default-track"/> Mark new subtitle as default</span></label>
+                    <div id="stt-burn-fields" class="stt-burn-fields" hidden>
+                      <label>Font<select id="stt-font"><option>Arial</option><option>Tahoma</option><option>DejaVu Sans</option><option>Vazirmatn</option><option>B Nazanin</option><option>B Koodak</option></select></label>
+                      <label>Font size (px)<input id="stt-font-size" type="number" min="1" max="200" step="0.5" value="22" inputmode="decimal" /></label>
+                      <label>Position<select id="stt-position"><option value="bottom">Bottom</option><option value="center">Center</option><option value="top">Top</option></select></label><label>Edge margin (px)<input id="stt-margin" type="number" min="0" max="500" step="1" value="18"/></label>
+                      <label>Text color<select id="stt-color"><option value="white">White</option><option value="yellow">Yellow</option><option value="black">Black</option></select></label>
+                      <label class="stt-padding-toggle"><span><input type="checkbox" id="stt-padding-enabled"/> Add subtitle background space</span></label><div class="stt-padding-fields" id="stt-padding-fields" hidden><label>Add space<select id="stt-padding-position"><option value="bottom">Bottom only</option><option value="top">Top only</option><option value="both">Top and bottom</option></select></label><label>Space size (px)<input id="stt-padding-size" type="number" min="40" max="500" step="2" value="100"/></label><label>Fill color<select id="stt-padding-color"><option value="black">Black</option><option value="white">White</option></select></label><small>Creates real canvas space outside the original video image. The subtitle is placed in the added band.</small></div><label>Video quality<select id="stt-crf"><option value="18">High · CRF 18</option><option value="23" selected>Balanced · CRF 23</option><option value="28">Smaller · CRF 28</option></select></label>
+                    </div>
+                  </div>
+                  <div class="merge-mode-card" id="stt-mode-card"><strong id="stt-mode-title">Separate file · No re-encode</strong><small id="stt-mode-note">Video stays unchanged; load the subtitle in your player.</small></div>
+                  <div class="merge-summary"><span>Queue duration</span><strong id="stt-duration">00:00:00.000</strong><span>Selected cues</span><strong id="stt-count">0</strong><span>Estimated size</span><strong id="stt-size">—</strong></div>
+                </div><div class="merge-inspector-actions">
+                  <button class="primary-button" id="stt-export" type="button" data-editor-icon="download" disabled>Export subtitles</button>
+                  <div id="stt-progress-panel" class="merge-export-progress" hidden><div class="merge-progress-label"><span id="stt-progress-text">Preparing…</span><span id="stt-percent">0%</span></div><progress id="stt-progress" max="100" value="0"></progress><button class="text-button" id="stt-cancel" type="button">Cancel</button></div>
+                </div></div>
+              </aside>
+            </div>
+            <section class="editor-panel stt-queue-panel">
+              <div class="merge-timeline-heading"><strong>VIDEO QUEUE</strong><span id="stt-queue-count">0 videos</span><div class="merge-timeline-actions"><button class="merge-tool" id="stt-remove" type="button" data-editor-icon="trash">Remove selected</button><button class="merge-tool" id="stt-clear" type="button">Clear</button></div></div>
+              <div class="stt-queue" id="stt-queue" aria-label="Queued videos"></div>
+            </section>
+            <section class="editor-panel stt-transcript">
+              <div class="merge-timeline-heading stt-transcript-heading"><strong id="stt-transcript-title">SUBTITLE EDITOR</strong><span id="stt-transcript-count">Select a video</span><div class="merge-timeline-actions">
+                <button class="merge-tool" id="stt-load-subtitle" type="button">Import SRT / VTT / JSON</button><button class="merge-tool" id="stt-add-cue" type="button" data-editor-icon="plus">Add at playhead</button><button class="merge-tool" id="stt-copy-cues" type="button">Copy to other queued videos</button>
+              </div></div>
+              <div class="stt-editor-toolbar">
+                <label>Shift all (seconds) <input id="stt-offset" type="number" step="0.001" value="0"/></label><button class="merge-tool" id="stt-shift" type="button">Shift</button>
+                <label class="stt-search"><input type="search" id="stt-search" placeholder="Search subtitle text" aria-label="Search subtitles"/></label>
+                <button class="merge-tool" id="stt-page-prev" type="button">Previous</button><span id="stt-page">0 / 0</span><button class="merge-tool" id="stt-page-next" type="button">Next</button>
+              </div>
+              <div class="stt-cue-header"><span>Start</span><span>End</span><span>Subtitle text</span><span>Actions</span></div>
+              <div id="stt-cues" class="stt-cues" role="list" aria-label="Subtitle cues"></div>
+            </section>
+            <dialog class="stt-guide-dialog" id="stt-guide-dialog" aria-labelledby="stt-guide-title">
+              <div class="stt-guide-header"><div><h2 id="stt-guide-title">Speech to Text · Complete Guide</h2><p>Open a topic to understand each setting and when to use it.</p></div><button type="button" id="stt-guide-close" aria-label="Close guide">×</button></div>
+              <div class="stt-guide-content" id="stt-guide-content">
+                <details class="stt-guide-item"><summary>Accuracy · Fast, Balanced, Higher beam width</summary><div class="stt-guide-panel">
+                  <p><strong>What it controls:</strong> how many alternative word sequences the recognizer considers while decoding speech. This is the beam width, not a percentage or a promise of correctness.</p>
+                  <p><strong>Fast · 1:</strong> explores fewer alternatives. Usually the quickest choice and useful for clear recordings, short clips, drafts, or when speed matters most. It can be more likely to miss names, uncommon words, or speech in noise.</p>
+                  <p><strong>Balanced · 4 (recommended):</strong> considers more alternatives while keeping processing time moderate. A sensible default for ordinary conversations, lectures, and most voice recordings.</p>
+                  <p><strong>Higher beam width · 8:</strong> explores a wider set of candidate sequences. It may help with unclear pronunciation, accents, technical language, or noisy speech, but takes longer and does not guarantee fewer mistakes. Audio quality and the language model still matter.</p>
+                  <p><strong>Tip:</strong> compare the transcript against the audio, especially names, numbers, acronyms, and specialist vocabulary. A higher setting cannot recover words that are not audible.</p>
+                </div></details>
+                <details class="stt-guide-item"><summary>Optional vocabulary / phrases</summary><div class="stt-guide-panel">
+                  <p>Add words the recognizer may not know well: people’s names, places, product names, medical terms, abbreviations, or specialist phrases.</p>
+                  <p>Enter one word or phrase per line. The field accepts up to 100 lines and 4,000 characters. Leave it empty for normal recognition.</p>
+                  <p>Use the exact spelling you expect in the transcript. Keep entries relevant to this recording; a long or unrelated list can distract recognition rather than improve it. Vocabulary is a hint, not a forced replacement, and does not translate or correct the audio.</p>
+                </div></details>
+                <details class="stt-guide-item"><summary>Audio track, recognition language, and scope</summary><div class="stt-guide-panel">
+                  <p><strong>Selected audio track:</strong> chooses which audio stream is sent to recognition. A video can contain several tracks, such as different languages, commentary, or an alternate mix. Preview playback may still use the player’s default track; transcription uses the selected track.</p>
+                  <p><strong>Recognition language:</strong> choose Persian or English to match the spoken language. It tells the recognizer which language model to use; it does not translate speech. For mixed-language audio, choose the dominant language and review borrowed words carefully.</p>
+                  <p><strong>Process / export scope:</strong> Selected video affects only the currently selected queue item. All queued videos processes every item in the queue using that item’s selected track and language. Existing subtitle drafts may be replaced after confirmation.</p>
+                </div></details>
+                <details class="stt-guide-item"><summary>Output mode · all three choices</summary><div class="stt-guide-panel">
+                  <p><strong>Separate subtitle / text file (sidecar):</strong> creates a companion file and leaves the video byte-for-byte untouched. Choose SRT for broad player compatibility and editable timed captions; VTT for web players; TXT for plain text without timings; JSON for a structured, editable transcript that preserves cue times. The file is saved separately from the video.</p>
+                  <p><strong>Embedded subtitle (soft subtitle):</strong> adds a selectable subtitle stream inside an MKV or MP4 container. Viewers can turn it on or off and compatible players can select its language. Existing audio/video streams are copied rather than re-encoded; the container is remuxed. MKV supports more subtitle formats; MP4 uses a compatible timed-text stream. “Mark new subtitle as default” asks compatible players to enable this new track by default; the viewer can usually change it.</p>
+                  <p><strong>Burn-in:</strong> renders the text directly onto the video frames. It is always visible and cannot be switched off. The video must be re-encoded, so processing takes longer and the output quality depends on the Video quality setting. Existing audio streams are copied where supported.</p>
+                </div></details>
+                <details class="stt-guide-item"><summary>Burn-in appearance · font, size, position, margin, color</summary><div class="stt-guide-panel">
+                  <p><strong>Font:</strong> selects the typeface used by FFmpeg/libass. Arial, Tahoma, DejaVu Sans, Vazirmatn, B Nazanin, and B Koodak are available choices. Persian font choices work only when the font is installed and discoverable by FFmpeg on the computer doing the export; otherwise a fallback font may be used. The in-app preview uses fonts available to the operating system/browser, so it may differ from the final render.</p>
+                  <p><strong>Font size:</strong> sets subtitle text size in the rendered video. Smaller values fit more text and occupy less screen space; larger values are easier to read but may wrap or cover more of the image. Check long Persian lines in the preview.</p>
+                  <p><strong>Position:</strong> Bottom places captions near the lower edge; Center places them around the vertical middle; Top places them near the upper edge. If you add background space, the bottom/top position can place text in the added band.</p>
+                  <p><strong>Edge margin:</strong> the distance, in output pixels, between the subtitle and its aligned edge. It is not the size of the background band. Increase it to keep text away from the frame boundary; decrease it to move text closer.</p>
+                  <p><strong>Text color:</strong> chooses white, yellow, or black subtitle glyphs. The outline/shadow helps separate text from the image, but black text is usually easiest to read on a light background band.</p>
+                </div></details>
+                <details class="stt-guide-item"><summary>Add subtitle background space · position, size, fill</summary><div class="stt-guide-panel">
+                  <p>This option increases the video canvas instead of drawing a rectangle over the original picture. The original image keeps its dimensions and is positioned inside the larger canvas; the new band provides a dedicated area for captions.</p>
+                  <p><strong>Bottom only:</strong> adds a band below the original image. Useful for subtitles normally placed at the bottom.</p>
+                  <p><strong>Top only:</strong> adds a band above the original image. Useful when the bottom of the picture contains important content.</p>
+                  <p><strong>Top and bottom:</strong> adds a band on both sides. The entered size is applied to each band, so the total canvas height grows by twice that amount.</p>
+                  <p><strong>Space size:</strong> sets the thickness of each added band in output pixels (40–500, even values). Larger bands provide more room for larger text or multiple lines but increase the output frame height. This is canvas padding, not subtitle font size or edge margin.</p>
+                  <p><strong>Fill color:</strong> sets the added area to black or white. Choose a contrasting text color. For example, black fill with white text or white fill with black text.</p>
+                  <p>The preview should show the original image and added band in their correct relative positions. The final export uses FFmpeg’s pad filter to create real canvas pixels; the preview is an approximation of that result.</p>
+                </div></details>
+                <details class="stt-guide-item"><summary>Video quality · High, Balanced, Smaller</summary><div class="stt-guide-panel">
+                  <p>This setting applies only to Burn-in because that mode re-encodes the video. Sidecar and Soft subtitle modes do not re-encode video, so this control does not affect them.</p>
+                  <p><strong>High · CRF 18:</strong> higher visual quality and usually a larger file. Choose it when preserving detail is more important than file size.</p>
+                  <p><strong>Balanced · CRF 23:</strong> a practical compromise between visual quality and storage. Recommended for typical use.</p>
+                  <p><strong>Smaller · CRF 28:</strong> stronger compression and usually a smaller file, with more visible loss of detail or artifacts. Useful when file size matters more.</p>
+                  <p>CRF is a quality-based encoder setting, not a fixed bitrate or resolution. Lower CRF means higher quality; actual file size depends on the video content and motion. The source resolution and frame rate are not intentionally changed by this control.</p>
+                </div></details>
+                <details class="stt-guide-item"><summary>Subtitle editor · import, add, shift, search, copy</summary><div class="stt-guide-panel">
+                  <p><strong>Import SRT / VTT / JSON:</strong> loads an existing timed subtitle draft for the selected video. Import replaces the current draft after confirmation. Cues extending past the video duration are clipped only after you confirm.</p>
+                  <p><strong>Add at playhead:</strong> creates a new cue at the current player time, normally up to two seconds long or until the next cue. It cannot overlap an existing cue; seek to an empty gap first. Edit the start, end, and text directly in the cue row.</p>
+                  <p><strong>Shift all:</strong> moves every cue by the entered number of seconds. Positive values move later; negative values move earlier. If a cue moves outside the video, it is clipped or removed. Review the result before export.</p>
+                  <p><strong>Search:</strong> filters cue text. Previous / Next moves through pages when the transcript contains more than 100 cues.</p>
+                  <p><strong>Copy to other queued videos:</strong> replaces the other queued videos’ drafts with the selected video’s cues, clips cues to each destination duration, and copies the language. Confirm before replacing drafts and check synchronization for every video.</p>
+                  <p><strong>Per-cue controls:</strong> edit start/end timestamps and subtitle text; use the play/seek button to jump to a cue, or × to delete it. Cues must be ordered, non-overlapping, and have a valid positive duration.</p>
+                  <p><strong>Keyboard:</strong> use Tab and Shift+Tab to move through controls, Enter or Space to activate focused buttons, and the arrow keys to operate the seek/range control. The editor does not currently assign a dedicated Shift+Alt shortcut for importing SRT.</p>
+                </div></details>
+              </div>
+            </dialog>
+            <p class="merge-message" id="stt-message" role="status" hidden></p>
           </section>
 
           <p class="message" id="message" role="status">Ready when you are. Your source file is never modified.</p>

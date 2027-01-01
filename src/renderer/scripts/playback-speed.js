@@ -71,7 +71,7 @@
   });
   document.addEventListener("keydown",event=>{if(event.key==="Escape")closeAll();});
   document.addEventListener("fullscreenchange",()=>closeAll());
-  for (const id of ["nav-trimmer","nav-crop","nav-merge","nav-audio","close-selection-preview"]) {
+  for (const id of ["nav-trimmer","nav-crop","nav-merge","nav-audio","nav-stt","close-selection-preview"]) {
     document.getElementById(id)?.addEventListener("click",()=>closeAll());
   }
   setRate(1);

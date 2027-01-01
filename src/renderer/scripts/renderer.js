@@ -3,6 +3,7 @@ Object.assign(soleusIcons, {
   volume:'<path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>',
   mute:'<path d="M3 9h4l5-4v14l-5-4H3zM16 9l5 6m0-6-5 6"/>',
   trash:'<path d="M4 6h16M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6"/>',
+  captions:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M5 12h5m4 0h5M5 16h8m3 0h3"/>',
   waveform:'<path d="M3 10v4M7 5v14M12 8v8M17 4v16M21 10v4"/>',
   duplicate:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/>',
   fullscreen:'<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>',
@@ -101,7 +102,7 @@ function editorButtonLabel(button, icon, label = "") {
 document.querySelectorAll("[data-editor-icon]").forEach(element => {
   element.insertAdjacentHTML("afterbegin", soleusIcon(element.dataset.editorIcon) + " ");
 });
-document.querySelectorAll(".nav-icon").forEach((node, i) => { node.innerHTML = soleusIcon(["scissors", "crop", "merge", "waveform"][i]); });
+document.querySelectorAll(".nav-icon").forEach((node, i) => { node.innerHTML = soleusIcon(["scissors", "crop", "merge", "waveform", "captions"][i]); });
 editorButtonLabel(importButton, "plus", "Import videos");
 editorButtonLabel(emptyImportButton, "plus", "Choose video");
 editor.querySelector(".source-icon").innerHTML = soleusIcon("film");
@@ -157,7 +158,7 @@ function selectEditorMedia(file) {
 function lockEditorSave(value) {
   isExporting = value;
   importButton.disabled = emptyImportButton.disabled = changeVideoButton.disabled = value;
-  for (const id of ["nav-trimmer", "nav-crop", "nav-merge", "nav-audio"]) $(id).disabled = value;
+  for (const id of ["nav-trimmer", "nav-crop", "nav-merge", "nav-audio", "nav-stt"]) $(id).disabled = value;
   updateRangeDisplay();
   renderMediaBin();
 }
@@ -330,14 +331,15 @@ function makeMediaDeleteButton(file, disabled = false) {
   button.innerHTML = soleusIcon("trash"); button.disabled = disabled;
   button.addEventListener("click", event => {
     event.stopPropagation?.();
-    if (isExporting || importButton.disabled || (!$("merge-workspace").hidden && $("merge-import").disabled) || (!$("audio-workspace").hidden && $("audio-import").disabled) || pendingDelete || !mediaLibrary.get(file.path)) return;
+    if (isExporting || importButton.disabled || (!$("merge-workspace").hidden && $("merge-import").disabled) || (!$("audio-workspace").hidden && $("audio-import").disabled) || (!$("stt-workspace").hidden && $("stt-import").disabled) || pendingDelete || !mediaLibrary.get(file.path)) return;
     const count = window.soleusMergeUsage?.(file.path) || 0;
     const audioCount = window.soleusAudioUsage?.(file.path) || 0;
+    const sttCount = window.soleusSttUsage?.(file.path) || 0;
     pendingDelete = {file, opener: button, count, busy: false};
     $("media-delete-name").textContent = file.name;
     $("media-delete-impact").textContent = (file.editKind ? "Only this temporary edited video will be deleted. Other versions stay unchanged." : "Only the media library entry will be removed. The original file on disk will not be deleted.") +
       (count ? " This also removes " + count + " clip" + (count === 1 ? "" : "s") + " from the Merge timeline." : "") +
-      (audioCount ? " This also removes " + audioCount + " clip" + (audioCount === 1 ? "" : "s") + " from the Audio timeline." : "");
+      (audioCount ? " This also removes " + audioCount + " clip" + (audioCount === 1 ? "" : "s") + " from the Audio timeline." : "") + (sttCount ? " Its Speech to Text draft will also be removed." : "");
     $("media-delete-error").hidden = true;
     deleteDialog.showModal();
     $("media-delete-no").focus();
@@ -369,7 +371,8 @@ $("media-delete-yes").addEventListener("click", async () => {
       catch { cleaned = false; }
     }
     const detail = "Removed " + file.name + " from Media." + (cleaned ? "" : " Temporary disk cleanup will retry when the app closes.");
-    if (!$("audio-workspace").hidden) { $("audio-message").hidden = false; $("audio-message").dataset.error = "false"; $("audio-message").textContent = detail; }
+    if (!$("stt-workspace").hidden) { $("stt-message").hidden=false; $("stt-message").dataset.error="false"; $("stt-message").textContent=detail; }
+    else if (!$("audio-workspace").hidden) { $("audio-message").hidden = false; $("audio-message").dataset.error = "false"; $("audio-message").textContent = detail; }
     else if ($("merge-workspace").hidden) setMessage(detail, "success");
     else $("merge-message").textContent = detail;
     pendingDelete = null;
@@ -389,7 +392,7 @@ document.addEventListener("soleus:media-removed", event => {
   if (automaticCropSource?.source.path === file.path || automaticCropSource?.editedPath === file.path) automaticCropSource = null;
   if (selectionPreviewVideo.src === file.fileUrl) { stopRangePreview(); selectionPreviewVideo.removeAttribute("src"); selectionPreviewVideo.load(); }
   if (currentFile?.path === file.path) {
-    const wasMerge = !$("merge-workspace").hidden || !$("audio-workspace").hidden;
+    const wasMerge = !$("merge-workspace").hidden || !$("audio-workspace").hidden || !$("stt-workspace").hidden;
     currentFile = null;
     stopRangePreview();
     videoPreview.pause(); videoPreview.removeAttribute("src"); videoPreview.load();
