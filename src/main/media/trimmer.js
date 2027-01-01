@@ -231,9 +231,12 @@ function trimVideo({
 function splitVideo({jobId,inputPath,outputDirectory,segmentSeconds,duration,quality="stream-copy",onProgress}) {
   return new Promise(async (resolve, reject) => {
     let outputFiles = [];
+    let outputDirectoryOwned = false;
     const cleanup = () => {
       for (const file of outputFiles) { try { fs.unlinkSync(file); } catch {} }
-      try { if (outputDirectory && fs.existsSync(outputDirectory)) fs.rmSync(outputDirectory, { recursive: true, force: true }); } catch {}
+      if (outputDirectoryOwned) {
+        try { if (outputDirectory && fs.existsSync(outputDirectory)) fs.rmSync(outputDirectory, { recursive: true, force: true }); } catch {}
+      }
     };
     try {
       if (!Number.isFinite(segmentSeconds) || segmentSeconds <= 0) throw new Error("Segment duration must be greater than zero.");
@@ -244,6 +247,7 @@ function splitVideo({jobId,inputPath,outputDirectory,segmentSeconds,duration,qua
       const job = { child: null, outputPath: outputDirectory, cancelRequested: false };
       activeJobs.set(jobId, job);
       fs.mkdirSync(outputDirectory, { recursive: false });
+      outputDirectoryOwned = true;
       const extension = path.extname(inputPath);
       const pattern = path.join(outputDirectory, "segment-%03d" + extension);
       const args=["-hide_banner","-loglevel","error","-i",inputPath,"-map","0"];

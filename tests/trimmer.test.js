@@ -93,6 +93,26 @@ test("closing/canceling during Trim FFprobe preflight stops the child and remove
   }
 });
 
+test("Split never deletes an output directory it did not create", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "soleus-split-existing-test-"));
+  try {
+    const inputPath = path.join(dir, "source.mp4");
+    const outputDirectory = path.join(dir, "segments");
+    makeSource(inputPath);
+    fs.mkdirSync(outputDirectory);
+    fs.writeFileSync(path.join(outputDirectory, "keep.txt"), "do not delete");
+
+    await assert.rejects(splitVideo({
+      jobId: "split-existing-output",
+      inputPath, outputDirectory,
+      segmentSeconds: 0.25, duration: 1
+    }), /already exists/i);
+    assert.equal(fs.readFileSync(path.join(outputDirectory, "keep.txt"), "utf8"), "do not delete");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("closing/canceling during Split FFprobe preflight removes its output folder", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "soleus-split-cancel-test-"));
   try {

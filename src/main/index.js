@@ -188,7 +188,7 @@ function registerMediaHandlers() {
     });
 
     if (output.canceled || !output.filePath) return { canceled: true };
-    return trackWindowTask(event, control => {
+    return trackWindowTask(event, () => {
       const id = event.sender.id + ":trim:" + request.jobId;
       cancelTrim(id);
       cancelCrop(id + "-crop");
@@ -277,7 +277,13 @@ function registerMediaHandlers() {
     }, control));
   });
   ipcMain.on("media:cancel-edit-preview", (event, jobId) => {
-    if (typeof jobId === "string") cancelRotate(event.sender.id + ":edit:" + jobId);
+    if (typeof jobId === "string") {
+      const id = event.sender.id + ":edit:" + jobId;
+      cancelRotate(id);
+      cancelCrop(id);
+      cancelTrim(id);
+      cancelCrop(id + "-crop");
+    }
   });
   ipcMain.handle("media:remove", (event, inputPath) => session(event).remove(inputPath));
   ipcMain.handle("media:cleanup-removed", (event, inputPath) => session(event).cleanupRemoved(inputPath));
@@ -355,9 +361,11 @@ function registerMediaHandlers() {
   ipcMain.handle("media:rotate", (event, request) => {
     if (!request || typeof request.jobId !== "string" || !["whole", "frame"].includes(request.scope) ||
         !["left", "right"].includes(request.direction)) throw new Error("Invalid rotation request.");
-    return session(event).createEdit({ ...request, kind: "rotate" }, percent => {
+    const editRequest = { ...request, kind: "rotate" };
+    const id = event.sender.id + ":edit:" + request.jobId;
+    return trackWindowTask(event, () => cancelRotate(id), control => session(event).createEdit(editRequest, percent => {
       if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent });
-    });
+    }, control));
   });
   ipcMain.on("media:cancel-rotate", (event, jobId) => {
     if (typeof jobId === "string") cancelRotate(event.sender.id + ":edit:" + jobId);

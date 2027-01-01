@@ -10,8 +10,8 @@ const { trimVideo } = require("./trimmer");
 const { cropVideo } = require("./cropper");
 const { rotateVideo } = require("./rotator");
 
-async function describe(filePath) {
-  const metadata = await probeVideo(filePath);
+async function describe(filePath, job = null) {
+  const metadata = await probeVideo(filePath, job);
   const duration = Number(metadata.format?.duration);
   const streams = (metadata.streams || []).map(stream => ({
     type: stream.codec_type, codec: stream.codec_name, attachedPic: stream.disposition?.attached_pic === 1,
@@ -112,7 +112,7 @@ class MediaSession {
       }
       checkCanceled();
       const file = {
-        ...await describe(outputPath), editKind: request.kind, editVersion: version,
+        ...await describe(outputPath, control), editKind: request.kind, editVersion: version,
         originalPath, sourcePath: source.path,
         ...(rotationResult ? {
           rotationScope: request.scope, rotationDirection: request.direction, rotationDegrees: request.degrees,
