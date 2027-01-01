@@ -54,6 +54,23 @@ for (const [codec, encoder, extension] of [["h264","libx264","mp4"], ["h264","li
       const originalOutput = fs.readFileSync(outputPath);
       await assert.rejects(cropVideo({jobId:"exists",inputPath,outputPath,rect}), /already|existing/i);
       assert.deepEqual(fs.readFileSync(outputPath), originalOutput);
+      if (codec === "h264" && extension === "mp4") {
+        const overwritePath = path.join(dir, "overwrite.mp4");
+        const oldDestination = Buffer.from("previous destination");
+        fs.writeFileSync(overwritePath, oldDestination);
+        await assert.rejects(cropVideo({
+          jobId: "overwrite-failure", inputPath, outputPath: overwritePath,
+          rect: { ...rect, width: 500 }, overwrite: true
+        }), /rectangle/i);
+        assert.deepEqual(fs.readFileSync(overwritePath), oldDestination);
+
+        const overwritten = await cropVideo({
+          jobId: "overwrite-success", inputPath, outputPath: overwritePath, rect, overwrite: true
+        });
+        assert.equal(overwritten.width, 290);
+        assert.equal(overwritten.height, 222);
+        assert.deepEqual(hashes(inputPath, ["-an", "-vf", "crop=290:222:20:10"]), hashes(overwritePath, ["-an"]));
+      }
       // Re-cropping must add to the existing nonzero left/top margins.
       await cropVideo({jobId:"second",inputPath:outputPath,outputPath:output2,rect:{x:10,y:12,width:250,height:190}});
       assert.deepEqual(hashes(inputPath, ["-an", "-vf", "crop=250:190:30:22"]), hashes(output2, ["-an"]));

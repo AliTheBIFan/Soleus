@@ -4,6 +4,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const { MediaSession } = require("./media/session-media");
 const { trimVideo, splitVideo, cancelTrim } = require("./media/trimmer");
+const { captureOutputSnapshot } = require("./media/output-file");
 const { inspectCrop, cropVideo, cancelCrop } = require("./media/cropper");
 const { rotateVideo, cancelRotate } = require("./media/rotator");
 
@@ -168,10 +169,13 @@ function registerMediaHandlers() {
     const output = await dialog.showSaveDialog(ownerWindow, {
       title: "Save trimmed video",
       defaultPath: path.join(path.dirname(destination(file)), `${baseName}_trimmed${extension}`),
-      filters: [{ name: "Source format", extensions: [extension.replace(/^\./, "")] }]
+      filters: [{ name: "Source format", extensions: [extension.replace(/^\./, "")] }],
+      properties: process.platform === "linux" ? ["showOverwriteConfirmation"] : []
     });
 
     if (output.canceled || !output.filePath) return { canceled: true };
+    const expectedOutput = captureOutputSnapshot(output.filePath);
+    const overwrite = expectedOutput !== null;
 
     const mode = request.mode === "remove" ? "remove" : request.mode === "keep" ? "keep" : null;
     if (!mode) throw new Error("Choose whether to keep or remove the selected range.");
@@ -183,6 +187,7 @@ function registerMediaHandlers() {
       const result = await trimVideo({
         jobId: request.jobId, inputPath: selectedPath, outputPath: intermediate,
         start: request.start, end: request.end, duration: request.duration, mode, quality,
+        overwrite: !combined && overwrite, expectedOutput: combined ? null : expectedOutput,
         onProgress: percent => {
           if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent: combined ? percent / 2 : percent });
         }
@@ -190,7 +195,7 @@ function registerMediaHandlers() {
       if (!combined) return { canceled: false, outputPath: result.outputPath, size: result.size };
       const cropped = await cropVideo({
         jobId: event.sender.id + ":" + request.jobId,
-        inputPath: intermediate, outputPath: output.filePath, rect: request.crop,
+        inputPath: intermediate, outputPath: output.filePath, rect: request.crop, overwrite, expectedOutput,
         onProgress: percent => {
           if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent: 50 + percent / 2 });
         }
@@ -293,12 +298,15 @@ function registerMediaHandlers() {
     const output = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
       title: "Save cropped video (no re-encode)",
       defaultPath: path.join(path.dirname(destination(file)), baseName + "_cropped" + extension),
-      filters: [{ name: "Original format", extensions: [extension.slice(1)] }]
+      filters: [{ name: "Original format", extensions: [extension.slice(1)] }],
+      properties: process.platform === "linux" ? ["showOverwriteConfirmation"] : []
     });
     if (output.canceled || !output.filePath) return { canceled: true };
+    const expectedOutput = captureOutputSnapshot(output.filePath);
+    const overwrite = expectedOutput !== null;
     const result = await cropVideo({
       jobId: event.sender.id + ":" + request.jobId,
-      inputPath, outputPath: output.filePath, rect: request.rect,
+      inputPath, outputPath: output.filePath, rect: request.rect, overwrite, expectedOutput,
       onProgress: percent => {
         if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent });
       }

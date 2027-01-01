@@ -1,10 +1,10 @@
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { getMediaBinary } = require("./binaries");
 const { cropVideo } = require("./cropper");
 const { probeVideo } = require("./probe");
+const { captureOutputSnapshot, publishOutput } = require("./output-file");
 const ffmpegPath = getMediaBinary("ffmpeg");
 const activeJobs = new Map();
 
@@ -91,10 +91,13 @@ function exactSegmentArgs(input,start,duration,output,codecs){
   "-t",String(duration),"-map","0","-map_metadata","0","-map_chapters","0",...codecs,
   "-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",output];
 }
-function trimVideo({jobId,inputPath,outputPath,start,end,duration,mode="keep",quality="stream-copy",crop=null,onProgress}) {
+function trimVideo({
+  jobId, inputPath, outputPath, start, end, duration,
+  mode = "keep", quality = "stream-copy", crop = null,
+  overwrite = false, expectedOutput = null, onProgress = () => {}
+}) {
   return new Promise(async (resolve, reject) => {
     let tempDirectory = null;
-    let outputMayBeOwned = false;
     const cleanup = () => {
       if (tempDirectory) {
         try { fs.rmSync(tempDirectory, { recursive: true, force: true }); } catch {}
@@ -103,7 +106,8 @@ function trimVideo({jobId,inputPath,outputPath,start,end,duration,mode="keep",qu
     };
     const fail = error => {
       activeJobs.delete(jobId);
-      try { if (outputMayBeOwned && fs.existsSync(outputPath)) fs.unlinkSync(outputPath); } catch {}
+      // Only temporary files are owned by this job. Never remove the old
+      // destination when validation, FFmpeg, cancellation or publication fails.
       cleanup();
       reject(error);
     };
@@ -113,16 +117,25 @@ function trimVideo({jobId,inputPath,outputPath,start,end,duration,mode="keep",qu
       if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) throw new Error("The selected range is invalid.");
       if (!Number.isFinite(duration) || duration <= 0 || end > duration + 0.05) throw new Error("The video duration or selected range is invalid.");
       if (!["keep", "remove"].includes(mode)) throw new Error("Unknown edit mode.");
-      const qualityMode=normalizeQuality(quality);
+      const qualityMode = normalizeQuality(quality);
       if (!fs.existsSync(inputPath) || !fs.statSync(inputPath).isFile()) throw new Error("The source video could not be found.");
-      if (fs.existsSync(outputPath)) throw new Error("The output file already exists. Choose a different name.");
 
-      outputMayBeOwned = true;
+      const existingOutput = captureOutputSnapshot(outputPath);
+      if (existingOutput && !overwrite) {
+        throw new Error("The output file already exists. Confirm replacement in the Save dialog to overwrite it.");
+      }
+
+      // Keep scratch data on the destination volume. The final rename can then
+      // replace an accepted existing file without exposing a partial output.
+      tempDirectory = fs.mkdtempSync(path.join(path.dirname(outputPath), ".soleus-trim-"));
+      const workDirectory = path.join(tempDirectory, "work");
+      fs.mkdirSync(workDirectory);
+      const temporaryOutput = path.join(tempDirectory, "output" + path.extname(outputPath));
+
       activeJobs.set(jobId, { child: null, outputPath, cancelRequested: false });
       let workingInputPath = inputPath;
       if (crop) {
-        tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "soleus-edit-"));
-        workingInputPath = path.join(tempDirectory, "cropped" + path.extname(inputPath));
+        workingInputPath = path.join(workDirectory, "cropped" + path.extname(inputPath));
         await cropVideo({
           jobId: jobId + "-crop",
           inputPath,
@@ -132,49 +145,67 @@ function trimVideo({jobId,inputPath,outputPath,start,end,duration,mode="keep",qu
         });
       }
 
-      const codecs=qualityMode==="exact"?reencodeCodecArgs(workingInputPath,await probeVideo(workingInputPath)):null;
-      if(mode==="keep"){
-       const segmentDuration=end-start;
-       const args=qualityMode==="exact"?exactSegmentArgs(workingInputPath,start,segmentDuration,outputPath,codecs):
-        ["-hide_banner","-loglevel","error","-ss",String(start),"-i",workingInputPath,"-t",String(segmentDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",outputPath];
-       await runFfmpeg(args,jobId,p=>onProgress(crop?30+Math.round(p*.7):p),0,segmentDuration,segmentDuration);
+      const codecs = qualityMode === "exact" ? reencodeCodecArgs(workingInputPath, await probeVideo(workingInputPath)) : null;
+      if (mode === "keep") {
+        const segmentDuration = end - start;
+        const args = qualityMode === "exact"
+          ? exactSegmentArgs(workingInputPath, start, segmentDuration, temporaryOutput, codecs)
+          : ["-hide_banner", "-loglevel", "error", "-ss", String(start), "-i", workingInputPath,
+            "-t", String(segmentDuration), "-map", "0", "-c", "copy", "-avoid_negative_ts", "make_zero",
+            "-progress", "pipe:1", "-nostats", "-n", temporaryOutput];
+        await runFfmpeg(args, jobId, p => onProgress(crop ? 30 + Math.round(p * 0.7) : p),
+          0, segmentDuration, segmentDuration);
       } else {
         const firstDuration = start;
         const secondDuration = duration - end;
         const remainingDuration = firstDuration + secondDuration;
         if (remainingDuration <= 0.02) throw new Error("Removing this selection would leave no video to export.");
 
-        tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "soleus-cut-"));
+        const partsDirectory = path.join(workDirectory, "parts");
+        fs.mkdirSync(partsDirectory);
         const parts = [];
 
         if (firstDuration > 0.02) {
-          const first = path.join(tempDirectory, "part-1" + path.extname(outputPath));
-          const args=qualityMode==="exact"?exactSegmentArgs(workingInputPath,0,firstDuration,first,codecs):
-           ["-hide_banner","-loglevel","error","-i",workingInputPath,"-t",String(firstDuration),"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",first];
-          await runFfmpeg(args,jobId,p=>onProgress(crop?30+Math.round(p*.7):p),0,firstDuration,remainingDuration);
+          const first = path.join(partsDirectory, "part-1" + path.extname(outputPath));
+          const args = qualityMode === "exact"
+            ? exactSegmentArgs(workingInputPath, 0, firstDuration, first, codecs)
+            : ["-hide_banner", "-loglevel", "error", "-i", workingInputPath, "-t", String(firstDuration),
+              "-map", "0", "-c", "copy", "-avoid_negative_ts", "make_zero",
+              "-progress", "pipe:1", "-nostats", "-n", first];
+          await runFfmpeg(args, jobId, p => onProgress(crop ? 30 + Math.round(p * 0.7) : p),
+            0, firstDuration, remainingDuration);
           parts.push(first);
         }
 
         if (secondDuration > 0.02) {
-          const second = path.join(tempDirectory, "part-2" + path.extname(outputPath));
-          const args=qualityMode==="exact"?exactSegmentArgs(workingInputPath,end,secondDuration,second,codecs):
-           ["-hide_banner","-loglevel","error","-ss",String(end),"-i",workingInputPath,"-map","0","-c","copy","-avoid_negative_ts","make_zero","-progress","pipe:1","-nostats","-n",second];
-          await runFfmpeg(args,jobId,p=>onProgress(crop?30+Math.round(p*.7):p),firstDuration,secondDuration,remainingDuration);
+          const second = path.join(partsDirectory, "part-2" + path.extname(outputPath));
+          const args = qualityMode === "exact"
+            ? exactSegmentArgs(workingInputPath, end, secondDuration, second, codecs)
+            : ["-hide_banner", "-loglevel", "error", "-ss", String(end), "-i", workingInputPath,
+              "-map", "0", "-c", "copy", "-avoid_negative_ts", "make_zero",
+              "-progress", "pipe:1", "-nostats", "-n", second];
+          await runFfmpeg(args, jobId, p => onProgress(crop ? 30 + Math.round(p * 0.7) : p),
+            firstDuration, secondDuration, remainingDuration);
           parts.push(second);
         }
 
-        const concatList = path.join(tempDirectory, "concat.txt");
+        const concatList = path.join(partsDirectory, "concat.txt");
         const quote = value => value.replace(/\\/g, "/").replace(/'/g, "'\\''");
         fs.writeFileSync(concatList, parts.map(file => "file '" + quote(file) + "'").join("\n"), "utf8");
 
         await runFfmpeg(
-          ["-hide_banner","-loglevel","error","-f","concat","-safe","0","-i",concatList,"-map","0","-c","copy","-progress","pipe:1","-nostats","-n",outputPath],
-          jobId, p => onProgress(crop ? 30 + Math.round(p * 0.7) : p), 0, remainingDuration, remainingDuration
+          ["-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", concatList,
+            "-map", "0", "-c", "copy", "-progress", "pipe:1", "-nostats", "-n", temporaryOutput],
+          jobId, p => onProgress(crop ? 30 + Math.round(p * 0.7) : p),
+          0, remainingDuration, remainingDuration
         );
       }
 
-      if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size <= 0) throw new Error("FFmpeg did not create a valid output file.");
-      const stats = fs.statSync(outputPath);
+      if (!fs.existsSync(temporaryOutput) || fs.statSync(temporaryOutput).size <= 0) {
+        throw new Error("FFmpeg did not create a valid output file.");
+      }
+      const stats = fs.statSync(temporaryOutput);
+      publishOutput(temporaryOutput, outputPath, { overwrite, expectedOutput });
       activeJobs.delete(jobId);
       cleanup();
       onProgress(100);
