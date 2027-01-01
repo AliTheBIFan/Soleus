@@ -121,7 +121,7 @@
     preview.classList.toggle("audio-only-source",!videoSource);el("audio-preview").hidden=videoSource;
     text("preview-name",item.file.name);
     if(playerLoaded!==item.file.fileUrl){playerLoaded=item.file.fileUrl;el("player-empty").hidden=false;el("player-empty").querySelector("strong").textContent="Loading preview…";el("player-empty").querySelector("small").textContent=item.file.name;player.src=playerLoaded;player.load();}
-    else if(player.readyState>=1){player.currentTime=0;el("player-empty").hidden=false;}
+    else if(player.readyState>=1){player.currentTime=0;el("player-empty").hidden=true;}
     updateOverlay();updateTime();renderInspector();
   }
   player.addEventListener("loadedmetadata",()=>{if(active&&current()){el("player-empty").hidden=true;el("audio-preview").hidden=hasVideo(current().file);updateOverlay();updateTime();}});

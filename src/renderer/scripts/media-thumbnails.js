@@ -1,4 +1,4 @@
-/* Local, display-only video thumbnails for the shared Trim/Crop Media pane.
+/* Local, display-only media thumbnails for the shared Trim/Crop, Audio and STT Media panes.
    Decode at most two previews at a time. Never seek or reload the editor's
    player, make temporary files, or start an export to generate a thumbnail. */
 (function (root, factory) {

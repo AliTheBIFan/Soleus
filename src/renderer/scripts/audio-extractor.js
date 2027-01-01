@@ -249,7 +249,7 @@
   function updateTime(explicit) {
     const total=videoDuration(),i=indexOf(playing), current=i<0?0:Math.min(total,offset(i)+Math.min(Number(clips[i].file.duration),explicit??(player.readyState?player.currentTime:pendingSeek)));
     text("time",formatTime(current,false)+" / "+formatTime(total,false));el("seek").value=total?String(Math.round(current/total*1000)):"0";
-    const clip=clips[i];text("preview-note",clip&&sourceTracks(clip.file).length>1?"Source preview may play the default audio track; export uses the selected track.":"Source video preview · Playback speed does not affect the audio output.");
+    const clip=clips[i],hasVideo=clip?.file.streams.some(stream=>stream.type==="video"&&!stream.attachedPic);text("preview-note",clip&&!hasVideo?"Audio-only source preview · Playback speed does not affect the audio output.":clip&&sourceTracks(clip.file).length>1?"Source preview may play the default audio track; export uses the selected track.":"Source video preview · Playback speed does not affect the audio output.");
   }
   player.addEventListener("timeupdate",()=>updateTime());
   player.addEventListener("play",()=>{editorButtonLabel(el("play"),"pause");el("play").setAttribute("aria-label","Pause sequence");el("play").title="Pause sequence";});

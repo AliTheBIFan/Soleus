@@ -825,7 +825,7 @@ videoPreview.addEventListener("timeupdate", () => {
 });
 videoPreview.addEventListener("play", () => { playPauseButton.innerHTML = soleusIcon("pause"); playPauseButton.setAttribute("aria-label", "Pause"); playerStatus.textContent = "Playing"; });
 videoPreview.addEventListener("pause", () => { playPauseButton.innerHTML = soleusIcon("play"); playPauseButton.setAttribute("aria-label", "Play"); playerStatus.textContent = "Paused"; });
-videoPreview.addEventListener("error", () => { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = '<span class="preview-empty-icon">'+soleusIcon("player")+'</span><strong>Preview unavailable</strong><small>This format may not be supported by the built-in player. Trimming may still work.</small>'; playerStatus.textContent = "Preview unavailable"; });
+videoPreview.addEventListener("error", () => { const audioOnly = !currentFile?.streams?.some(stream => stream.type === "video" && !stream.attachedPic); previewPlaceholder.hidden = audioOnly; if (audioOnly) { $("audio-preview-placeholder").hidden = false; playerStatus.textContent = "Audio preview unavailable"; } else { previewPlaceholder.hidden = false; previewPlaceholder.innerHTML = '<span class="preview-empty-icon">'+soleusIcon("player")+'</span><strong>Preview unavailable</strong><small>This format may not be supported by the built-in player. Trimming may still work.</small>'; playerStatus.textContent = "Preview unavailable"; } });
 function stopRangePreview() {
   isRangePreviewing = false;
   if (previewStopTimer) clearInterval(previewStopTimer);
