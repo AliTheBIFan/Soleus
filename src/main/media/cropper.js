@@ -148,7 +148,7 @@ async function inspectCrop(inputPath) {
     // and explicitly mark that confirming a crop requires encoding.
     if (extensions.has(path.extname(inputPath).toLowerCase()) && /Rotated, mirrored or non-square/.test(error.message)) {
       try {
-        const metadata = await probeVideo(inputPath, job);
+        const metadata = await probeVideo(inputPath);
         const videos = (metadata.streams || []).filter(s => s.codec_type === "video");
         const stream = videos[0];
         const display = stream?.side_data_list?.find(s => s.side_data_type === "Display Matrix");

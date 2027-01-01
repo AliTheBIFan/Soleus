@@ -147,7 +147,7 @@ async function rotateVideo({ jobId, inputPath, outputPath, scope, direction, deg
         "-metadata:s:v:0","rotate=0","-progress","pipe:1","-nostats",...muxerArgs(tempPath),tempPath], job, onProgress, duration);
       if (job.canceled) throw new Error("Rotation canceled.");
       onProgress(97);
-      const verified = await probeVideo(tempPath);
+      const verified = await probeVideo(tempPath, job);
       const out = (verified.streams || []).find(item => item.codec_type === "video");
       const expected = fill === "crop" ? area : frame;
       if (!out || out.width !== expected.width || out.height !== expected.height || streamRotation(out) !== 0) throw new Error("Rotated edit verification failed.");
@@ -168,7 +168,7 @@ async function rotateVideo({ jobId, inputPath, outputPath, scope, direction, deg
           "-c","copy",...outputOptions,"-progress","pipe:1","-nostats",...muxerArgs(tempPath),tempPath],
           job, onProgress, duration);
         if (!job.canceled) {
-          const check = await probeVideo(tempPath);
+          const check = await probeVideo(tempPath, job);
           const out = (check.streams || []).find(item => item.codec_type === "video");
           metadataOnly = !!out && streamRotation(out) === targetRotation;
         }
@@ -197,7 +197,7 @@ async function rotateVideo({ jobId, inputPath, outputPath, scope, direction, deg
     await run(inputArgs, job, onProgress, duration);
     if (job.canceled) throw new Error("Rotation canceled.");
     onProgress(97);
-    const verified = await probeVideo(tempPath);
+    const verified = await probeVideo(tempPath, job);
     const out = (verified.streams || []).find(item => item.codec_type === "video");
     const swapped = targetRotation === 90 || targetRotation === 270;
     if (!out || out.width !== (swapped ? stream.height : stream.width) ||
