@@ -1,0 +1,40 @@
+name: STT UI and quality regression
+
+on:
+  push:
+    branches: [STT-option]
+  pull_request:
+    branches: [New-options]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui-and-media:
+    name: UI and media tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Check STT renderer JavaScript syntax
+        run: node --check src/renderer/scripts/stt.js
+      - name: Run STT UI, accessibility and responsive-layout regression tests
+        run: npm run test:stt-ui
+      - name: Run STT engine, subtitle and real FFmpeg export tests
+        env:
+          SOLEUS_FFMPEG_DIR: /usr/bin
+        run: npm run test:stt
+      - name: Run complete project regression suite
+        env:
+          SOLEUS_FFMPEG_DIR: /usr/bin
+        run: npm test
