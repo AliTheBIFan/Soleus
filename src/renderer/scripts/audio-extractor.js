@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   const el = id => $("audio-" + id), workspace = el("workspace"), nav = $("nav-audio");
+  const setAudioPreviewHidden = hidden => { const placeholder = el("audio-preview"); if (placeholder) placeholder.hidden = hidden; };
   const otherNav = [$("nav-trimmer"), $("nav-crop"), $("nav-merge"), $("nav-stt")];
   const player = el("video"), preview = el("preview"), track = el("track"), scroll = el("scroll");
   const formats = window.soleusAudioFormats, sequence = window.soleusMergeSequence;
@@ -221,7 +222,7 @@
   }
   function resetPlayer() {
     generation++;shouldPlay=false;playing=null;loadedUrl="";player.pause();player.removeAttribute("src");player.load();
-    preview.classList.remove("audio-only-source");el("audio-preview").hidden=true;
+    preview.classList.remove("audio-only-source");setAudioPreviewHidden(true);
     playerEmpty("Source preview","Add media to the audio timeline");text("preview-label","Source preview");updateTime();updateSelection();
   }
   function tryPlay(token) {
@@ -233,7 +234,7 @@
     const token=++generation;player.pause();playing=id;shouldPlay=play;pendingSeek=time;
     text("preview-label",clip.file.name);
     const hasVideo=clip.file.streams.some(stream=>stream.type==="video"&&!stream.attachedPic);
-    preview.classList.toggle("audio-only-source",!hasVideo);el("audio-audio-preview").hidden=hasVideo;
+    preview.classList.toggle("audio-only-source",!hasVideo);setAudioPreviewHidden(hasVideo);
     if(loadedUrl!==clip.file.fileUrl||player.error){loadedUrl=clip.file.fileUrl;playerEmpty("Loading preview…",clip.file.name);player.src=loadedUrl;player.load();}
     else if(player.readyState>=1){player.currentTime=Math.min(time,Number.isFinite(player.duration)?player.duration:time);if(play)tryPlay(token);}
     updateTime(time);updateSelection();
@@ -241,7 +242,7 @@
   player.addEventListener("loadedmetadata",()=>{
     if(!active||!playing)return;
     const clip=clips[indexOf(playing)],hasVideo=clip?.file.streams.some(stream=>stream.type==="video"&&!stream.attachedPic);
-    preview.classList.toggle("audio-only-source",!hasVideo);el("audio-audio-preview").hidden=!!hasVideo;
+    preview.classList.toggle("audio-only-source",!hasVideo);setAudioPreviewHidden(!!hasVideo);
     el("player-empty").hidden=true;player.currentTime=Math.min(pendingSeek,Number.isFinite(player.duration)?player.duration:pendingSeek);
     if(shouldPlay)tryPlay(generation);updateTime();
   });

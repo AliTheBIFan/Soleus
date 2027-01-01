@@ -4,6 +4,7 @@
   const el=id=>$("stt-"+id),workspace=el("workspace"),nav=$("nav-stt");
   const otherNav=["nav-trimmer","nav-crop","nav-merge","nav-audio"].map($);
   const api=window.soleus.media,subs=window.soleusSubtitles,player=el("video"),preview=el("preview");
+  const setAudioPreviewHidden=hidden=>{const placeholder=el("audio-preview");if(placeholder)placeholder.hidden=hidden;};
   const MAX_FILES=50,PAGE_SIZE=100,sequence=window.soleusMergeSequence;
   let queue=[],selected=null,active=false,busy=false,jobId=null,installState=null,installToken=0,cancelRequested=false,page=0,search="",playerLoaded="";
   const current=()=>queue.find(item=>item.id===selected);
@@ -116,15 +117,15 @@
   });
   function loadPlayer(){
     player.pause();el("overlay").hidden=true;const item=current();
-    if(!item){playerLoaded="";player.removeAttribute("src");player.load();el("player-empty").hidden=false;el("audio-preview").hidden=true;preview.classList.remove("audio-only-source");text("preview-name","Subtitle preview");updateTime();renderInspector();return;}
+    if(!item){playerLoaded="";player.removeAttribute("src");player.load();el("player-empty").hidden=false;setAudioPreviewHidden(true);preview.classList.remove("audio-only-source");text("preview-name","Subtitle preview");updateTime();renderInspector();return;}
     const videoSource=hasVideo(item.file);
-    preview.classList.toggle("audio-only-source",!videoSource);el("stt-audio-preview").hidden=videoSource;
+    preview.classList.toggle("audio-only-source",!videoSource);setAudioPreviewHidden(videoSource);
     text("preview-name",item.file.name);
     if(playerLoaded!==item.file.fileUrl){playerLoaded=item.file.fileUrl;el("player-empty").hidden=false;el("player-empty").querySelector("strong").textContent="Loading preview…";el("player-empty").querySelector("small").textContent=item.file.name;player.src=playerLoaded;player.load();}
     else if(player.readyState>=1){player.currentTime=0;el("player-empty").hidden=true;}
     updateOverlay();updateTime();renderInspector();
   }
-  player.addEventListener("loadedmetadata",()=>{if(active&&current()){el("player-empty").hidden=true;el("stt-audio-preview").hidden=hasVideo(current().file);updateOverlay();updateTime();}});
+  player.addEventListener("loadedmetadata",()=>{if(active&&current()){el("player-empty").hidden=true;setAudioPreviewHidden(hasVideo(current().file));updateOverlay();updateTime();}});
   player.addEventListener("error",()=>{if(active&&current()){el("player-empty").hidden=false;el("player-empty").querySelector("strong").textContent="Preview unavailable";el("player-empty").querySelector("small").textContent="FFmpeg may still process this media.";msg("Preview unavailable for this media codec. You can still edit and export subtitles.",true);}});
   function cueAt(cues,ms){
     let lo=0,hi=cues.length-1;while(lo<=hi){const i=(lo+hi)>>1,c=cues[i];if(ms<c.start)hi=i-1;else if(ms>=c.end)lo=i+1;else return i;}return -1;
@@ -208,8 +209,8 @@
   }
   function updateOverlay(){
     const overlay=el("overlay"),stage=preview.querySelector(".stt-stage"),canvas=el("canvas"),w=player.videoWidth,h=player.videoHeight;
-    if(!hasVideo(current()?.file)){overlay.hidden=true;el("stt-audio-preview").hidden=!current();canvas.style.width="100%";canvas.style.height="100%";player.style.position="absolute";player.style.width="1px";player.style.height="1px";player.style.opacity="0";player.style.pointerEvents="none";return;}
-    el("stt-audio-preview").hidden=true;player.style.opacity="1";player.style.pointerEvents="auto";
+    if(!hasVideo(current()?.file)){overlay.hidden=true;setAudioPreviewHidden(!current());canvas.style.width="100%";canvas.style.height="100%";player.style.position="absolute";player.style.width="1px";player.style.height="1px";player.style.opacity="0";player.style.pointerEvents="none";return;}
+    setAudioPreviewHidden(true);player.style.opacity="1";player.style.pointerEvents="auto";
     const padded=el("mode").value==="burn"&&el("padding-enabled").checked,place=padded?el("padding-position").value:"none",amount=padded?Number(el("padding-size").value):0;
     const padTop=place==="top"||place==="both"?amount:0,padBottom=place==="bottom"||place==="both"?amount:0,totalHeight=h+padTop+padBottom;
     const pos=el("position").value,margin=Math.max(0,Number(el("margin").value)||0);
