@@ -42,6 +42,8 @@ jobs:
         run: node --check src/renderer/scripts/stt.js
       - name: Run STT UI, accessibility and responsive-layout regression tests
         run: npm run test:stt-ui
+      - name: Run subtitle and video preview regression matrix
+        run: npm run test:stt-preview
       - name: Run STT engine, subtitle and real FFmpeg export tests
         run: npm run test:stt
       - name: Run complete project regression suite
