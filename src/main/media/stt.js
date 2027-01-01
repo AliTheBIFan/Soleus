@@ -97,7 +97,7 @@ function exportSettings(request) {
   if(!["fa","en","und"].includes(request.language))throw Error("Invalid subtitle language.");
   const result={mode,format,extension:"."+format,language:request.language,defaultTrack:request.defaultTrack===true};
   if(mode==="burn"){
-    if(![14,16,18,22,26,32,40].includes(request.fontSize)||!["bottom","center","top"].includes(request.position)||![18,23,28].includes(request.crf)||!["white","yellow","black"].includes(request.color)||!["Arial","Tahoma","DejaVu Sans","Vazirmatn","B Nazanin","B Koodak"].includes(request.font))throw Error("Invalid burn-in subtitle style.");
+    if(!Number.isFinite(request.fontSize)||request.fontSize<1||request.fontSize>200||!["bottom","center","top"].includes(request.position)||![18,23,28].includes(request.crf)||!["white","yellow","black"].includes(request.color)||!["Arial","Tahoma","DejaVu Sans","Vazirmatn","B Nazanin","B Koodak"].includes(request.font))throw Error("Invalid burn-in subtitle style.");
     const margin=request.margin??18;
     if(!Number.isInteger(margin)||margin<0||margin>500)throw Error("Invalid subtitle edge margin.");
     const padding=request.padding===true,paddingPosition=request.paddingPosition||"bottom",paddingSize=request.paddingSize??100,paddingColor=request.paddingColor||"black";
