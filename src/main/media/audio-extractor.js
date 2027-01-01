@@ -323,7 +323,7 @@ async function decodeSamples(file, streamIndex, job, rate, channels) {
   return samples;
 }
 async function packetTimelineDuration(file, streamIndex, job, timeBase) {
-  const match = /^(\\d+)\\/(\\d+)$/.exec(timeBase || "");
+  const match = /^(\d+)\/(\d+)$/.exec(timeBase || "");
   if (!match || !Number(match[2])) throw new Error("Audio packet timeline has an invalid time base.");
   const data = JSON.parse(await run("ffprobe", ["-v","error","-select_streams",String(streamIndex),
     "-show_packets","-show_entries","packet=dts,duration","-of","json",file],job,{collect:true}));
@@ -377,7 +377,7 @@ async function copyAudio(sources, plan, directory, result, job, report) {
     // the next file starts after the previous file's final DTS + packet duration.
     const durations = [];
     for (const part of parts) durations.push(await packetTimelineDuration(part.file,part.stream.index,job,part.stream.time_base));
-    await fsp.writeFile(list,"ffconcat version 1.0\\n"+parts.map((part,index)=>"file '"+part.name+"'\\nduration "+durations[index].toFixed(9)).join("\\n")+"\\n");
+    await fsp.writeFile(list,"ffconcat version 1.0\n"+parts.map((part,index)=>"file '"+part.name+"'\nduration "+durations[index].toFixed(9)).join("\n")+"\n");
     await run("ffmpeg",[...baseArgs,"-f","concat","-safe","1","-i",list,"-map","0:a:0",...strip,"-c:a","copy",
       ...muxOptions(extension),"-n",result],job,{stderrLines:true,onLine:reportProgress(report,50,75,sum(parts.map(part=>part.duration)))});
   }
