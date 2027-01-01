@@ -6,6 +6,7 @@ const os = require("node:os");
 const { execFileSync } = require("node:child_process");
 const { getMediaBinary } = require("../src/main/media/binaries");
 const { trimVideo } = require("../src/main/media/trimmer");
+const { captureOutputSnapshot } = require("../src/main/media/output-file");
 
 const ffmpeg = args => execFileSync(
   getMediaBinary("ffmpeg"),
@@ -44,6 +45,7 @@ test("Trim replaces a confirmed destination only after a successful render", asy
     for (const mode of ["keep", "remove"]) {
       const outputPath = path.join(dir, mode + ".mp4");
       fs.writeFileSync(outputPath, oldDestination);
+      const expectedOutput = captureOutputSnapshot(outputPath);
 
       await assert.rejects(trimVideo({
         jobId: mode + "-without-confirmation",
@@ -55,7 +57,7 @@ test("Trim replaces a confirmed destination only after a successful render", asy
       const result = await trimVideo({
         jobId: mode + "-overwrite",
         inputPath, outputPath,
-        start: 0.2, end: 0.6, duration: 1, mode, overwrite: true
+        start: 0.2, end: 0.6, duration: 1, mode, overwrite: true, expectedOutput
       });
       assert.equal(result.outputPath, outputPath);
       assert.ok(result.size > 0);

@@ -6,6 +6,7 @@ const os = require("node:os");
 const { execFileSync } = require("node:child_process");
 const { getMediaBinary } = require("../src/main/media/binaries");
 const { inspectCrop, cropVideo, cancelCrop, calculateCrop } = require("../src/main/media/cropper");
+const { captureOutputSnapshot } = require("../src/main/media/output-file");
 const ffmpeg = args => execFileSync(getMediaBinary("ffmpeg"), ["-hide_banner", "-loglevel", "error", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const geometry = { codedWidth: 336, codedHeight: 256, width: 322, height: 242, left: 0, right: 14, top: 0, bottom: 14 };
 const rect = { x: 20, y: 10, width: 290, height: 222 };
@@ -58,6 +59,7 @@ for (const [codec, encoder, extension] of [["h264","libx264","mp4"], ["h264","li
         const overwritePath = path.join(dir, "overwrite.mp4");
         const oldDestination = Buffer.from("previous destination");
         fs.writeFileSync(overwritePath, oldDestination);
+        const expectedOutput = captureOutputSnapshot(overwritePath);
         await assert.rejects(cropVideo({
           jobId: "overwrite-failure", inputPath, outputPath: overwritePath,
           rect: { ...rect, width: 500 }, overwrite: true
@@ -65,7 +67,7 @@ for (const [codec, encoder, extension] of [["h264","libx264","mp4"], ["h264","li
         assert.deepEqual(fs.readFileSync(overwritePath), oldDestination);
 
         const overwritten = await cropVideo({
-          jobId: "overwrite-success", inputPath, outputPath: overwritePath, rect, overwrite: true
+          jobId: "overwrite-success", inputPath, outputPath: overwritePath, rect, overwrite: true, expectedOutput
         });
         assert.equal(overwritten.width, 290);
         assert.equal(overwritten.height, 222);
