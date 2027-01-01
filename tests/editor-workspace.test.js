@@ -502,9 +502,7 @@ test("Media category icons are consistent, page headings are removed and Crop de
 
 test("Trim quality choices and navigation actions show consistent icons with improved contrast styling",()=>{
   const {el,document}=fixture();
-  for(const id of ["trim-quality-copy","distance-quality-copy","split-quality-copy",
-                   "trim-quality-exact","distance-quality-exact","split-quality-exact",
-                   "distance-back-button","split-back-button","change-video-button","cancel-button"]){
+  for(const id of ["distance-back-button","split-back-button","change-video-button","cancel-button"]){
     assert.ok(el(id).querySelector(".soleus-icon"),id+" should have an SVG icon");
   }
   for(const id of ["trim-quality-copy","distance-quality-copy","split-quality-copy"]){
