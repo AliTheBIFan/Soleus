@@ -24,8 +24,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-      - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install pinned FFmpeg build
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz \
+            --output /tmp/ffmpeg.tar.xz
+          echo "895e4ef4e0419b9daec6b7f8dd4e590b791e511c776510ebbb41e6074f6abb4b  /tmp/ffmpeg.tar.xz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/ffmpeg"
+          tar -xJf /tmp/ffmpeg.tar.xz -C "$RUNNER_TEMP/ffmpeg"
+          FFMPEG_BIN="$(find "$RUNNER_TEMP/ffmpeg" -type f -name ffmpeg -perm -u+x -print -quit)"
+          test -n "$FFMPEG_BIN"
+          FFMPEG_DIR="$(dirname "$FFMPEG_BIN")"
+          echo "SOLEUS_FFMPEG_DIR=$FFMPEG_DIR" >> "$GITHUB_ENV"
+          "$FFMPEG_BIN" -version
+          "$FFMPEG_DIR/ffprobe" -version
       - name: Check STT renderer JavaScript syntax
         run: node --check src/renderer/scripts/stt.js
       - name: Run STT UI, accessibility and responsive-layout regression tests
