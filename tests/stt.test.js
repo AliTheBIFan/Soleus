@@ -61,9 +61,9 @@ test("Real subtitle exports: sidecars, selectable MKV and MP4, burn-in, cancella
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 test("Burn-in settings validate font, alignment, margin and canvas padding",()=>{
+  const base={mode:"burn",format:"mkv",language:"fa",font:"Vazirmatn",fontSize:14,position:"center",color:"black",crf:23,margin:24,padding:true,paddingPosition:"both",paddingSize:100,paddingColor:"white"};
   for(const fontSize of [10,11,12,13,14,15,16,17.5,22,40,120,200])assert.equal(speech.exportSettings({...base,fontSize}).fontSize,fontSize);
   for(const fontSize of [0,0.5,201,NaN,Infinity])assert.throws(()=>speech.exportSettings({...base,fontSize}),/style/);
-  const base={mode:"burn",format:"mkv",language:"fa",font:"Vazirmatn",fontSize:14,position:"center",color:"black",crf:23,margin:24,padding:true,paddingPosition:"both",paddingSize:100,paddingColor:"white"};
   const accepted=speech.exportSettings(base);assert.equal(accepted.position,"center");assert.equal(accepted.padding,true);assert.equal(accepted.paddingPosition,"both");
   assert.throws(()=>speech.exportSettings({...base,font:"Arial,evil"}),/style/);assert.throws(()=>speech.exportSettings({...base,paddingSize:41}),/padding/);
 });
