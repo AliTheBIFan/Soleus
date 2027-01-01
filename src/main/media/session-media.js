@@ -158,9 +158,16 @@ class MediaSession {
     this.closed = true;
     this.files.clear();
     const directories = [...this.directories];
-    this.directories.clear();
     this.removedDirectories.clear();
-    await Promise.all(directories.map(directory => fs.rm(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })));
+    const results = await Promise.allSettled(directories.map(directory =>
+      fs.rm(directory, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 })
+    ));
+    const failures = [];
+    results.forEach((result, index) => {
+      if (result.status === "fulfilled") this.directories.delete(directories[index]);
+      else failures.push(result.reason);
+    });
+    if (failures.length) throw new AggregateError(failures, "Some temporary media directories could not be removed.");
   }
 }
 module.exports = { MediaSession };

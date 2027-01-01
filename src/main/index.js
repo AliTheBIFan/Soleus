@@ -34,6 +34,9 @@ function closeWindowResources(ownerId) {
       sessions.delete(ownerId);
     })();
     windowClosures.set(ownerId, closing);
+    closing.catch(() => {
+      if (windowClosures.get(ownerId) === closing) windowClosures.delete(ownerId);
+    });
   }
   return windowClosures.get(ownerId);
 }
@@ -425,7 +428,10 @@ app.on("before-quit", event => {
   if (!shutdownPromise) {
     shutdownPromise = (async () => {
       const owners = new Set([...sessions.keys(), ...windowTasks.ownerIds()]);
-      await Promise.all([...owners].map(ownerId => closeWindowResources(ownerId)));
+      const results = await Promise.allSettled([...owners].map(ownerId => closeWindowResources(ownerId)));
+      for (const result of results) {
+        if (result.status === "rejected") console.error("A window's media cleanup failed:", result.reason);
+      }
     })().catch(error => {
       console.error("Application media shutdown cleanup failed:", error);
     }).finally(() => {
