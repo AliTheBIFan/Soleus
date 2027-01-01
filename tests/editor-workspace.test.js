@@ -708,6 +708,23 @@ test("a failed deletion leaves the selection and catalogue unchanged and can be 
   el("media-delete-no").click();assert.equal(el("media-delete-dialog").open,false);
 });
 
+test("Trim quality is synchronized across Inspector, Equal Split and By Distance and reaches each media operation",async()=>{
+ const {el,requests}=fixture();el("empty-import-button").click();await tick();
+ el("trim-quality-exact").checked=true;el("trim-quality-exact").fire("change");
+ for(const p of ["trim","distance","split"]){assert.equal(el(p+"-quality-exact").checked,true);assert.equal(el(p+"-quality-copy").checked,false);}
+ assert.match(el("trim-quality-note").textContent,/re-encodes/i);
+ el("export-button").click();await tick();assert.equal(requests.trim[0].quality,"exact");
+ el("stream-options-button").click();el("open-split-tool").click();assert.equal(el("split-quality-exact").checked,true);
+ el("split-seconds").value="3";el("split-video-button").click();await tick();assert.equal(requests.split[0].quality,"exact");
+ el("split-back-button").click();el("open-distance-tool").click();
+ el("distance-start").value="1";el("distance-start").fire("input");
+ el("distance-end").value="1";el("distance-end").fire("input");
+ assert.equal(el("distance-quality-exact").checked,true);
+ el("distance-apply-to").click();await tick();assert.equal(el("crop-batch-dialog").open,true);
+ el("crop-batch-select-all").click();el("crop-batch-apply").click();await tick();await tick();
+ assert.equal(requests.preview.length,1);assert.equal(requests.preview[0].quality,"exact");el("crop-batch-close").click();
+});
+
 test("distance trim sets current keep range, batch computes separately and allows selection across categories",async()=>{
   const {el,window,files,requests}=fixture();
   files[1].duration=15;
