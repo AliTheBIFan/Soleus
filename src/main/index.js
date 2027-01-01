@@ -361,9 +361,8 @@ function registerMediaHandlers() {
   ipcMain.handle("media:rotate", (event, request) => {
     if (!request || typeof request.jobId !== "string" || !["whole", "frame"].includes(request.scope) ||
         !["left", "right"].includes(request.direction)) throw new Error("Invalid rotation request.");
-    const editRequest = { ...request, kind: "rotate" };
     const id = event.sender.id + ":edit:" + request.jobId;
-    return trackWindowTask(event, () => cancelRotate(id), control => session(event).createEdit(editRequest, percent => {
+    return trackWindowTask(event, () => cancelRotate(id), control => session(event).createEdit({ ...request, kind: "rotate" }, percent => {
       if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent });
     }, control));
   });
