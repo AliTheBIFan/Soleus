@@ -189,7 +189,7 @@
   });
   el("copy-cues").addEventListener("click",()=>{
     const source=current();if(busy||!source?.cues.length||queue.length<2)return;
-    if(!window.confirm("Copy these subtitles to all other queued videos? Their drafts will be replaced and cues outside each video will be clipped."))return;
+    if(!window.confirm("Copy these subtitles to all other queued media items? Their drafts will be replaced and cues outside each duration will be clipped."))return;
     for(const item of queue){if(item===source)continue;item.cues=subs.shift(source.cues,0,duration(item));item.language=source.language;item.state="subtitles";}
     render();msg("Copied subtitle drafts. Review synchronization before export.");
   });
@@ -312,7 +312,7 @@
     job("Transcribing locally",async id=>{
       const result=await api.sttTranscribe({jobId:id,items:requests}),errors=[];let completed=0;
       for(const entry of result.results||[]){const item=queue.find(x=>x.id===entry.id);if(!item)continue;if(entry.error){errors.push(item.file.name+": "+entry.error);if(!item.cues.length)item.state="error";}else{item.cues=subs.validate(entry.cues,duration(item));item.state=item.cues.length?"subtitles":"no-speech";completed++;}}
-      msg(completed+" media file(s) transcribed. Review the subtitle text before export."+(result.canceled?" Canceled; completed drafts kept.":"")+(errors.length?" "+errors.join(" · "):""),!!errors.length);
+      msg(completed+" media item(s) transcribed. Review the subtitle text before export."+(result.canceled?" Canceled; completed drafts kept.":"")+(errors.length?" "+errors.join(" · "):""),!!errors.length);
       return {...result,failed:!!errors.length};
     });
   });

@@ -780,3 +780,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #editor .inspector-heading-actions{display:flex;align-items:center;gap:7px;min-width:0}
 #editor .inspector-heading-actions .stt-guide-button{flex:none}
 #editor .media-bin-thumb.media-audio-thumb{display:grid;place-items:center;font-size:23px;color:#d8c0ff;background:linear-gradient(140deg,#493364,#21172f)}
+
+/* Shared base styling: Trim, Audio Extractor and STT all use this placeholder. */
+.media-audio-preview{position:absolute;inset:0;z-index:2;display:grid;align-content:center;justify-items:center;gap:8px;background:radial-gradient(ellipse at center,#342447,#0c0a11 75%);color:#e8dcf7;text-align:center;pointer-events:none}
+.media-audio-preview[hidden]{display:none}
+.media-audio-preview>span{display:grid;place-items:center;width:68px;height:68px;border:1px solid #725594;border-radius:18px;background:#2b1e3c;color:#d6baff;font-size:38px;line-height:1}
+.media-audio-preview strong{max-width:80%;overflow-wrap:anywhere;font-size:13px}
+.media-audio-preview small{color:#b5a7c8;font-size:11px}
+#stt-preview.audio-only-source #stt-video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#audio-preview.audio-only-source #audio-video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}

@@ -384,7 +384,7 @@
                     <video id="stt-video" playsinline preload="metadata" aria-label="Speech to Text media preview"></video><div id="stt-audio-preview" class="media-audio-preview" hidden><span>♫</span><strong>Audio preview</strong><small>Audio-only source</small></div>
                     <div id="stt-overlay" class="stt-overlay" dir="auto" hidden></div>
                   </div>
-                  <div id="stt-player-empty" class="merge-player-empty"><span data-editor-icon="player"></span><strong>Subtitle preview</strong><small>Add a video from Media</small></div>
+                  <div id="stt-player-empty" class="merge-player-empty"><span data-editor-icon="player"></span><strong>Subtitle preview</strong><small>Add media from the Media panel</small></div>
                 </div>
                 <div class="merge-transport"><span id="stt-time">00:00:00.000 / 00:00:00.000</span>
                   <div class="merge-player-buttons"><button type="button" class="merge-icon-button" id="stt-prev" title="Previous media" aria-label="Previous media" data-editor-icon="stepBack"></button><button type="button" class="merge-icon-button merge-play" id="stt-play" title="Play" aria-label="Play" data-editor-icon="play"></button><button type="button" class="merge-icon-button" id="stt-next" title="Next media" aria-label="Next media" data-editor-icon="stepForward"></button></div>
@@ -394,7 +394,7 @@
                     <button type="button" class="merge-icon-button" id="stt-fullscreen" title="Enter fullscreen" aria-label="Enter fullscreen" data-editor-icon="fullscreen" aria-pressed="false"></button>
                   </div>
                 </div>
-                <input type="range" id="stt-seek" min="0" max="1000" value="0" aria-label="Seek through video"/>
+                <input type="range" id="stt-seek" min="0" max="1000" value="0" aria-label="Seek through media"/>
                 <p class="audio-preview-note" id="stt-preview-note">Subtitles are a non-destructive preview until Export.</p>
               </section>
               <aside class="editor-panel merge-inspector stt-inspector">
@@ -406,7 +406,7 @@
                     <label>Recognition language<select id="stt-language"><option value="fa">Persian (فارسی)</option><option value="en">English</option></select></label>
                     <label>Accuracy<select id="stt-beam"><option value="1">Fast</option><option value="4" selected>Balanced (recommended)</option><option value="8">Higher beam width</option></select></label>
                     <label>Optional vocabulary / phrases<textarea id="stt-hotwords" rows="2" maxlength="4000" placeholder="One technical term or phrase per line"></textarea></label>
-                    <label>Process / export scope<select id="stt-scope"><option value="selected">Selected video</option><option value="all">All queued videos</option></select></label>
+                    <label>Process / export scope<select id="stt-scope"><option value="selected">Selected media</option><option value="all">All queued media</option></select></label>
                   </div>
                   <button type="button" class="primary-button" id="stt-transcribe" data-editor-icon="waveform" disabled>Transcribe</button>
                   <div class="merge-inspector-divider"></div>

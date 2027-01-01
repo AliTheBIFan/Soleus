@@ -134,7 +134,7 @@
   el("clear").addEventListener("click",()=>{if(!busy&&!importing&&clips.length&&window.confirm("Clear the audio timeline? Source videos will remain in Media.")){clips=[];selected=null;changed();}});
   function renderTrack() {
     const old=scroll.scrollLeft;track.replaceChildren();let running=0;
-    if(!clips.length){const blank=node("div","merge-track-empty");blank.append(node("strong","","Drop videos here"),node("span","","Drag from Media or click +"));track.append(blank);}
+    if(!clips.length){const blank=node("div","merge-track-empty");blank.append(node("strong","","Drop media here"),node("span","","Drag from Media or click +"));track.append(blank);}
     const choice=settings(), timings=clips.map((clip,i)=>audioTiming(clip,i,choice));
     const scale=Math.min(45,Math.max(4,(scroll.clientWidth-20)/Math.max(sum(timings.map(timing=>timing.duration)),1)));
     clips.forEach((clip,i)=>{
