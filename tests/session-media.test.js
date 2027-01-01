@@ -15,6 +15,22 @@ const packetHashes = (file, stream) => ffmpeg(["-i", file, "-map", stream, "-c",
 const frameHashes = file => ffmpeg(["-i", file, "-map", "0:v", "-f", "framemd5", "-"]).toString()
   .split(/\r?\n/).filter(line => /^\d+,/.test(line)).map(line => line.split(",").pop().trim());
 
+test("audio-only media imports and trims, but cannot be cropped",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"soleus-audio-session-test-")),session=new MediaSession(6);
+  try{
+    const source=path.join(dir,"voice.wav");
+    ffmpeg(["-f","lavfi","-i","sine=frequency=440:sample_rate=48000:duration=3","-c:a","pcm_s16le",source]);
+    const before=await fs.readFile(source),file=await session.import(source);
+    assert.ok(file.streams.some(stream=>stream.type==="audio"));
+    assert.equal(file.streams.some(stream=>stream.type==="video"),false);
+    await assert.rejects(session.createEdit({kind:"crop",inputPath:source,rect:{x:0,y:0,width:100,height:100}}),/Crop and rotation require a video source/);
+    const edited=await session.createEdit({kind:"trim",inputPath:source,start:.5,end:2.5,mode:"keep"});
+    assert.ok(edited.streams.some(stream=>stream.type==="audio"));
+    assert.equal(edited.streams.some(stream=>stream.type==="video"),false);
+    assert.ok(Math.abs(edited.duration-2)<.15);
+    assert.deepEqual(await fs.readFile(source),before);
+  }finally{await session.close();await fs.rm(dir,{recursive:true,force:true});}
+});
 test("real session edits are separately authorized, have real metadata, merge and clean up without altering sources", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soleus-session-test-"));
   const session = new MediaSession(1), other = new MediaSession(2);

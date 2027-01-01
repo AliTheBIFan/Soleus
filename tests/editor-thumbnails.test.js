@@ -43,6 +43,14 @@ test("editor Media thumbnails use detached decoders with a two-job limit and ded
   videos[3].listeners.loadeddata();await tick();
   assert.equal(revised.children[0].tag,"img");
 });
+test("audio-only media uses a music icon and never starts a video decoder",()=>{
+  const {document,videos}=fixture();
+  const thumbnail=createThumbnails(document);
+  const audio=thumbnail({fileUrl:"file:///music.wav",streams:[{type:"audio"}]});
+  assert.equal(audio.textContent,"♫");
+  assert.equal(audio.className.includes("media-audio-thumb"),true);
+  assert.equal(videos.length,0);
+});
 test("thumbnail failure/timeout leaves a usable fallback and frees the queue",async()=>{
   const {document,videos}=fixture();
   const thumbnail=createThumbnails(document,{concurrency:1,timeoutMs:20});

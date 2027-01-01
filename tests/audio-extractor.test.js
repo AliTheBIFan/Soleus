@@ -55,6 +55,11 @@ test("Actual audio-only extraction verifies packet order, track selection, conve
       assert.equal(joined.plan.extension,ext);assert.equal(joined.result.reencoded,false);assert.ok(joined.result.duration>2.2);
     }
     const single=await out("single-flac",[track(f)],original);assert.equal(single.plan.extension,".flac");
+    const pureAudio=path.join(dir,"voice.wav");
+    ffmpeg(["-f","lavfi","-i","sine=frequency=440:sample_rate=48000:duration=1.2","-c:a","pcm_s16le",pureAudio]);
+    const audioOnly=await out("pure-audio",[track(pureAudio)],original);
+    assert.equal(audioOnly.result.reencoded,false);
+    assert.equal(audioOnly.meta.streams[0].codec_type,"audio");
     assert.equal((await inspectAudio([track(a),track(m)],original)).ready,false);
     assert.equal((await inspectAudio([track(a),track(s)],original)).ready,false);
     assert.equal((await inspectAudio([track(a),track(s)],convert)).ready,false);
