@@ -116,7 +116,7 @@
   });
   function loadPlayer(){
     player.pause();el("overlay").hidden=true;const item=current();
-    if(!item){playerLoaded="";player.removeAttribute("src");player.load();el("player-empty").hidden=false;el("audio-preview").hidden=true;preview.classList.remove("audio-only-source");text("preview-name","Subtitle preview");updateTime();renderInspector();return;}
+    if(!item){playerLoaded="";player.removeAttribute("src");player.load();el("player-empty").hidden=false;el("stt-audio-preview").hidden=true;preview.classList.remove("audio-only-source");text("preview-name","Subtitle preview");updateTime();renderInspector();return;}
     const videoSource=hasVideo(item.file);
     preview.classList.toggle("audio-only-source",!videoSource);el("audio-preview").hidden=videoSource;
     text("preview-name",item.file.name);

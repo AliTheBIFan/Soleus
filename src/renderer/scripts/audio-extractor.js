@@ -221,7 +221,7 @@
   }
   function resetPlayer() {
     generation++;shouldPlay=false;playing=null;loadedUrl="";player.pause();player.removeAttribute("src");player.load();
-    preview.classList.remove("audio-only-source");el("audio-preview").hidden=true;
+    preview.classList.remove("audio-only-source");el("audio-audio-preview").hidden=true;
     playerEmpty("Source preview","Add media to the audio timeline");text("preview-label","Source preview");updateTime();updateSelection();
   }
   function tryPlay(token) {
