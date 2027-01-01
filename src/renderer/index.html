@@ -67,7 +67,7 @@
             <div class="editor-top-grid">
               <aside class="editor-panel editor-media-panel">
                 <div class="panel-heading"><span data-editor-icon="media">MEDIA</span><span id="media-count">0 files</span></div>
-                <section class="media-bin" id="media-bin" aria-label="Session media"><div class="media-bin-heading"><button class="secondary-button media-import-button" id="import-button" type="button">Import media</button></div><div class="shared-media-switch" role="group" aria-label="Media source"><button type="button" id="editor-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Videos</span><small>0</small></button><button type="button" id="editor-media-edited" title="Temporary edits for this session; export to keep them" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Videos</span><small>0</small></button></div><div class="media-bin-list" id="media-bin-list"></div></section>
+                <section class="media-bin" id="media-bin" aria-label="Session media"><div class="media-bin-heading"><button class="secondary-button media-import-button" id="import-button" type="button">Import media</button></div><div class="shared-media-switch" role="group" aria-label="Media source"><button type="button" id="editor-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Media</span><small>0</small></button><button type="button" id="editor-media-edited" title="Temporary edits for this session; export to keep them" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Media</span><small>0</small></button></div><div class="media-bin-list" id="media-bin-list"></div></section>
               </aside>
               <section class="editor-panel editor-preview-panel">
                 <div class="panel-heading"><span data-editor-icon="player">PLAYER</span><span id="editor-preview-label">Video preview</span></div>
@@ -295,14 +295,14 @@
                 <div class="panel-heading"><span data-editor-icon="media">MEDIA</span><span id="audio-media-count">0 files</span></div>
                 <div class="merge-media-tools"><button class="secondary-button" id="audio-import" type="button" data-editor-icon="plus">Import media</button></div>
                 <div class="shared-media-switch" role="group" aria-label="Media source">
-                  <button type="button" id="audio-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Videos</span><small>0</small></button>
-                  <button type="button" id="audio-media-edited" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Videos</span><small>0</small></button>
+                  <button type="button" id="audio-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Media</span><small>0</small></button>
+                  <button type="button" id="audio-media-edited" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Media</span><small>0</small></button>
                 </div>
                 <div id="audio-media-list" class="merge-media-list"></div>
               </section>
               <section class="editor-panel merge-preview" id="audio-preview">
                 <div class="panel-heading"><span data-editor-icon="player">PLAYER</span><span id="audio-preview-label">Source preview</span></div>
-                <div class="merge-stage"><video id="audio-video" playsinline preload="metadata"></video><div id="audio-player-empty" class="merge-player-empty"><span data-editor-icon="waveform"></span><strong>Source preview</strong><small>Add videos to the audio timeline</small></div></div>
+                <div class="merge-stage"><video id="audio-video" playsinline preload="metadata"></video><div id="audio-audio-preview" class="media-audio-preview" hidden><span>♫</span><strong>Audio preview</strong><small>Audio-only source</small></div><div id="audio-player-empty" class="merge-player-empty"><span data-editor-icon="waveform"></span><strong>Source preview</strong><small>Add media to the audio timeline</small></div></div>
                 <div class="merge-transport">
                   <span id="audio-time">00:00:00 / 00:00:00</span>
                   <div class="merge-player-buttons">
@@ -372,8 +372,8 @@
                 <div class="panel-heading"><span data-editor-icon="media">MEDIA</span><span id="stt-media-count">0 files</span></div>
                 <div class="merge-media-tools"><button class="secondary-button" id="stt-import" type="button" data-editor-icon="plus">Import media</button></div>
                 <div class="shared-media-switch" role="group" aria-label="Media source">
-                  <button type="button" id="stt-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Videos</span><small>0</small></button>
-                  <button type="button" id="stt-media-edited" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Videos</span><small>0</small></button>
+                  <button type="button" id="stt-media-imported" aria-pressed="true"><span class="media-tab-icon" data-media-icon="folderOpen"></span><span>Imported Media</span><small>0</small></button>
+                  <button type="button" id="stt-media-edited" aria-pressed="false"><span class="media-tab-icon" data-media-icon="fileVideo"></span><span>Edited Media</span><small>0</small></button>
                 </div>
                 <div id="stt-media-list" class="merge-media-list"></div>
               </section>

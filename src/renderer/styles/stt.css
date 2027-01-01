@@ -82,3 +82,10 @@
 .stt-workspace #stt-preview:fullscreen #stt-seek{width:calc(100% - 40px);margin:6px 20px 14px}
 .stt-workspace #stt-preview:fullscreen #stt-preview-note{display:none}
 @media(max-width:620px){.stt-guide-dialog{width:calc(100vw - 18px);height:88vh;max-height:88vh}.stt-guide-header{padding:12px}.stt-guide-content{padding:10px}}
+
+/* Shared audio-only player card and context menu for the STT media queue. */
+.stt-workspace #stt-preview.audio-only-source #stt-video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.stt-workspace .media-audio-preview{z-index:2}
+.stt-context-menu{position:fixed;z-index:1000}
+.stt-queue-card{position:relative}
+.inspector-heading-actions{display:flex;align-items:center;gap:7px;min-width:0}

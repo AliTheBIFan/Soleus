@@ -205,3 +205,8 @@
 .merge-mode-card small,.merge-normalize-row small { color:#c2b5d4;font-size:11px; }
 .merge-clip-details,.merge-summary,.merge-normalize-row { font-size:13px; }
 .merge-clip-details small { color:#bdb1ce;font-size:12px; }
+
+/* Media-library tiles distinguish audio-only items from video thumbnails. */
+.merge-thumb.media-audio-thumb{font-size:24px;font-weight:500;color:#d8c0ff;background:linear-gradient(140deg,#493364,#21172f)}
+.audio-workspace #audio-preview.audio-only-source video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.audio-workspace .media-audio-preview{z-index:1}
