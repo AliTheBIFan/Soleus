@@ -88,6 +88,23 @@ const selectionPreviewSeek = $("selection-preview-seek");
 const selectionPreviewTime = $("selection-preview-time");
 const selectionPreviewRangeLabel = $("selection-preview-range-label");
 const editModeInputs = [...document.querySelectorAll('input[name="edit-mode"]')];
+let trimQualityMode="stream-copy";
+const trimQualityInputs=[...document.querySelectorAll("[data-trim-quality-input]")];
+const trimQualityNotes=[...document.querySelectorAll("[data-trim-quality-note]")];
+function setTrimQualityMode(value){
+ if(!["stream-copy","exact"].includes(value))return;
+ trimQualityMode=value;
+ trimQualityInputs.forEach(input=>{input.checked=input.value===value;});
+ const note=value==="stream-copy"
+  ?"Fast, no re-encode. Cuts can only start on keyframes, so the boundary may move by a few frames or, with long GOPs, around a second."
+  :"Exact timing: FFmpeg decodes to the requested timestamps and re-encodes the selected audio/video streams. Export takes longer; the original file stays unchanged.";
+ trimQualityNotes.forEach(element=>{element.textContent=note;});
+ const pill=$("trim-quality-pill");
+ if(pill)pill.textContent=value==="stream-copy"?"Stream Copy · no re-encode":"Exact Cut · re-encode";
+ document.dispatchEvent(new CustomEvent("soleus:trim-quality-changed"));
+ updateRangeDisplay();
+}
+trimQualityInputs.forEach(input=>input.addEventListener("change",()=>{if(input.checked)setTrimQualityMode(input.value);}));
 
 // Static panel structure is shared with the visual system used in Merge.
 const detailsButton = $("inspector-details-button");
@@ -139,16 +156,14 @@ editorButtonLabel(trimDoneButton, "check", "Done");
 exportButton.before(trimDoneButton);
 const savedTrim = new Map();
 const trimSettingsByPath = new Map();
-const trimKey = (file, range, mode) => JSON.stringify([file?.path, file?.revision, Math.round(range.start * 1000), Math.round(range.end * 1000), mode]);
+const trimKey = (file, range, mode, quality = trimQualityMode) => JSON.stringify([file?.path, file?.revision, Math.round(range.start * 1000), Math.round(range.end * 1000), mode, quality]);
 let automaticCropSource = null;
 function savedTrimForCurrentRange() { const range = readRange(); const file = range && currentFile ? savedTrim.get(trimKey(currentFile, range, editMode)) : null; return file && mediaLibrary.get(file.path) ? file : null; }
-async function saveTrimVersion(source, range, mode) {
-  const key = trimKey(source, range, mode);
-  const existing = savedTrim.get(key);
-  if (existing && mediaLibrary.get(existing.path)) return {file: existing, reused: true};
-  const file = mediaLibrary.addEdit(await window.soleus.media.createEditPreview({kind: "trim", inputPath: source.path, start: range.start, end: range.end, mode}));
-  savedTrim.set(key, file);
-  return {file, reused: false};
+async function saveTrimVersion(source,range,mode,quality=trimQualityMode){
+ const key=trimKey(source,range,mode,quality),existing=savedTrim.get(key);
+ if(existing&&mediaLibrary.get(existing.path))return {file:existing,reused:true};
+ const file=mediaLibrary.addEdit(await window.soleus.media.createEditPreview({kind:"trim",inputPath:source.path,start:range.start,end:range.end,mode,quality}));
+ savedTrim.set(key,file);return {file,reused:false};
 }
 function selectEditorMedia(file) {
   if (editor.classList.contains("crop-mode") && !file.streams?.some(stream => stream.type === "video" && !stream.attachedPic)) {
@@ -171,6 +186,7 @@ trimDoneButton.addEventListener("click", async () => {
   if (!range || !currentFile || isExporting || trimDoneButton.disabled) return;
   const source = currentFile;
   const mode = editMode;
+  const quality = trimQualityMode;
   const existing = savedTrimForCurrentRange();
   if (existing) { setMessage("Already saved in Edited Videos: " + existing.name, "success"); return; }
   lockEditorSave(true);
@@ -178,8 +194,8 @@ trimDoneButton.addEventListener("click", async () => {
   editorButtonLabel(trimDoneButton, "check", "Saving…");
   setMessage("Creating a temporary trimmed video…");
   try {
-    const {file} = await saveTrimVersion(source, range, mode);
-    setMessage("Saved to Edited Videos: " + file.name + ". Select it in Crop, Trim or Merge.", "success");
+    const {file}=await saveTrimVersion(source,range,mode,quality);
+    setMessage("Saved to Edited Media: "+file.name+(quality==="exact"?" · exact cut re-encoded.":" · original streams copied without re-encoding."),"success");
   } catch (error) { setMessage(error.message || "Could not save the trim edit.", "error"); }
   finally { trimDoneButton.setAttribute("aria-busy", "false"); lockEditorSave(false); }
 });
@@ -644,6 +660,7 @@ async function exportTrim() {
     return;
   }
 
+  const quality = trimQualityMode;
   isExporting = true;
   activeJobId = crypto.randomUUID();
   exportButton.disabled = true;
@@ -656,13 +673,15 @@ async function exportTrim() {
   progressPercent.textContent = "0%";
   progressTitle.textContent = "Waiting for save location…";
   status.textContent = "Exporting…";
-  setMessage("Stream copy is active. The original source file will not be changed.");
+  setMessage(quality==="stream-copy"
+    ?"Stream Copy is active: no re-encoding. Cut points depend on keyframes and may shift. The source file will not be changed."
+    :"Exact Cut is active: audio/video will be re-encoded to honor the selected timestamps. The source file will not be changed.");
 
   removeProgressListener = window.soleus.media.onTrimProgress(payload => {
     if (payload.jobId !== activeJobId) return;
     progressFill.style.width = `${payload.percent}%`;
     progressPercent.textContent = `${payload.percent}%`;
-    progressTitle.textContent = "Copying original streams…";
+    progressTitle.textContent=quality==="stream-copy"?"Copying original streams…":"Re-encoding for exact timing…";
   });
 
   try {
@@ -672,7 +691,8 @@ async function exportTrim() {
       start: range.start,
       end: range.end,
       duration: durationSeconds,
-      mode: editMode
+      mode: editMode,
+      quality
     });
     if (result.canceled) {
       status.textContent = "Ready";
@@ -686,7 +706,9 @@ async function exportTrim() {
     progressTitle.textContent = "✓ Export Complete";
     progressPercent.hidden = true;
     status.textContent = "Export complete";
-    setMessage(`Saved ${result.outputPath} · ${formatBytes(result.size)}. Original streams were copied without re-encoding.`, "success");
+    setMessage(quality==="stream-copy"
+      ?`Saved ${result.outputPath} · ${formatBytes(result.size)}. Original streams were copied; cut points are keyframe-dependent.`
+      :`Saved ${result.outputPath} · ${formatBytes(result.size)}. Exact cut completed with re-encoding.`,"success");
     cancelButton.hidden = true;
   } catch (error) {
     progressCard.classList.remove("completed");
@@ -721,6 +743,7 @@ async function splitCurrentVideo() {
     setMessage("Equal Split Video is unavailable in this app build.", "error");
     return;
   }
+  const quality = trimQualityMode;
   isExporting = true;
   activeJobId = crypto.randomUUID();
   splitVideoButton.disabled = true;
@@ -735,7 +758,9 @@ async function splitCurrentVideo() {
   progressTitle.textContent = "Choose an output folder…";
   status.textContent = "Splitting…";
   cancelButton.hidden = false;
-  setMessage("Splitting with stream copy. No re-encoding is requested.");
+  setMessage(quality==="stream-copy"
+    ?"Splitting with Stream Copy. Segment boundaries depend on keyframes and may shift."
+    :"Splitting with Exact Cut. Video/audio will be re-encoded and keyframes will be forced at each segment boundary.");
   removeProgressListener = window.soleus.media.onTrimProgress(payload => {
     if (payload.jobId !== activeJobId) return;
     progressFill.style.width = `${payload.percent}%`;
@@ -747,7 +772,8 @@ async function splitCurrentVideo() {
       jobId: activeJobId,
       inputPath: currentFile.path,
       duration: durationSeconds,
-      segmentSeconds: segmentTime.seconds
+      segmentSeconds: segmentTime.seconds,
+      quality
     });
     if (result.canceled) {
       status.textContent = "Ready";
@@ -761,7 +787,9 @@ async function splitCurrentVideo() {
     progressTitle.textContent = "✓ Split Complete";
     progressPercent.hidden = true;
     status.textContent = "Split complete";
-    setMessage(`Created ${result.files.length} segments in ${result.outputDirectory}. Original streams were copied without re-encoding.`, "success");
+    setMessage(quality==="stream-copy"
+      ?`Created ${result.files.length} segments in ${result.outputDirectory}. Original streams were copied without re-encoding.`
+      :`Created ${result.files.length} precisely timed segments in ${result.outputDirectory}. Media was re-encoded.`,"success");
     cancelButton.hidden = true;
   } catch (error) {
     progressCard.classList.remove("completed");

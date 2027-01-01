@@ -96,8 +96,14 @@
               <label class="edit-mode-option"><input type="radio" name="edit-mode" value="keep" checked /><span><strong>Keep selected range</strong><small>Keep only the part between Start and End. Remove everything before and after.</small></span></label>
               <label class="edit-mode-option"><input type="radio" name="edit-mode" value="remove" /><span><strong>Remove selected range</strong><small>Delete the part between Start and End, then join the parts before and after.</small></span></label>
             </div>
+                      <section class="trim-quality-card" aria-label="Cut accuracy">
+<div class="trim-quality-heading"><strong>Cut accuracy</strong><small>Choose how precisely FFmpeg cuts the media</small></div>
+<div class="trim-quality-options" role="group" aria-label="Cut accuracy">
+<label class="trim-quality-option"><input id="trim-quality-copy" data-trim-quality-input type="radio" name="trim-quality" value="stream-copy" checked/><span><strong>Stream Copy</strong><small>Fast · no re-encode</small></span></label>
+<label class="trim-quality-option"><input id="trim-quality-exact" data-trim-quality-input type="radio" name="trim-quality" value="exact"/><span><strong>Exact Cut</strong><small>Re-encode · precise timing</small></span></label>
+</div><p id="trim-quality-note" class="trim-quality-note" data-trim-quality-note>Fast, no re-encode. Cuts can only start on keyframes, so the boundary may move by a few frames or, with long GOPs, around a second.</p></section>
                       <div class="export-card export-status-card">
-              <span class="mode-pill">No re-encode needed</span>
+              <span class="mode-pill" id="trim-quality-pill">Stream Copy · no re-encode</span>
             </div>
                     </div>
                   </div>
@@ -155,6 +161,12 @@
                     </div>
                     <div class="distance-preview"><span>Selected range</span><strong id="distance-range">—</strong><span>Removed / Remaining</span><strong id="distance-durations">—</strong></div>
                     <p id="distance-hint" class="split-help" role="status">Enter seconds; 0 leaves that end unchanged.</p>
+                    <section class="trim-quality-card" aria-label="Cut accuracy">
+<div class="trim-quality-heading"><strong>Cut accuracy</strong><small>Choose how precisely FFmpeg cuts the media</small></div>
+<div class="trim-quality-options" role="group" aria-label="Cut accuracy">
+<label class="trim-quality-option"><input id="distance-quality-copy" data-trim-quality-input type="radio" name="distance-quality" value="stream-copy" checked/><span><strong>Stream Copy</strong><small>Fast · no re-encode</small></span></label>
+<label class="trim-quality-option"><input id="distance-quality-exact" data-trim-quality-input type="radio" name="distance-quality" value="exact"/><span><strong>Exact Cut</strong><small>Re-encode · precise timing</small></span></label>
+</div><p id="distance-quality-note" class="trim-quality-note" data-trim-quality-note>Fast, no re-encode. Cuts can only start on keyframes, so the boundary may move by a few frames or, with long GOPs, around a second.</p></section>
                     <div class="distance-buttons"><button id="distance-set-range" class="secondary-button" type="button" disabled>Set range</button><button id="distance-apply-to" class="primary-button" type="button" disabled>Apply to…</button></div>
                   </section>
                   <section class="split-config-panel" id="split-config-panel" hidden>
@@ -169,6 +181,12 @@
                       </div></div>
                     </div>
                     <p class="split-help">Creates consecutive video files in a new folder. The final segment may be shorter.</p>
+                    <section class="trim-quality-card" aria-label="Split accuracy">
+<div class="trim-quality-heading"><strong>Split accuracy</strong><small>Choose how precisely FFmpeg cuts the media</small></div>
+<div class="trim-quality-options" role="group" aria-label="Cut accuracy">
+<label class="trim-quality-option"><input id="split-quality-copy" data-trim-quality-input type="radio" name="split-quality" value="stream-copy" checked/><span><strong>Stream Copy</strong><small>Fast · no re-encode</small></span></label>
+<label class="trim-quality-option"><input id="split-quality-exact" data-trim-quality-input type="radio" name="split-quality" value="exact"/><span><strong>Exact Cut</strong><small>Re-encode · precise timing</small></span></label>
+</div><p id="split-quality-note" class="trim-quality-note" data-trim-quality-note>Fast, no re-encode. Cuts can only start on keyframes, so the boundary may move by a few frames or, with long GOPs, around a second.</p></section>
                     <button class="secondary-button split-button" id="split-video-button" type="button">Equal Split Video</button>
                   </section>
                 </div>
