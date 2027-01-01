@@ -6,8 +6,8 @@ const fs=require("node:fs");
 const html=fs.readFileSync("src/renderer/index.html","utf8");
 const js=fs.readFileSync("src/renderer/scripts/stt.js","utf8");
 const css=fs.readFileSync("src/renderer/styles/stt.css","utf8");
-const section=html.match(/<section id="stt-workspace"[\\s\\S]*?(?=<\\/section>\\s*<section class="editor-panel stt-queue-panel")/)?.[0]||"";
-const ids=[...section.matchAll(/\\bid="(stt-[^"]+)"/g)].map(m=>m[1]);
+const section=html.match(/<section id="stt-workspace"[\s\S]*?(?=<\/section>\s*<section class="editor-panel stt-queue-panel")/)?.[0]||"";
+const ids=[...section.matchAll(/\bid="(stt-[^"]+)"/g)].map(m=>m[1]);
 
 test("STT workspace exposes unique, labelled controls for every user workflow",()=>{
   assert.ok(section.length>5000,"STT workspace markup is present");
@@ -28,7 +28,7 @@ test("Guide dialog is keyboard-addressable and has complete topic coverage",()=>
   const topics=[...html.matchAll(/<details class="stt-guide-item">/g)].length;
   assert.ok(topics>=7,"Expected at least seven detailed Guide topics; found "+topics);
   assert.match(js,/querySelectorAll\("\.stt-guide-item"\)\.forEach\(item=>item\.addEventListener\("toggle"/);
-  assert.match(js,/if\(item\.open\)[\\s\\S]*?if\(other!==item\)other\.open=false/,"Opening a topic must close all other topics");
+  assert.match(js,/if\(item\.open\)[\s\S]*?if\(other!==item\)other\.open=false/,"Opening a topic must close all other topics");
   assert.match(js,/guide-dialog"\)\.showModal\(\)/);
   assert.match(js,/guide-dialog"\)\.close\(\)/);
 });
