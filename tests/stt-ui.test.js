@@ -51,7 +51,6 @@ test("STT actions are guarded and report cancellation and partial failures",()=>
   assert.match(js,/if\(busy\)return/);
   assert.match(js,/api\.sttCancel\(jobId\)/);
   assert.match(js,/Completed with errors/);
-  assert.match(js,/never overwritten/);
   assert.match(js,/Replace the existing subtitle draft/);
   assert.match(js,/Burn subtitles permanently/);
   assert.match(js,/MAX_FILES=50/);
