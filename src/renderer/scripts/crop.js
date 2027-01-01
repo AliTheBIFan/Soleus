@@ -224,8 +224,8 @@
     mode = next;
     const active = next === "crop";
     $("editor-guide-open").dataset.guide = active ? "crop" : "trim";
-    renderMediaBin();
     editor.classList.toggle("crop-mode", active);
+    renderMediaBin();
     navCrop.classList.toggle("active", active);
     navTrim.classList.toggle("active", !active);
     navCrop.toggleAttribute("aria-current", active);
@@ -239,7 +239,7 @@
     drag = null; clearGuides();
     emptyState.querySelector("p").textContent = active
       ? "Choose an H.264 or HEVC video to check compatibility and crop its visible frame."
-      : "Choose a local video to inspect it and set your trim points.";
+      : "Choose a local video or audio file to inspect it and set your trim points.";
     emptyState.querySelector(".supported").textContent = active
       ? "H.264 / HEVC · MP4 · MOV · M4V · MKV"
       : "MP4 · MKV · MOV · AVI · WEBM · and more";

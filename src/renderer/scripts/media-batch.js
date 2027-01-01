@@ -108,9 +108,9 @@
     const state = {
       options, category: mediaLibrary.filter, selected: new Set(), rows: new Map(),
       phase: "select", stop: false,
-      entries: categories.flatMap(category => mediaLibrary.list(category).map(file => ({
-        category, file, status: "checking", note: "Checking compatibility…"
-      })))
+      entries: categories.flatMap(category => mediaLibrary.list(category)
+        .filter(file => file.streams?.some(stream => stream.type === "video" && !stream.attachedPic))
+        .map(file => ({ category, file, status: "checking", note: "Checking compatibility…" })))
     };
     batch = state;
     $("crop-batch-title").textContent = options.title;

@@ -24,7 +24,7 @@
     if (value !== undefined) element.textContent = value;
     return element;
   };
-  const validMedia = file => Number.isFinite(Number(file.duration)) && Number(file.duration) > 0 && file.streams.some(s => s.type === "video");
+  const validMedia = file => Number.isFinite(Number(file.duration)) && Number(file.duration) > 0 && file.streams.some(s => s.type === "video" && !s.attachedPic);
   function snapshot(file) { return { file, url: file.fileUrl }; }
   const requestClip = clip => ({ path: clip.file.path });
   const requestClips = () => clips.map(requestClip);

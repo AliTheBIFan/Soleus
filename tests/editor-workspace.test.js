@@ -154,6 +154,16 @@ function fixture(){
   return {el,document,window,context,requests,files};
 }
 
+test("Crop mode applies the Media filter before rendering and Crop batch ignores audio-only sources",()=>{
+  const crop=fs.readFileSync(path.join(root,"scripts/crop.js"),"utf8");
+  const batch=fs.readFileSync(path.join(root,"scripts/media-batch.js"),"utf8");
+  const modeStart=crop.indexOf('const active = next === "crop";');
+  const filter=crop.indexOf('editor.classList.toggle("crop-mode", active);',modeStart);
+  const render=crop.indexOf("renderMediaBin();",modeStart);
+  assert.ok(modeStart>=0 && filter>modeStart && render>filter,"Media must render after the Crop/Trim filter changes");
+  assert.match(crop,/Choose a local video or audio file to inspect it and set your trim points/);
+  assert.match(batch,/\.filter\(file => file\.streams\?\.some\(stream => stream\.type === "video" && !stream\.attachedPic\)\)/);
+});
 test("Trim/Crop visual panels retain all existing controls and place export actions outside the Inspector scrolling body",()=>{
   const {el,document}=fixture();
   assert.equal(el("media-bin").closest(".editor-media-panel").tagName,"ASIDE");
