@@ -99,8 +99,8 @@
                       <section class="trim-quality-card" aria-label="Cut accuracy">
 <div class="trim-quality-heading"><strong>Cut accuracy</strong><small>Choose how precisely FFmpeg cuts the media</small></div>
 <div class="trim-quality-options" role="group" aria-label="Cut accuracy">
-<label class="trim-quality-option"><input id="trim-quality-copy" data-trim-quality-input type="radio" name="trim-quality" value="stream-copy" checked/><span><strong>Stream Copy</strong><small>Fast · no re-encode</small></span></label>
-<label class="trim-quality-option"><input id="trim-quality-exact" data-trim-quality-input type="radio" name="trim-quality" value="exact"/><span><strong>Exact Cut</strong><small>Re-encode · precise timing</small></span></label>
+<label class="trim-quality-option"><input id="trim-quality-copy" data-trim-quality-input type="radio" name="trim-quality" value="stream-copy" checked/><span class="trim-quality-option-icon" data-editor-icon="duplicate"></span><span><strong>Stream Copy</strong><small>Fast · no re-encode</small></span></label>
+<label class="trim-quality-option"><input id="trim-quality-exact" data-trim-quality-input type="radio" name="trim-quality" value="exact"/><span class="trim-quality-option-icon" data-editor-icon="target"></span><span><strong>Exact Cut</strong><small>Re-encode · precise timing</small></span></label>
 </div><p id="trim-quality-note" class="trim-quality-note" data-trim-quality-note>Fast, no re-encode. Cuts can only start on keyframes, so the boundary may move by a few frames or, with long GOPs, around a second.</p></section>
                       <div class="export-card export-status-card">
               <span class="mode-pill" id="trim-quality-pill">Stream Copy · no re-encode</span>
@@ -164,8 +164,8 @@
                     <section class="trim-quality-card" aria-label="Cut accuracy">
 <div class="trim-quality-heading"><strong>Cut accuracy</strong><small>Choose how precisely FFmpeg cuts the media</small></div>
 <div class="trim-quality-options" role="group" aria-label="Cut accuracy">
-<label class="trim-quality-option"><input id="distance-quality-copy" data-trim-quality-input type="radio" name="distance-quality" value="stream-copy" checked/><span><strong>Stream Copy</strong><small>Fast · no re-encode</small></span></label>
-<label class="trim-quality-option"><input id="distance-quality-exact" data-trim-quality-input type="radio" name="distance-quality" value="exact"/><span><strong>Exact Cut</strong><small>Re-encode · precise timing</small></span></label>
+<label class="trim-quality-option"><input id="distance-quality-copy" data-trim-quality-input type="radio" name="distance-quality" value="stream-copy" checked/><span class="trim-quality-option-icon" data-editor-icon="duplicate"></span><span><strong>Stream Copy</strong><small>Fast · no re-encode</small></span></label>
+<label class="trim-quality-option"><input id="distance-quality-exact" data-trim-quality-input type="radio" name="distance-quality" value="exact"/><span class="trim-quality-option-icon" data-editor-icon="target"></span><span><strong>Exact Cut</strong><small>Re-encode · precise timing</small></span></label>
 </div><p id="distance-quality-note" class="trim-quality-note" data-trim-quality-note>Fast, no re-encode. Cuts can only start on keyframes, so the boundary may move by a few frames or, with long GOPs, around a second.</p></section>
                     <div class="distance-buttons"><button id="distance-set-range" class="secondary-button" type="button" disabled>Set range</button><button id="distance-apply-to" class="primary-button" type="button" disabled>Apply to…</button></div>
                   </section>
@@ -184,8 +184,8 @@
                     <section class="trim-quality-card" aria-label="Split accuracy">
 <div class="trim-quality-heading"><strong>Split accuracy</strong><small>Choose how precisely FFmpeg cuts the media</small></div>
 <div class="trim-quality-options" role="group" aria-label="Cut accuracy">
-<label class="trim-quality-option"><input id="split-quality-copy" data-trim-quality-input type="radio" name="split-quality" value="stream-copy" checked/><span><strong>Stream Copy</strong><small>Fast · no re-encode</small></span></label>
-<label class="trim-quality-option"><input id="split-quality-exact" data-trim-quality-input type="radio" name="split-quality" value="exact"/><span><strong>Exact Cut</strong><small>Re-encode · precise timing</small></span></label>
+<label class="trim-quality-option"><input id="split-quality-copy" data-trim-quality-input type="radio" name="split-quality" value="stream-copy" checked/><span class="trim-quality-option-icon" data-editor-icon="duplicate"></span><span><strong>Stream Copy</strong><small>Fast · no re-encode</small></span></label>
+<label class="trim-quality-option"><input id="split-quality-exact" data-trim-quality-input type="radio" name="split-quality" value="exact"/><span class="trim-quality-option-icon" data-editor-icon="target"></span><span><strong>Exact Cut</strong><small>Re-encode · precise timing</small></span></label>
 </div><p id="split-quality-note" class="trim-quality-note" data-trim-quality-note>Fast, no re-encode. Cuts can only start on keyframes, so the boundary may move by a few frames or, with long GOPs, around a second.</p></section>
                     <button class="secondary-button split-button" id="split-video-button" type="button">Equal Split Video</button>
                   </section>

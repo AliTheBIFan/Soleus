@@ -500,6 +500,25 @@ test("Media category icons are consistent, page headings are removed and Crop de
   assert.equal(document.querySelector(".page-heading"), null);
 });
 
+test("Trim quality choices and navigation actions show consistent icons with improved contrast styling",()=>{
+  const {el,document}=fixture();
+  for(const id of ["trim-quality-copy","distance-quality-copy","split-quality-copy",
+                   "trim-quality-exact","distance-quality-exact","split-quality-exact",
+                   "distance-back-button","split-back-button","change-video-button","cancel-button"]){
+    assert.ok(el(id).querySelector(".soleus-icon"),id+" should have an SVG icon");
+  }
+  for(const id of ["trim-quality-copy","distance-quality-copy","split-quality-copy"]){
+    assert.ok(el(id).closest("label").querySelector(".soleus-icon"),id+" icon should be inside its option");
+  }
+  for(const id of ["trim-quality-exact","distance-quality-exact","split-quality-exact"]){
+    assert.ok(el(id).closest("label").querySelector(".soleus-icon"),id+" icon should be inside its option");
+  }
+  const css=fs.readFileSync(path.join(__dirname,"../src/renderer/styles/main.css"),"utf8");
+  assert.match(css,/background[^;]*#07060c/i);
+  assert.match(css,/editor-panel[^\{]*\{[^}]*#59456e/s);
+  assert.match(css,/trim-quality-option-icon/);
+});
+
 test("Moving a crop shows independent center guides, snaps, releases, and respects the magnet toggle", async () => {
   const { el, document } = fixture();
   el("empty-import-button").click(); await tick();

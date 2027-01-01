@@ -25,6 +25,8 @@ Object.assign(soleusIcons, {
   rotateLeft:'<path d="M3 10a9 9 0 1 1 2.6 6.4M3 4v6h6"/>',
   rotateRight:'<path d="M21 10a9 9 0 1 0-2.6 6.4M21 4v6h-6"/>',
   range:'<path d="M4 6v12m16-12v12M4 12h16"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
   moveLeft:'<path d="M19 12H5m7-7-7 7 7 7"/>',
   moveRight:'<path d="M5 12h14m-7-7 7 7-7 7"/>',
   clearTimeline:'<path d="M4 6h16M7 6V4h10v2m-11 0 1 14h10l1-14M10 10v6m4-6v6"/>'
@@ -135,6 +137,10 @@ markInButton.querySelector("span").innerHTML = soleusIcon("markIn");
 markOutButton.querySelector("span").innerHTML = soleusIcon("markOut");
 openSplitToolButton.querySelector(".stream-tool-icon").innerHTML = soleusIcon("scissors");
 editorButtonLabel(splitVideoButton, "scissors", "Equal Split Video");
+editorButtonLabel($("distance-back-button"), "moveLeft", "All tools");
+editorButtonLabel(splitBackButton, "moveLeft", "All tools");
+editorButtonLabel(changeVideoButton, "film", "Change");
+editorButtonLabel(cancelButton, "close", "Cancel export");
 for (const input of editModeInputs) {
   input.closest("label").querySelector("strong").insertAdjacentHTML("afterbegin", soleusIcon(input.value === "keep" ? "range" : "trash") + " ");
 }
