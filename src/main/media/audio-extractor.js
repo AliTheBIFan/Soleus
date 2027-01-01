@@ -352,7 +352,8 @@ async function copyAudio(sources, plan, directory, result, job, report) {
       throw new Error("The extracted tracks do not share a verified decoder configuration and time base. Choose conversion.");
     }
     const list = path.join(directory,"audio.ffconcat");
-    await fsp.writeFile(list,"ffconcat version 1.0\n"+parts.map(part=>"file '"+part.name+"'").join("\n")+"\n");
+    // Container duration can end before the final compressed packet timeline (AAC commonly pads its final 1024-sample frame). The concat demuxer otherwise starts the next clip too early and creates overlapping DTS. Use the verified decoded sample count as the exact segment duration.
+    await fsp.writeFile(list,"ffconcat version 1.0\n"+parts.map(part=>"file '"+part.name+"'\nduration "+(part.samples/plan.sampleRate).toFixed(9)).join("\n")+"\n");
     await run("ffmpeg",[...baseArgs,"-f","concat","-safe","1","-i",list,"-map","0:a:0",...strip,"-c:a","copy",
       ...muxOptions(extension),"-n",result],job,{stderrLines:true,onLine:reportProgress(report,50,75,sum(parts.map(part=>part.duration)))});
   }
