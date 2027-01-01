@@ -8,6 +8,7 @@ const { randomUUID } = require("node:crypto");
 const { probeVideo } = require("./probe");
 const { trimVideo } = require("./trimmer");
 const { cropVideo } = require("./cropper");
+const { rotateVideo } = require("./rotator");
 
 async function describe(filePath) {
   const metadata = await probeVideo(filePath);
@@ -59,8 +60,8 @@ class MediaSession {
     return file;
   }
   // Only a successfully created and probed file is published to the catalogue.
-  async createEdit(request) {
-    if (!request || !["crop", "trim"].includes(request.kind)) throw new Error("Invalid edit request.");
+  async createEdit(request, onProgress = () => {}) {
+    if (!request || !["crop", "trim", "rotate"].includes(request.kind)) throw new Error("Invalid edit request.");
     const source = this.get(request.inputPath);
     const extension = path.extname(source.path);
     if (!extension) throw new Error("The source has no file extension.");
@@ -70,23 +71,43 @@ class MediaSession {
           end > source.duration + .001 || !["keep", "remove"].includes(mode) ||
           (mode === "remove" && source.duration - (end - start) <= .02)) throw new Error("Select a valid range with video remaining.");
     }
+    if (request.kind === "rotate" && (
+      !["whole", "frame"].includes(request.scope) || (request.degrees === undefined ? !["left", "right"].includes(request.direction) :
+        request.scope !== "whole" || ![0,90,180,270].includes(request.degrees) || (!request.degrees && !request.rect)) ||
+      (request.scope === "frame" && !request.rect)
+    )) throw new Error("Choose a valid rotation target, direction and selected frame.");
     const originalPath = source.originalPath || source.path;
     const version = ++this.nextVersion;
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), "soleus-preview-"));
-    const label = request.kind === "crop" ? "cropped" : "trimmed";
+    const label = request.kind === "crop" ? "cropped" : request.kind === "trim" ? "trimmed" :
+      request.scope === "frame" ? "frame_rotated" : "rotated";
     const outputPath = path.join(directory, path.basename(originalPath, path.extname(originalPath)).slice(0, 100) + "_" + label + "_" + version + extension);
-    const jobId = this.ownerId + ":edit:" + randomUUID();
+    const jobId = this.ownerId + ":edit:" + (typeof request.jobId === "string" && request.jobId ? request.jobId : randomUUID());
+    let rotationResult = null;
     try {
       if (this.closed) throw new Error("The media session is closed.");
       if (request.kind === "crop") {
         await cropVideo({ jobId, inputPath: source.path, outputPath, rect: request.rect });
-      } else {
+      } else if (request.kind === "trim") {
         await trimVideo({
           jobId, inputPath: source.path, outputPath, start: request.start,
           end: Math.min(request.end, source.duration), duration: source.duration, mode: request.mode, onProgress: () => {}
         });
+      } else {
+        rotationResult = await rotateVideo({
+          jobId, inputPath: source.path, outputPath, scope: request.scope,
+          direction: request.direction, degrees: request.degrees, rect: request.rect,
+          onProgress: percent => onProgress(percent)
+        });
       }
-      const file = { ...await describe(outputPath), editKind: request.kind, editVersion: version, originalPath, sourcePath: source.path };
+      const file = {
+        ...await describe(outputPath), editKind: request.kind, editVersion: version,
+        originalPath, sourcePath: source.path,
+        ...(rotationResult ? {
+          rotationScope: request.scope, rotationDirection: request.direction, rotationDegrees: request.degrees,
+          rotationReencoded: rotationResult.reencoded
+        } : {})
+      };
       if (this.closed) throw new Error("The media session is closed.");
       this.directories.add(directory);
       this.files.set(file.path, file);

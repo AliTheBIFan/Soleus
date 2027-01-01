@@ -5,8 +5,12 @@ const os = require("node:os");
 const { MediaSession } = require("./media/session-media");
 const { trimVideo, splitVideo, cancelTrim } = require("./media/trimmer");
 const { inspectCrop, cropVideo, cancelCrop } = require("./media/cropper");
+const { rotateVideo, cancelRotate } = require("./media/rotator");
 
 const { inspectMerge, mergeVideo, cancelMerge, MAX_CLIPS } = require("./media/merger");
+const { inspectAudio, extractAudio, cancelAudio, MAX_AUDIO_CLIPS } = require("./media/audio-extractor");
+
+const { registerSttHandlers } = require("./media/stt-ipc");
 
 const videoExtensions = ["mp4", "mkv", "mov", "avi", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "3gp"];
 const sessions = new Map();
@@ -20,6 +24,7 @@ function destination(file) {
 }
 
 function registerMediaHandlers() {
+  registerSttHandlers({ipcMain,BrowserWindow,dialog,session,destination});
   ipcMain.handle("media:merge-import", async event => {
     const selection = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
       title: "Import videos", properties: ["openFile", "multiSelections"],
@@ -73,6 +78,54 @@ function registerMediaHandlers() {
   });
   ipcMain.on("media:cancel-merge", (event, jobId) => {
     if (typeof jobId === "string") cancelMerge(event.sender.id + ":merge:" + jobId);
+  });
+
+  // Resolve every audio-extractor input against this window's Media
+  // catalogue. Renderer paths and encoder arguments are never trusted.
+  function audioClips(event, clips) {
+    if (!Array.isArray(clips) || clips.length < 1 || clips.length > MAX_AUDIO_CLIPS) {
+      throw new Error("Add between 1 and " + MAX_AUDIO_CLIPS + " video clips.");
+    }
+    return clips.map(clip => {
+      if (!clip || typeof clip.path !== "string" || !Number.isSafeInteger(clip.track) || clip.track < 0) {
+        throw new Error("Invalid audio extraction clip.");
+      }
+      return { path: session(event).get(clip.path).path, track: clip.track };
+    });
+  }
+  ipcMain.handle("media:inspect-audio", (event, clips, settings) => inspectAudio(audioClips(event, clips), settings));
+  ipcMain.handle("media:extract-audio", async (event, request) => {
+    if (!request || typeof request.jobId !== "string" || !request.jobId) throw new Error("Invalid audio extraction request.");
+    const clips = audioClips(event, request.clips);
+    const plan = await inspectAudio(clips, request.settings);
+    if (!plan.ready) throw new Error(plan.error);
+    if (event.sender.isDestroyed()) return { canceled: true };
+    const original = destination(session(event).get(clips[0].path));
+    const output = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: "Save extracted audio",
+      defaultPath: path.join(path.dirname(original), path.basename(original, path.extname(original)) + "_audio" + plan.extension),
+      filters: [{ name: "Audio (" + plan.extension.slice(1).toUpperCase() + ")", extensions: [plan.extension.slice(1)] }]
+    });
+    if (output.canceled || !output.filePath || event.sender.isDestroyed()) return { canceled: true };
+    // Re-authorize after the dialog. The engine checks fresh stream metadata
+    // and the output extension again before writing.
+    const authorized = audioClips(event, request.clips);
+    const id = event.sender.id + ":audio:" + request.jobId;
+    const abort = () => cancelAudio(id);
+    event.sender.once("destroyed", abort);
+    try {
+      const onProgress = percent => {
+        if (!event.sender.isDestroyed()) event.sender.send("media:audio-progress", { jobId: request.jobId, percent });
+      };
+      return { canceled: false, ...await extractAudio({
+        jobId: id, clips: authorized, settings: request.settings, outputPath: output.filePath, onProgress
+      }) };
+    } finally {
+      if (!event.sender.isDestroyed()) event.sender.removeListener("destroyed", abort);
+    }
+  });
+  ipcMain.on("media:cancel-audio", (event, jobId) => {
+    if (typeof jobId === "string") cancelAudio(event.sender.id + ":audio:" + jobId);
   });
 
   ipcMain.handle("media:trim", async (event, request) => {
@@ -149,9 +202,58 @@ function registerMediaHandlers() {
   });
 
   ipcMain.handle("media:inspect-crop", (event, inputPath) => inspectCrop(session(event).get(inputPath).path));
-  ipcMain.handle("media:edit-preview", (event, request) => session(event).createEdit(request));
+  ipcMain.handle("media:edit-preview", (event, request) => session(event).createEdit(request, percent => {
+    if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request?.jobId, percent });
+  }));
+  ipcMain.on("media:cancel-edit-preview", (event, jobId) => {
+    if (typeof jobId === "string") cancelRotate(event.sender.id + ":edit:" + jobId);
+  });
   ipcMain.handle("media:remove", (event, inputPath) => session(event).remove(inputPath));
   ipcMain.handle("media:cleanup-removed", (event, inputPath) => session(event).cleanupRemoved(inputPath));
+
+
+  ipcMain.handle("media:export-edit", async (event, request) => {
+    if (!request || typeof request.jobId !== "string" || typeof request.inputPath !== "string") {
+      throw new Error("Invalid video export request.");
+    }
+    const file = session(event).get(request.inputPath);
+    const extension = path.extname(file.path);
+    if (!extension) throw new Error("The source video has no file extension.");
+    const original = file.originalPath || file.path;
+    const baseName = path.basename(original, path.extname(original));
+    const output = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), {
+      title: "Export edited video",
+      defaultPath: path.join(path.dirname(original), baseName + "_edited" + extension),
+      filters: [{ name: "Original format", extensions: [extension.slice(1)] }]
+    });
+    if (output.canceled || !output.filePath) return { canceled: true };
+    if (path.resolve(output.filePath) === path.resolve(file.path)) {
+      throw new Error("Choose a different output file. The current edit must not be overwritten.");
+    }
+    if (request.rotation != null) {
+      const jobId = event.sender.id + ":" + request.jobId;
+      const abort = () => cancelRotate(jobId);
+      event.sender.once("destroyed", abort);
+      try {
+        return { canceled: false, ...await rotateVideo({
+          jobId, inputPath: file.path, outputPath: output.filePath, scope: "whole",
+          degrees: request.rotation.degrees, rect: request.rotation.rect,
+          onProgress: percent => {
+            if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent });
+          }
+        }) };
+      } finally {
+        if (!event.sender.isDestroyed()) event.sender.removeListener("destroyed", abort);
+      }
+    }
+    await fs.copyFile(file.path, output.filePath, require("node:fs").constants.COPYFILE_EXCL);
+    const stats = await fs.stat(output.filePath);
+    if (!stats.size) {
+      await fs.rm(output.filePath, { force: true });
+      throw new Error("The exported video is empty.");
+    }
+    return { canceled: false, outputPath: output.filePath, size: stats.size };
+  });
 
   ipcMain.handle("media:crop", async (event, request) => {
     if (!request || typeof request.jobId !== "string" || !request.rect) throw new Error("Invalid crop request.");
@@ -175,8 +277,21 @@ function registerMediaHandlers() {
     return { canceled: false, ...result };
   });
 
+  // Backward-compatible rotation IPC: rotating always creates a temporary
+  // session edit. It must never open a save dialog; exporting is a separate action.
+  ipcMain.handle("media:rotate", (event, request) => {
+    if (!request || typeof request.jobId !== "string" || !["whole", "frame"].includes(request.scope) ||
+        !["left", "right"].includes(request.direction)) throw new Error("Invalid rotation request.");
+    return session(event).createEdit({ ...request, kind: "rotate" }, percent => {
+      if (!event.sender.isDestroyed()) event.sender.send("media:trim-progress", { jobId: request.jobId, percent });
+    });
+  });
+  ipcMain.on("media:cancel-rotate", (event, jobId) => {
+    if (typeof jobId === "string") cancelRotate(event.sender.id + ":edit:" + jobId);
+  });
+
   ipcMain.on("media:cancel-crop", (event, jobId) => {
-    if (typeof jobId === "string") cancelCrop(event.sender.id + ":" + jobId);
+    if (typeof jobId === "string") { cancelCrop(event.sender.id + ":" + jobId); cancelRotate(event.sender.id + ":" + jobId); }
   });
 
   ipcMain.on("media:cancel-trim", (_event, jobId) => {
@@ -192,6 +307,7 @@ function createWindow() {
     minHeight: 700,
     show: false,
     backgroundColor: "#111318",
+    icon: path.join(__dirname, "../../resources/soleus-icon.png"),
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,

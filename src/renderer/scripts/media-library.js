@@ -24,7 +24,7 @@
         notify();
       },
       addEdit(file) {
-        if (!valid(file) || !["crop", "trim"].includes(file.editKind) || groups.imported.has(file.path)) {
+        if (!valid(file) || !["crop", "trim", "rotate"].includes(file.editKind) || groups.imported.has(file.path)) {
           throw new Error("The temporary edit does not contain valid video metadata.");
         }
         groups.edited.set(file.path, file);

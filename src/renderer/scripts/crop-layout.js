@@ -28,5 +28,38 @@
     if (x === 0 && y === 0 && w === width && h === height) return "Selection covers the entire frame; no change.";
     return null;
   }
-  return { centerDrag, cropIssue };
+  function orientedFrame(frame, degrees) {
+    if (!frame || degrees % 180 === 0) return frame;
+    return { ...frame, width: frame.height, height: frame.width };
+  }
+  // Rotate the rectangle itself around its center, not the source pixels.
+  // Preserve its exact aspect even when the new orientation needs to fit
+  // a smaller source dimension. Crop coordinates always remain even.
+  function turnSelection(rect, frame) {
+    const gcd = (a,b) => b ? gcd(b,a%b) : a;
+    const divisor = gcd(rect.width, rect.height);
+    const a = rect.height / divisor, b = rect.width / divisor;
+    const multiplier = Math.floor(Math.min(divisor, frame.width / a, frame.height / b) / 2) * 2;
+    if (multiplier < 2) return null;
+    const width = a * multiplier, height = b * multiplier;
+    return {
+      x: clamp(even(rect.x + (rect.width - width) / 2), frame.width - width),
+      y: clamp(even(rect.y + (rect.height - height) / 2), frame.height - height),
+      width, height
+    };
+  }
+  // In contrast, a whole-source turn carries the selected pixels with it.
+  function turnWithVideo(rect, frame, direction) {
+    return direction === "right"
+      ? { x: frame.height - rect.y - rect.height, y: rect.x, width: rect.height, height: rect.width }
+      : { x: rect.y, y: frame.width - rect.x - rect.width, width: rect.height, height: rect.width };
+  }
+  function fitRotation(stage, width, height, degrees, padding = 12) {
+    const swapped = degrees % 180 !== 0;
+    const w = swapped ? height : width, h = swapped ? width : height;
+    const scale = Math.min(Math.max(0, stage.width - padding * 2) / w, Math.max(0, stage.height - padding * 2) / h);
+    return { width: w * scale, height: h * scale, left: (stage.width - w * scale) / 2, top: (stage.height - h * scale) / 2,
+      videoWidth: width * scale, videoHeight: height * scale };
+  }
+  return { centerDrag, cropIssue, orientedFrame, turnSelection, turnWithVideo, fitRotation };
 });

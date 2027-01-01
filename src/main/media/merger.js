@@ -283,7 +283,12 @@ async function verifyCopy(sources,output,job,report,audioSources=sources) {
     }
   });
   if (mismatch !== null || index !== sources.length || count !== 0) {
-    throw new Error("Stream copy verification failed: " + (mismatch || "decoded frames are missing") + ". No output was saved.");
+    const pending = sources[index];
+    const expectedFrames = pending ? expected.get(pending.file)?.frames : 0;
+    const detail = mismatch || (pending
+      ? "decoded frames are missing in clip #" + (index + 1) + " (" + path.basename(pending.file) + "): " + count + " of " + expectedFrames + " frames received"
+      : "decoded frames are missing");
+    throw new Error("Stream copy verification failed: " + detail + ". No output was saved.");
   }
   elapsed += output.duration;
   if (useAudio) {

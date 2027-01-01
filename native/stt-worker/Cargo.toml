@@ -1,0 +1,14 @@
+[package]
+name = "soleus-stt-worker"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+tinyasr = { git = "https://github.com/dkaraush/tinyasr.git", rev = "388ffb2eb7d3ba39d9c6b39272f2d6a47b1dc454" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

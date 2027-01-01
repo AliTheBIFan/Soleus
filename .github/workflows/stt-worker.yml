@@ -1,0 +1,77 @@
+name: STT Windows worker
+on:
+  push:
+    branches: [STT-option]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Configure installation directory
+        run: |
+          "SOLEUS_STT_DIR=$env:RUNNER_TEMP\soleus-tinyasr" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Build pinned native TinyASR worker
+        run: |
+          rustup default stable
+          npm run stt:worker
+      - name: Download only the two pinned models
+        run: npm run stt:models
+      - name: Make an English speech fixture (16 kHz mono PCM)
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $wav = Join-Path $env:RUNNER_TEMP "speech.wav"
+          $format = [System.Speech.AudioFormat.SpeechAudioFormatInfo]::new(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)
+          $synth.SetOutputToWaveFile($wav, $format)
+          $synth.Speak("This is a test of offline subtitle transcription. Hello world.")
+          $synth.Dispose()
+          $bytes = [System.IO.File]::ReadAllBytes($wav)
+          $offset = 12
+          while ($offset + 8 -le $bytes.Length) {
+            $tag = [Text.Encoding]::ASCII.GetString($bytes,$offset,4)
+            $length = [BitConverter]::ToInt32($bytes,$offset+4)
+            if ($length -lt 0 -or $offset+8+$length -gt $bytes.Length) { throw "Invalid WAV file" }
+            if ($tag -eq "data") {
+              $pcm = New-Object byte[] $length
+              [Array]::Copy($bytes,$offset+8,$pcm,0,$length)
+              [IO.File]::WriteAllBytes((Join-Path $env:RUNNER_TEMP "speech.pcm"),$pcm)
+              break
+            }
+            $offset += 8 + $length + ($length % 2)
+          }
+          if (!(Test-Path (Join-Path $env:RUNNER_TEMP "speech.pcm"))) { throw "Missing PCM" }
+      - name: Test pinned model and native worker
+        run: node scripts/smoke-stt-worker.js "$env:RUNNER_TEMP\speech.pcm"
+      - name: Package only the worker and notices
+        uses: actions/upload-artifact@v4
+        with:
+          name: soleus-stt-worker-windows-x64
+          path: |
+            ${{ runner.temp }}/soleus-tinyasr/soleus-stt-worker.exe
+            ${{ runner.temp }}/soleus-tinyasr/TINYASR-LICENSE
+            ${{ runner.temp }}/soleus-tinyasr/NOTICE.md
+          if-no-files-found: error
+  media-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: STT and shared workspace regression tests
+        env:
+          SOLEUS_FFMPEG_DIR: /usr/bin
+        run: |
+          npm run test:stt
+          node --test tests/editor-workspace.test.js

@@ -1,0 +1,50 @@
+name: STT UI and quality regression
+
+on:
+  push:
+    branches: [STT-option]
+  pull_request:
+    branches: [New-options]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui-and-media:
+    name: UI and media tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install pinned FFmpeg build
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2027-01-01-12-40/ffmpeg-N-131247-g98908e3a4e-linux64-gpl.tar.xz \
+            --output /tmp/ffmpeg.tar.xz
+          echo "18dcfa3d7f12667fbb2a1827c2861d7e71c091a3a8fc326e90e26da4528967a0  /tmp/ffmpeg.tar.xz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/ffmpeg"
+          tar -xJf /tmp/ffmpeg.tar.xz -C "$RUNNER_TEMP/ffmpeg"
+          FFMPEG_BIN="$(find "$RUNNER_TEMP/ffmpeg" -type f -name ffmpeg -perm -u+x -print -quit)"
+          test -n "$FFMPEG_BIN"
+          FFMPEG_DIR="$(dirname "$FFMPEG_BIN")"
+          echo "SOLEUS_FFMPEG_DIR=$FFMPEG_DIR" >> "$GITHUB_ENV"
+          "$FFMPEG_BIN" -version | head -n 1 | grep -F "N-131247-g98908e3a4e"
+          "$FFMPEG_DIR/ffprobe" -version
+      - name: Check STT renderer JavaScript syntax
+        run: node --check src/renderer/scripts/stt.js
+      - name: Run STT UI, accessibility and responsive-layout regression tests
+        run: npm run test:stt-ui
+      - name: Run subtitle and video preview regression matrix
+        run: npm run test:stt-preview
+      - name: Run STT engine, subtitle and real FFmpeg export tests
+        run: npm run test:stt
+      - name: Run complete project regression suite
+        run: npm test
