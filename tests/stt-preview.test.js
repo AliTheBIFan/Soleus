@@ -27,7 +27,7 @@ test("Preview player markup has a video stage, subtitle canvas and accessible tr
     assert.match(html,new RegExp('id="'+id+'"'),"Missing "+id);
   for(const id of ["stt-video","stt-seek","stt-play","stt-mute","stt-fullscreen"])
     assert.match(html,new RegExp('(?:id="'+id+'"[^>]*(?:aria-label|title)=|(?:aria-label|title)="[^"]*"[^>]*id="'+id+'")'),id+" needs accessible naming");
-  assert.match(html,/stt-preview[\s\S]*?stt-video[\s\S]*?stt-canvas[\s\S]*?stt-overlay/);
+  assert.match(html,/stt-preview[\s\S]*?stt-canvas[\s\S]*?stt-video[\s\S]*?stt-overlay/);
 });
 
 test("Cue timing is correct at starts, ends, gaps, boundaries and long timelines",()=>{
