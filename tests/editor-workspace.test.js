@@ -105,13 +105,14 @@ function fixture(){
     const thumb=document.createElement("span");thumb.className="media-bin-thumb";thumb.setAttribute("data-url",file.fileUrl);return thumb;
   },soleus:{versions:{electron:"test",chrome:"test"},media:{
     importMergeVideos:async()=>({files:[files[sourceIndex++]].filter(Boolean),errors:[],canceled:false}),
+    importMedia:async()=>({files:[files[sourceIndex++]||files[0]],errors:[],canceled:false}),
     removeMedia:async path=>{requests.remove.push(path);return {removed:true,temporary:path.startsWith("/tmp/")};},
     cleanupRemovedMedia:async path=>{requests.cleanup.push(path);return {cleaned:true};},
     sttStatus:async()=>({ready:true,worker:true,models:true,directory:"D:/Soleus/Shared/tinyasr"}),
     sttInstall:async()=>({ready:true,worker:true,models:true,directory:"D:/Soleus/Shared/tinyasr"}),
-    sttTranscribe:async request=>{requests.sttTranscribe.push(request);return {results:request.items.map(item=>({path:item.path,cues:[{start:1000,end:3000,text:"سلام دنیا"},{start:4000,end:6000,text:"Test"}]})),canceled:false};},
+    sttTranscribe:async request=>{requests.sttTranscribe.push(request);return {results:request.items.map(item=>({id:item.id,path:item.path,cues:[{start:1000,end:3000,text:"سلام دنیا"},{start:4000,end:6000,text:"Test"}]})),canceled:false};},
     sttImportSubtitle:async()=>({canceled:false,cues:[{start:100,end:900,text:"Imported subtitle"}],name:"captions.srt"}),
-    sttExport:async request=>{requests.sttExport.push(request);return {results:request.items.map(item=>({path:item.path,outputPath:item.path+".srt",size:10})),canceled:false};},
+    sttExport:async request=>{requests.sttExport.push(request);return {results:request.items.map(item=>({id:item.id,path:item.path,outputPath:item.path+".srt",size:10})),canceled:false};},
     sttCancel:job=>requests.sttCancel.push(job),
     onSttProgress:callback=>{requests.sttProgress=callback;return ()=>{requests.sttProgress=null;};},
     inspectCrop:async inputPath=>{const file=window.soleusMediaLibrary.get(inputPath);return {supported:true,codec:"h264",width:file.streams[0].width,height:file.streams[0].height};},
@@ -233,7 +234,7 @@ test("Shared filters, Done versions, original and edited timeline clips remain i
   el("empty-import-button").click();await tick();
   el("import-button").click();await tick();
   el("editor-media-edited").click();
-  assert.match(el("media-bin-list").textContent,/No edited videos/);
+  assert.match(el("media-bin-list").textContent,/No edited media/);
   el("nav-merge").click();await tick();
   assert.equal(el("merge-media-edited").getAttribute("aria-pressed"),"true");
   el("merge-media-imported").click();
