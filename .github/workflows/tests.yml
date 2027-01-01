@@ -18,13 +18,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install FFmpeg from Ubuntu repositories
+      - name: Install pinned FFmpeg build
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg
-          echo "SOLEUS_FFMPEG_DIR=/usr/bin" >> "$GITHUB_ENV"
-          ffmpeg -version
-          ffprobe -version
+          curl --fail --location --retry 3 \
+            https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2027-01-01-12-40/ffmpeg-N-131247-g98908e3a4e-linux64-gpl.tar.xz \
+            --output /tmp/ffmpeg.tar.xz
+          echo "18dcfa3d7f12667fbb2a1827c2861d7e71c091a3a8fc326e90e26da4528967a0  /tmp/ffmpeg.tar.xz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/ffmpeg"
+          tar -xJf /tmp/ffmpeg.tar.xz -C "$RUNNER_TEMP/ffmpeg"
+          FFMPEG_BIN="$(find "$RUNNER_TEMP/ffmpeg" -type f -name ffmpeg -perm -u+x -print -quit)"
+          test -n "$FFMPEG_BIN"
+          FFMPEG_DIR="$(dirname "$FFMPEG_BIN")"
+          echo "SOLEUS_FFMPEG_DIR=$FFMPEG_DIR" >> "$GITHUB_ENV"
+          "$FFMPEG_BIN" -version | head -n 1 | grep -F "N-131247-g98908e3a4e"
+          "$FFMPEG_DIR/ffprobe" -version
       - name: Run Merge audio tests independently
         run: npm run test:merge-audio
       - name: Run full test suite
