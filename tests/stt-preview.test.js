@@ -64,7 +64,7 @@ test("Preview style matrix covers position, size, font, color, margin and burn p
   for(const setting of ["position","color","font-size","font","margin","padding-enabled","padding-position","padding-size","padding-color"])
     assert.match(html,new RegExp('id="stt-'+setting+'"'),"Missing setting "+setting);
   const overlay=extractFunction("updateOverlay");
-  for(const token of ["paddingPosition","paddingSize","padTop","padBottom","totalHeight","fontFamily","unicodeBidi","scaledMargin","translateY(-50%)","stt-video-top","stt-video-height"])
+  for(const token of ["padding-size","padding-position","padTop","padBottom","totalHeight","fontFamily","unicodeBidi","scaledMargin","translateY(-50%)","stt-video-top","stt-video-height"])
     assert.ok(overlay.includes(token),"Preview layout must account for "+token);
   assert.match(overlay,/pos==="top"/);
   assert.match(overlay,/pos==="center"/);
