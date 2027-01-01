@@ -159,7 +159,7 @@
     const pos=el("position").value,margin=Math.max(0,Number(el("margin").value)||0);
     overlay.dataset.position=pos;overlay.dataset.color=el("color").value;overlay.dataset.size=el("font-size").value;
     overlay.style.fontFamily='"'+el("font").value+'",Tahoma,"Segoe UI",sans-serif';
-    overlay.style.direction="rtl";overlay.style.unicodeBidi="plaintext";
+    overlay.style.unicodeBidi="plaintext";
     const bounds=stage.getBoundingClientRect();
     if(w>0&&h>0&&totalHeight>0&&bounds.width>0&&bounds.height>0){
       const scale=Math.min(bounds.width/w,bounds.height/totalHeight),canvasWidth=w*scale,canvasHeight=totalHeight*scale;
@@ -168,7 +168,7 @@
       canvas.style.setProperty("--stt-video-height",(h/totalHeight*100)+"%");
       canvas.style.background=padded?el("padding-color").value:"#08070d";
       overlay.style.left="7%";overlay.style.right="7%";
-      overlay.style.fontSize=Math.max(10,Number(el("font-size").value)*h/288)+"px";
+      overlay.style.fontSize=Math.max(10,Number(el("font-size").value)*(h*scale)/288)+"px";
       const scaledMargin=margin*scale;
       overlay.style.top=pos==="top"?(padTop?Math.max(0,scaledMargin)+"px":scaledMargin+"px"):pos==="center"?(padTop*scale+h*scale/2)+"px":"auto";
       overlay.style.bottom=pos==="bottom"?(padBottom?Math.max(0,padBottom*scale-scaledMargin)+"px":scaledMargin+"px"):"auto";
