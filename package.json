@@ -11,7 +11,8 @@
     "stt:worker": "node scripts/build-stt-worker.js",
     "stt:models": "node scripts/install-stt-models.js",
     "test:stt": "node --test --test-concurrency=1 tests/stt.test.js",
-    "test:stt-ui": "node --test --test-concurrency=1 tests/stt-ui.test.js"
+    "test:stt-ui": "node --test --test-concurrency=1 tests/stt-ui.test.js",
+    "test:stt-preview": "node --test --test-concurrency=1 tests/stt-preview.test.js"
   },
   "devDependencies": {
     "electron": "^35.0.0"
