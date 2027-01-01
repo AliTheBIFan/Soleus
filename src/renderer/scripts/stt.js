@@ -153,22 +153,38 @@
     el("burn-fields").hidden=mode!=="burn";el("default-row").hidden=mode!=="soft";el("padding-fields").hidden=mode!=="burn"||!el("padding-enabled").checked;
   }
   function updateOverlay(){
-    const overlay=el("overlay"),stage=preview.querySelector(".stt-stage"),w=player.videoWidth,h=player.videoHeight;
+    const overlay=el("overlay"),stage=preview.querySelector(".stt-stage"),canvas=el("canvas"),w=player.videoWidth,h=player.videoHeight;
     const padded=el("mode").value==="burn"&&el("padding-enabled").checked,place=padded?el("padding-position").value:"none",amount=padded?Number(el("padding-size").value):0;
-    const padTop=place==="top"||place==="both"?amount:0,padBottom=place==="bottom"||place==="both"?amount:0;
-    overlay.dataset.position=el("position").value;overlay.dataset.color=el("color").value;overlay.dataset.size=el("font-size").value;overlay.style.fontFamily='"'+el("font").value+'",sans-serif';
-    stage.style.background=padded?el("padding-color").value:"#0c0a11";
+    const padTop=place==="top"||place==="both"?amount:0,padBottom=place==="bottom"||place==="both"?amount:0,totalHeight=h+padTop+padBottom;
+    const pos=el("position").value,margin=Math.max(0,Number(el("margin").value)||0);
+    overlay.dataset.position=pos;overlay.dataset.color=el("color").value;overlay.dataset.size=el("font-size").value;
+    overlay.style.fontFamily='"'+el("font").value+'",Tahoma,"Segoe UI",sans-serif';
+    overlay.style.direction="rtl";overlay.style.unicodeBidi="plaintext";
     const bounds=stage.getBoundingClientRect();
-    if(w>0&&h>0&&bounds.width>0&&bounds.height>0){
-      const scale=Math.min(bounds.width/w,bounds.height/(h+padTop+padBottom)),frameWidth=w*scale,frameHeight=h*scale,x=(bounds.width-frameWidth)/2,y=padTop*scale;
-      player.style.position="absolute";player.style.width=frameWidth+"px";player.style.height=frameHeight+"px";player.style.maxHeight="none";player.style.left=x+"px";player.style.top=y+"px";
-      overlay.style.left=(x+frameWidth*.07)+"px";overlay.style.right=(bounds.width-x-frameWidth*.07)+"px";overlay.style.fontSize=Math.max(10,Number(el("font-size").value)*frameHeight/288)+"px";
-      const margin=Math.max(0,Number(el("margin").value)||0)*scale,pos=el("position").value;
-      overlay.style.top=pos==="top"?(y+margin)+"px":pos==="center"?(y+frameHeight/2)+"px":"auto";
-      overlay.style.bottom=pos==="bottom"?(padBottom?padBottom*scale+margin:margin)+"px":"auto";overlay.style.transform=pos==="center"?"translateY(-50%)":"none";
-    }else{player.style.position="";player.style.width="";player.style.height="";player.style.maxHeight="";player.style.left="";player.style.top="";overlay.style.transform="none";}
+    if(w>0&&h>0&&totalHeight>0&&bounds.width>0&&bounds.height>0){
+      const scale=Math.min(bounds.width/w,bounds.height/totalHeight),canvasWidth=w*scale,canvasHeight=totalHeight*scale;
+      canvas.style.width=canvasWidth+"px";canvas.style.height=canvasHeight+"px";
+      canvas.style.setProperty("--stt-video-top",(padTop/totalHeight*100)+"%");
+      canvas.style.setProperty("--stt-video-height",(h/totalHeight*100)+"%");
+      canvas.style.background=padded?el("padding-color").value:"#08070d";
+      overlay.style.left="7%";overlay.style.right="7%";
+      overlay.style.fontSize=Math.max(10,Number(el("font-size").value)*h/288)+"px";
+      const scaledMargin=margin*scale;
+      overlay.style.top=pos==="top"?(padTop?Math.max(0,scaledMargin)+"px":scaledMargin+"px"):pos==="center"?(padTop*scale+h*scale/2)+"px":"auto";
+      overlay.style.bottom=pos==="bottom"?(padBottom?Math.max(0,padBottom*scale-scaledMargin)+"px":scaledMargin+"px"):"auto";
+      overlay.style.transform=pos==="center"?"translateY(-50%)":"none";
+      player.style.position="absolute";player.style.left="0";player.style.top="var(--stt-video-top)";
+      player.style.width="100%";player.style.height="var(--stt-video-height)";player.style.maxHeight="none";
+    }else{
+      canvas.style.width="100%";canvas.style.height="100%";canvas.style.background="#08070d";
+      player.style.position="absolute";player.style.inset="0";player.style.width="100%";player.style.height="100%";player.style.maxHeight="none";
+      overlay.style.left="7%";overlay.style.right="7%";overlay.style.top="auto";overlay.style.bottom="8%";overlay.style.transform="none";
+    }
   }
-  new ResizeObserver(updateOverlay).observe(player);
+  const stageObserver=new ResizeObserver(updateOverlay);stageObserver.observe(preview.querySelector(".stt-stage"));
+  player.addEventListener("loadedmetadata",updateOverlay);
+  player.addEventListener("loadeddata",updateOverlay);
+  document.addEventListener("fullscreenchange",()=>{requestAnimationFrame(updateOverlay);});
   function renderInspector(){
     const item=current(),audio=tracks(item?.file),items=targets(),ready=!!installState?.ready;
     options(el("track"),audio.length?audio.map((stream,i)=>[i,"Track "+(i+1)+" · "+String(stream.codec||"audio").toUpperCase()+(stream.channels?" · "+stream.channels+" ch":"")]):[["","No audio track"]],audio.length?0:"");
@@ -266,6 +282,9 @@
   el("guide-open").addEventListener("click",()=>el("guide-dialog").showModal());
   el("guide-close").addEventListener("click",()=>el("guide-dialog").close());
   el("guide-dialog").addEventListener("click",event=>{if(event.target===el("guide-dialog"))el("guide-dialog").close();});
+  el("guide-content").querySelectorAll(".stt-guide-item").forEach(item=>item.addEventListener("toggle",()=>{
+    if(item.open)el("guide-content").querySelectorAll(".stt-guide-item").forEach(other=>{if(other!==item)other.open=false;});
+  }));
   // Browser defaults are explicit, including for the test fixture.
   for(const [id,value] of [["scope","selected"],["mode","sidecar"],["beam","4"],["font","Arial"],["font-size","22"],["position","bottom"],["color","white"],["margin","18"],["padding-position","bottom"],["padding-size","100"],["padding-color","black"],["crf","23"]])el(id).value=value;
   updateFormat();renderEngine();render();nav.addEventListener("click",enter);otherNav.forEach(item=>item.addEventListener("click",leave,true));
